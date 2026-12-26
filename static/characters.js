@@ -432,7 +432,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     if (s.shield && i !== right && GEAR[s.shield].lean) {
       drawWeapon(tools, s.shield, x + (side && i ? 2 : 0), tip, side || i ? 1 : -1, side ? 60 : GEAR[s.shield].lean);
       if (!back) fingers(x, tip);
-    } else if (s.shield && i !== right) drawShield(tools, s.shield, side ? x + (i ? 3 : 1) : x + (i ? 1 : -1), y - 4, side ? 0.7 : front && GEAR[s.shield].mirror ? -1 : 1);
+    } else if (s.shield && i !== right) drawShield(tools, s.shield, side ? x + (i ? 3 : 1) : x + (i ? 1 : -1), y - 4, side ? 0.7 : 1);
   };
   // Whether an arm or leg is on the far side of the body
   const behind = (forward, i) => (side ? i === 1 : (front ? forward : -forward) < -0.01);

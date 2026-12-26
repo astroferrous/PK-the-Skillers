@@ -17,8 +17,8 @@ function dress(outfit, gear) {
 // Each is drawn in steps along it, from the hand to the tip, and across it, away
 // from you. shape and line take those, and paint them wherever the hand is.
 // lean: how far it tips outwards, in degrees, and leanSide the same seen from
-// the side. ahead: how far in front it is held then. mirror: a weapon is
-// turned over when seen from the front or back, and a shield from the front. size: of it in the hand. icon: where the hand goes in
+// the side. ahead: how far in front it is held then. mirror: turned over when seen
+// from the front or back. size: of it in the hand. icon: where the hand goes in
 // its 32 by 32 picture, which way it points there, and its size. Or picture draws
 // that. bothHands: how far down the grip the other hand goes.
 const GEAR = {
@@ -147,7 +147,7 @@ const GEAR = {
       shape("#2a1512", [5, -1], [7, -1], [7, 1], [5, 1]);
     },
   },
-  elysian: { shield: true, mirror: true, wide: 28, tall: 32, size: 0.86, icon: 0.94, draw({ area }) {
+  elysian: { shield: true, wide: 28, tall: 32, size: 0.86, icon: 0.94, draw({ area }) {
     // A wing: a horn at the top, two fingers behind and a long tail
     area("#2f8fae", [27, 0], [26, 7], [24, 13], [22, 18], [17, 24], [11, 29], [1, 32], [7, 27], [11, 21], [12, 17], [9, 18], [4, 17], [2, 14], [3, 9], [9, 10], [9, 7], [4, 5], [5, 2], [11, 3], [15, 5], [20, 5]);
     area("#17607b", [27, 0], [26, 7], [24, 13], [22, 18], [17, 24], [11, 29], [1, 32], [12, 25], [18, 17], [22, 8]);
@@ -174,13 +174,12 @@ function drawWeapon({ poly, line }, key, x, y, way, lean = GEAR[key].lean, size 
   });
 }
 
-// A shield with its middle at x, y. thin squeezes it, for seeing it from the side,
-// and turns it over if negative.
+// A shield with its middle at x, y. thin squeezes it, for seeing it from the side.
 function drawShield({ poly, line, box }, key, x, y, thin = 1, size = GEAR[key].size ?? 1) {
   const { wide, tall = 17 } = GEAR[key];
   const [left, top] = [x - (wide * thin * size) / 2, y - (tall * size) / 2];
   GEAR[key].draw({
-    block: (color, a, b, w, h) => box(color, left + (thin < 0 ? a + w : a) * thin * size, top + b * size, Math.max(1, w * Math.abs(thin) * size), h * size),
+    block: (color, a, b, w, h) => box(color, left + a * thin * size, top + b * size, Math.max(1, w * thin * size), h * size),
     area: (color, ...points) => poly(color, ...points.map(([a, b]) => [left + a * thin * size, top + b * size])),
     scratch: (color, a, b, c, d) => line(color, left + a * thin * size, top + b * size, left + c * thin * size, top + d * size, size > 1.2 ? 2 : 1),
   });
