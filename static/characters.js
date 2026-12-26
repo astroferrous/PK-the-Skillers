@@ -398,6 +398,8 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       drawIcon(tools, cape.icon, shade(cape.trim, 0.55), 13, 26 + bob);
       drawIcon(tools, cape.icon, cape.trim, 12, 25 + bob);
     }
+    // A band of colours above the hem
+    cape.hem?.forEach((color, i) => box(color, 8 + i * 2.4 + sway, 36, 3, 3));
     box(cape.trim, 9, top - 2, 14, 2);
   };
   if (cape && front) drawCape();

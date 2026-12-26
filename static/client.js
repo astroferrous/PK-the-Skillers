@@ -404,12 +404,20 @@ LOOK.forEach(({ label, options }, i) => {
   $(isColor ? "colors" : "styles").append(row);
 });
 
+// Keeps the particles moving while the designer is open
+function playDesign(now) {
+  if (!$("designer").open) return;
+  paint($("model-view"), design.look, TURNS[design.turn]);
+  drawParticles($("model-view").getContext("2d"), design.look, TURNS[design.turn], now / 1000, ROOM_LEFT, ROOM_TOP, 1);
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(playDesign);
+}
 function openDesigner() {
   const last = saved("look");
   design.look = isLook(last) ? [...last] : LOOK.map(() => 0);
   design.turn = 0;
   showDesign();
   $("designer").showModal();
+  requestAnimationFrame(playDesign);
 }
 $("design").addEventListener("click", openDesigner);
 $("design-menu").addEventListener("click", openDesigner);
@@ -1806,9 +1814,12 @@ function draw(now) {
       const { sprite: acting, lift } = emoting(player.outfit, kind, seconds);
       drawPerson(c, acting, left, top - Math.round(lift) * (scale / FINE), scale / FINE);
       drawAround(c, player.outfit, kind, seconds, left, top - Math.round(lift) * (scale / FINE), scale / FINE);
+      if (!still) drawParticles(c, player.outfit, "down", now / 1000 + player.id, left, top, scale / FINE);
       c.globalAlpha = 1;
-    } else if (player || visitor) drawPerson(c, sprite, left, top - Math.round(visitor?.hop ?? 0) * (scale / FINE), scale / FINE);
-    else c.drawImage(sprite, left, top, 16 * scale, 24 * scale);
+    } else if (player || visitor) {
+      drawPerson(c, sprite, left, top - Math.round(visitor?.hop ?? 0) * (scale / FINE), scale / FINE);
+      if (player && !still) drawParticles(c, player.outfit, player.dir, now / 1000 + player.id, left, top, scale / FINE);
+    } else c.drawImage(sprite, left, top, 16 * scale, 24 * scale);
   }
 
   c.globalAlpha = 1;

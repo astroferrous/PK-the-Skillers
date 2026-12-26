@@ -29,8 +29,8 @@ const CAPES = {
   Construction: { color: "#c2a878", trim: "#7a4f28", icon: "...X...|..XXX..|.XXXXX.|XXXXXXX|.XX.XX.|.XX.XX.|.XX.XX.", pose: "chop", way: "above" },
   Hunter: { color: "#7d6a4a", trim: "#e9e1cf", icon: "..X.X..|X.X.X.X|X.....X|..XXX..|.XXXXX.|.XXXXX.|..X.X..", pose: "sneak", way: "round" },
   Sailing: { color: "#26608f", trim: "#f4f1e8", icon: "...X...|...XX..|...XXX.|...XXXX|...X...|XXXXXXX|.XXXXX.", pose: "sway", way: "above" },
-  "Max Cape": { color: "#6b1420", trim: "#ffcf4a", icon: "X..X..X|XX.X.XX|XXXXXXX|XXXXXXX|.XXXXX.|.......|.XXXXX.", pose: "cheer", way: "round" },
-  "Fire Cape": { color: "#a8280f", trim: "#ff9a2e", icon: "...X...|..XX...|..XXX..|.XXXXX.|XXX.XXX|XX...XX|.XX.XX.", pose: "raise", picture: "flame", way: "burst", molten: true },
+  "Max Cape": { color: "#1d1a26", trim: "#ffcf4a", hem: ["#e0463a", "#ff9a2e", "#ffe04a", "#5fd13a", "#4fc3ff", "#6d7dff", "#d06bff"], particles: "sparkles", icon: "X..X..X|XX.X.XX|XXXXXXX|XXXXXXX|.XXXXX.|.......|.XXXXX.", pose: "cheer", way: "round" },
+  "Fire Cape": { color: "#a8280f", trim: "#ff9a2e", icon: "...X...|..XX...|..XXX..|.XXXXX.|XXX.XXX|XX...XX|.XX.XX.", pose: "raise", picture: "flame", way: "burst", molten: true, particles: "embers" },
 };
 const capeOf = (outfit) => (Array.isArray(outfit) ? CAPES[LOOK.at(-1).options[outfit.at(-1)]] : undefined);
 
@@ -156,6 +156,40 @@ function drawAround(c, outfit, kind, seconds, x, y, size) {
       at(i % 2 ? cape.trim : "#ffffff", 16 + Math.sin(i * 2.4) * 26, 44 - up * 50, up > 0.7 ? 1 : 2, up > 0.7 ? 1 : 2);
     }
   }
+}
+// What drifts off the finest capes, all the time. dir is the way they face, and
+// seconds only has to keep going up.
+function drawParticles(c, outfit, dir, seconds, x, y, size) {
+  const { particles, hem } = capeOf(outfit) ?? {};
+  if (!particles) return;
+  const see = c.globalAlpha;
+  const { box } = pen(c);
+  const at = (color, a, b, w, h) => box(color, x + a * size, y + b * size, w * size, h * size);
+  // Off the whole cape from behind, or either side of you from the front
+  const [middle, wide] = { up: [16, 13], down: [16, 17], left: [23, 7], right: [9, 7] }[dir];
+  const drift = { left: 7, right: -7 }[dir] ?? 0;
+  const embers = particles === "embers";
+  for (let i = 0; i < (embers ? 22 : 14); i++) {
+    const age = (seconds / (embers ? 1.7 : 2.2) + i * 0.618) % 1;
+    let across = Math.sin(i * i * 1.3 + i + 0.6); // -1 to 1, the same each time round
+    if (dir === "down") across = Math.sign(across) * (0.65 + Math.abs(across) * 0.35); // Not over your face
+    const a = middle + across * (wide + (embers ? 3 : 0)) + drift * age;
+    if (embers) {
+      // Rising, swaying, and cooling as they go
+      const s = age < 0.7 && i % 4 ? 2 : 1;
+      c.globalAlpha = see * Math.min(1, (1 - age) * 2);
+      at(["#fff3a0", "#ffd23f", "#ff8a1f", "#d8401a"][Math.floor(age * 4)], a + Math.sin(seconds * 4 + i) * 1.5, 41 - age * 46 + Math.sin(i * 5) * 4, s, s);
+    } else {
+      // Twinkling stars in the colours of the hem
+      const b = 18 + ((i * 7) % 25) - age * 8;
+      const bright = Math.sin(age * Math.PI);
+      const color = i % 3 ? hem[i % hem.length] : "#ffffff";
+      c.globalAlpha = see * bright;
+      at(color, a, b, 1, 1);
+      if (bright > 0.55) at(color, a - 1, b, 3, 1), at(color, a, b - 1, 1, 3);
+    }
+  }
+  c.globalAlpha = see;
 }
 const BESIDE = [-14, 34, -4, 46, -9]; // Places clear of your face, for things that rise or fall
 const capePictures = new Map();
