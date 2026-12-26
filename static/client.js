@@ -2311,7 +2311,7 @@ function drawMarks(c, tile, unit, { marked, broken, pools = game.pools, me, now,
   }
   // The energy pools, bright when you can use them
   for (const { x, y } of pools) {
-    for (const [color, size] of [["#0a3a36", 7], [game.you.poolReady ? "#4dffd0" : "#3f7f78", 5]]) {
+    for (const [color, size] of [["#3d2c06", 7], [game.you.poolReady ? "#ffe14d" : "#8a7434", 5]]) {
       c.fillStyle = color;
       box((x + 0.5) * tile - (size / 2) * unit, (y + 0.5) * tile - (size / 2) * unit, size * unit, size * unit);
     }

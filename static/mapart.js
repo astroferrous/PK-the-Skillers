@@ -450,8 +450,8 @@ OBJECTS.e = ({ oval, box }) => {
   oval("#8d8a94", 1, 2, 30, 24);
   for (const [x, y] of [[6, 5], [15, 2], [24, 6], [28, 14], [23, 22], [14, 25], [5, 21], [2, 13]]) box("#5f5c66", x, y, 1, 4);
   oval("#2f2d36", 4, 5, 24, 19);
-  oval("#1f4f50", 5, 7, 22, 16);
-  oval("#2a6462", 7, 9, 18, 11);
+  oval("#5a4a1c", 5, 7, 22, 16);
+  oval("#75622a", 7, 9, 18, 11);
 };
 // The same one lit up, drawn over it. s is the size of one of its 32 pixels.
 function drawPool(c, left, top, s, t) {
@@ -460,15 +460,15 @@ function drawPool(c, left, top, s, t) {
   c.translate(left, top);
   c.scale(s, s);
   c.globalAlpha = 0.18 + 0.07 * Math.sin(t * 2.5);
-  oval("#4dffd0", -5, -3, 42, 36);
+  oval("#ffe14d", -5, -3, 42, 36);
   c.globalAlpha = 1;
-  oval("#17a08c", 5, 7, 22, 16);
-  oval("#2fd6b4", 6, 8, 20, 13);
-  oval("#8dffe2", 9 + Math.round(Math.sin(t * 1.7)), 10, 13, 6);
+  oval("#c98a12", 5, 7, 22, 16);
+  oval("#f5c52a", 6, 8, 20, 13);
+  oval("#fff3a0", 9 + Math.round(Math.sin(t * 1.7)), 10, 13, 6);
   for (let i = 0; i < 6; i++) {
     const up = (t * 0.55 + i / 6) % 1;
     c.globalAlpha = 1 - up;
-    box(i % 2 ? "#ffffff" : "#8dffe2", 8 + ((i * 7) % 16), Math.round(17 - up * 20), 2, 2);
+    box(i % 2 ? "#ffffff" : "#fff3a0", 8 + ((i * 7) % 16), Math.round(17 - up * 20), 2, 2);
   }
   c.restore();
 }
