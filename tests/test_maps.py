@@ -72,3 +72,14 @@ class TestEveryMap:
             assert re.search(rf'^  "?{re.escape(kind)}"?[(:]', art, re.M), kind
         for b in m.buildings:
             assert re.search(rf'^  "?{re.escape(b["name"])}"?: \{{ color', art, re.M), b["name"]
+
+
+def test_no_name_is_used_twice_in_the_page():
+    # The scripts share one space, where a second function quietly replaces the first.
+    names = [
+        name
+        for script in (Path(__file__).parent.parent / "static").glob("*.js")
+        for name in re.findall(r"^(?:async )?(?:function|const|let|class) (\w+)", script.read_text("utf-8"), re.M)
+    ]
+    assert len(names) > 100
+    assert sorted({name for name in names if names.count(name) > 1}) == []

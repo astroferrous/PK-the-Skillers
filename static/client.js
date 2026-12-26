@@ -1811,7 +1811,7 @@ function drawNames(width, height, tile) {
 }
 $("world-button").addEventListener("click", () => showWorld());
 $("world-close").addEventListener("click", () => showWorld(false));
-$("world-map").addEventListener("click", (event) => walkTo(event, $("world-map")));
+$("world-map").addEventListener("click", (event) => walkOnMap(event, $("world-map")));
 
 // ---------- The map table, and picking a place to teleblock ----------
 
@@ -2408,9 +2408,9 @@ addEventListener("keydown", (event) => {
   showWorld(false);
 });
 addEventListener("resize", closeOptions);
-$("minimap").addEventListener("click", (event) => walkTo(event, $("minimap")));
+$("minimap").addEventListener("click", (event) => walkOnMap(event, $("minimap")));
 // Walks to where someone clicked on either map
-function walkTo(event, map) {
+function walkOnMap(event, map) {
   if (!game) return;
   const box = map.getBoundingClientRect();
   send({
