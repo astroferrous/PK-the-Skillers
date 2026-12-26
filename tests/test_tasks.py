@@ -418,7 +418,7 @@ def test_leavers_take_their_tasks_with_them():
         finish_all(lobby, p)
     c.inbox = []
     lobby.leave(d)
-    assert "was not a PKer" in c.inbox[-1]["text"]
+    assert any("was not a PKer" in line["text"] for line in c.inbox)
     assert lobby.winner == "adventurers"
 
 

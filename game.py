@@ -28,7 +28,7 @@ MIN_PLAYERS = 4
 OUTFITS = 15  # As many as in static/characters.js. More than MAX_PLAYERS, so there is always a choice.
 # A custom outfit is a list with one choice for each part of LOOK in
 # static/characters.js. These are how many choices each part has.
-LOOK_SIZES = [8, 9, 6, 7, 5, 4, 6, 3, 12, 10, 12, 12, 8, 8, 10, 27]  # The skill cape is last. See progress.py.
+LOOK_SIZES = [8, 9, 6, 7, 5, 4, 6, 3, 12, 10, 12, 12, 8, 8, 10]
 LOOK_COLORS = range(8, 15)  # Which of those are colours
 OWN_COLOR = re.compile("#[0-9a-f]{6}")
 EMOTES = {"wave", "bow", "cheer", "clap", "laugh", "cry", "think", "angry", "dance", "jig", "spin", "headbang"}
@@ -142,6 +142,7 @@ class GameMap:
         self.tables = self._all("a")
         self.pools = self._all("e")
         self.orbs = self._all("g")
+        self.banks = self._all("B")
         # Rooms with walls all round, which are the ones with a roof. Each is
         # everything from wall to wall.
         self.buildings = []
@@ -327,7 +328,9 @@ class Player:
     blocked: bool = False  # Held up at a teleblocked door
     emote: str | None = None  # What they are acting out, if anything
     emote_at: int = 0  # The tick they started it
-    skills: list = field(default_factory=progress.none)  # Tasks ever finished, by skill
+    skills: list = field(default_factory=progress.none)  # Tasks ever finished, by skill, and what else they did
+    gear: dict = field(default_factory=progress.bare)  # Their weapon, shield and cape
+    facing: tuple = (0, 1)  # The way they last walked. Down is towards you.
     skilled: bool = False  # Those have changed since they were last sent
     visitor: object = None  # Their random event, from events.py
     visitor_tile: tuple = (0, 0)
@@ -337,6 +340,7 @@ class Player:
     pool_wait: int = 0  # What PKers have instead, having no tasks to finish
     at_table: bool = False  # Looking at the map table
     at_orb: bool = False  # Looking into the magic ball
+    at_bank: bool = False  # Choosing their gear
     kill_wait: int = 0
     trapdoor_wait: int = 0
     bell_used: bool = False
@@ -358,6 +362,7 @@ class Body:
     name: str
     x: int
     y: int
+    killer: int | None = None  # Never sent to anyone
 
 
 def apart(a, b):
@@ -421,7 +426,7 @@ class Lobby:
         self.sabotage_wait = 0
         self.teleblock = None  # The place that is shut
         self.teleblock_left = 0
-        self.earned = []  # News of capes, for when the game ends
+        self.earned = {}  # Player's name: what they have unlocked, for when the game ends
         self.bodies = []
         self.votes = {}  # Voter id: the id they voted for, or None to skip
         self.meeting = None
@@ -440,15 +445,13 @@ class Lobby:
         here = [p.id for p in people if p.away is None and not p.watching]
         return min(here or [p.id for p in people], default=None)
 
-    def join(self, name, outfit=None, skills=None):
+    def join(self, name, outfit=None, skills=None, gear=None):
         """Add a player, in the outfit they asked for if it is free.
 
         Anyone who comes during a game watches it as a ghost, and plays in the next.
         """
         name = clean_name(name)
         skills = skills or progress.none()
-        if type(outfit) is list and is_outfit(outfit) and not progress.may_wear(skills, outfit[-1]):
-            outfit = outfit[:-1] + [0]
         bots = [p for p in self.players.values() if p.bot]
         if len(self.players) >= MAX_PLAYERS and not (bots and self.phase == "lobby"):
             raise GameError("That lobby is full.")
@@ -467,6 +470,7 @@ class Lobby:
         x, y = self.map.spawns[seat]
         late = self.phase != "lobby"
         player = Player(self._next_id, name, outfit, seat, x, y, alive=not late, known_dead=late, watching=late, skills=skills)
+        player.gear = progress.allowed_gear(skills, gear)
         self._next_id += 1
         self.players[player.id] = player
         self._announce(f"{name} is watching, and will play in the next game." if late else f"{name} has joined.")
@@ -552,10 +556,36 @@ class Lobby:
             return
         if any(p.outfit == outfit for p in self.players.values()):
             raise GameError("Someone else is wearing that.")
-        if type(outfit) is list and not progress.may_wear(player.skills, outfit[-1]):
-            raise GameError("You have not earned that cape yet.")
         player.outfit = outfit
-        player.emote = None  # It may have been for a cape they took off.
+
+    def open_bank(self, player, looking):
+        """The bank keeps everyone's capes, weapons and shields, for before a game."""
+        if not looking:
+            player.at_bank = False
+        elif self.at_booth(player):
+            self._stand_still(player)
+            player.at_bank = True
+
+    def at_booth(self, player):
+        return self.phase == "lobby" and self._beside(player, self.map.banks)
+
+    def wield(self, player, slot, item):
+        """Put something on from the bank, or take it off."""
+        if not player.at_bank or self.phase != "lobby" or type(slot) is not str or slot not in player.gear:
+            return
+        if not progress.may_wield(player.skills, slot, item):
+            raise GameError("You have not unlocked that yet.")
+        player.gear = progress.wield(player.gear, slot, item)
+
+    def _achieve(self, player, stat):
+        """Count something towards what people unlock. Bots don't collect anything."""
+        if player.bot:
+            return
+        player.skilled = True
+        for name in progress.achieve(player.skills, stat):
+            player.inbox.append({"name": None, "text": f"You have unlocked the {name}! Put it on at the bank.", "ghost": False})
+            # Everyone else hears later, since it can give away what someone is.
+            self.earned.setdefault(player.name, []).append(name)
 
     def change_setting(self, player, name, value):
         if self.phase != "lobby":
@@ -651,7 +681,7 @@ class Lobby:
 
     def _stand_still(self, player):
         player.task = None
-        player.at_table = player.at_orb = False
+        player.at_table = player.at_orb = player.at_bank = False
         player.blocked = False
         player.emote = None
         player.goal = None
@@ -679,7 +709,7 @@ class Lobby:
         elif imposters * 2 >= len(self._living()):
             self._finish("imposters", "Too few skillers are left to stop them.")
 
-    def _finish(self, winner, reason):
+    def _finish(self, winner, reason, burned=False):
         self.winner, self.win_reason = winner, reason
         self.phase = "over"
         self._end_sabotage()
@@ -687,15 +717,15 @@ class Lobby:
         for p in self.players.values():
             p.visitor = None
             self._stand_still(p)
-            if winner == "imposters" and p.imposter and not p.bot:
-                earned = progress.add_win(p.skills)
-                p.skilled = True
-                p.inbox.append({"name": None, "text": f"PKer wins: {p.skills[-1]}", "ghost": False})
-                if earned:
-                    self.earned.append(f"{p.name} has earned the Fire Cape!")
-        for text in self.earned:
-            self._announce(text)
-        self.earned = []
+            if winner == "imposters" and p.imposter:
+                self._achieve(p, "wins")
+                p.inbox.append({"name": None, "text": f"PKer wins: {p.skills[progress.WINS]}", "ghost": False})
+            if p.alive:
+                self._achieve(p, "burned" if burned and not p.imposter else "survived")
+        for name, things in self.earned.items():
+            *most, last = things
+            self._announce(f"{name} has unlocked the {', '.join(most) + ' and ' if most else ''}{last}!")
+        self.earned = {}
 
     # ----- Player actions -----
 
@@ -708,7 +738,7 @@ class Lobby:
             player.errand = None
             player.following = None
             player.task = None  # Walking away gives up on it.
-            player.at_table = player.at_orb = False
+            player.at_table = player.at_orb = player.at_bank = False
 
     def go_and_do(self, player, action, x, y):
         """Walk up to something on the map, then use it.
@@ -716,7 +746,7 @@ class Lobby:
         What happens on arrival goes through the same checks as the buttons, so
         this never tells anyone whether something out of sight is there.
         """
-        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool", "orb"):
+        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool", "orb", "bank"):
             return
         self.walk(player, x, y)
         if player.goal is not None:
@@ -737,6 +767,8 @@ class Lobby:
             self.look_at_table(player, True)
         elif action == "orb":
             self.look_into_orb(player, True)
+        elif action == "bank":
+            self.open_bank(player, True)
         elif action == "pool":
             self.use_pool(player)
         else:
@@ -751,15 +783,15 @@ class Lobby:
         player.goal = None
         player.errand = None
         player.task = None
-        player.at_table = player.at_orb = False
+        player.at_table = player.at_orb = player.at_bank = False
 
     def do_emote(self, player, kind):
         """Act something out, for anyone who can see. Moving cuts it short."""
-        if self.phase in ("meeting", "result") or player.task or player.at_table or player.at_orb:
+        if self.phase in ("meeting", "result") or player.task or player.at_table or player.at_orb or player.at_bank:
             return
         if type(kind) is not str or kind not in EMOTES | {"cape"}:
             return
-        if kind == "cape" and not (type(player.outfit) is list and player.outfit[-1]):
+        if kind == "cape" and not player.gear["cape"]:
             return  # Only for someone wearing one
         self._stand_still(player)
         player.emote = kind
@@ -819,10 +851,22 @@ class Lobby:
         victim.alive = False
         victim.visitor = None
         self._stand_still(victim)
-        self.bodies.append(Body(victim.id, victim.name, *victim.tile))
+        self.bodies.append(Body(victim.id, victim.name, *victim.tile, killer=player.id))
         player.stats["kills"] += 1
+        self._achieve(player, "kills")
+        if self._from_behind(player, victim):
+            self._achieve(player, "backstabs")
+        if self.teleblock and self.map.room_at(*victim.tile) == self.teleblock:
+            self._achieve(player, "teleblocked")
         player.kill_wait = ticks(self.settings["killWait"])
         self._check_winner()
+
+    def _from_behind(self, player, victim):
+        """Whether someone had their back to a player. On one tile, it is if they face the same way."""
+        dx, dy = player.x - victim.x, player.y - victim.y
+        if dx == dy == 0:
+            return player.facing == victim.facing
+        return dx * victim.facing[0] + dy * victim.facing[1] < 0
 
     def trapdoor_exit(self, player):
         """Where the trapdoor next to a player comes out, if they may use one.
@@ -1013,7 +1057,7 @@ class Lobby:
             if player.away is not None:
                 continue
             player.task = None
-            player.at_table = player.at_orb = False
+            player.at_table = player.at_orb = player.at_bank = False
             beside = [
                 (player.x + dx, player.y + dy) for dx, dy in DIRECTIONS if self.map.can_step(player.x, player.y, dx, dy)
             ]
@@ -1079,10 +1123,10 @@ class Lobby:
             player.inbox.append({"name": None, "text": f"{skill.capitalize()} tasks: {count}", "ghost": False})
             for cape in capes:
                 cape = "Max Cape" if cape == "max" else f"{cape.capitalize()} cape"
-                text = f"You have earned the {cape}! Wear it with Custom outfit."
+                text = f"You have earned the {cape}! Put it on at the bank."
                 player.inbox.append({"name": None, "text": text, "ghost": False})
                 # Everyone else hears later, since only skillers can earn one.
-                self.earned.append(f"{player.name} has earned the {cape}!")
+                self.earned.setdefault(player.name, []).append(cape)
             self._check_winner()
 
     def body_in_reach(self, player):
@@ -1098,6 +1142,8 @@ class Lobby:
         body = self.body_in_reach(player)
         if body:
             player.stats["reports"] += 1
+            if body.killer == player.id:
+                self._achieve(player, "selfReports")
             self.found = (player.id, body)
             self._call_meeting(f"{player.name} found the body of {body.name}!")
 
@@ -1181,7 +1227,7 @@ class Lobby:
         out = self.thrown_out
         verdict = f"{out.name} {'was' if out.imposter else 'was not'} a PKer."
         self.crew.verdict(out)
-        self.scene = {"name": out.name, "outfit": out.outfit, "verdict": verdict}
+        self.scene = {"name": out.name, "outfit": out.outfit, "gear": out.gear, "verdict": verdict}
         self.result["text"] = f"{out.name} was thrown out. {verdict}"
         self._announce(self.result["text"])
 
@@ -1274,7 +1320,7 @@ class Lobby:
             elif self.sabotage_left is not None:
                 self.sabotage_left -= 1
                 if self.sabotage_left <= 0:
-                    self._finish("imposters", "The dragon burned the bank down.")
+                    self._finish("imposters", "The dragon burned the bank down.", burned=True)
             for player in self.players.values():
                 player.kill_wait = max(0, player.kill_wait - 1)
                 player.pool_wait = max(0, player.pool_wait - 1)
@@ -1335,6 +1381,9 @@ class Lobby:
                 break
             player.steps.append(player.path.popleft())
         if player.steps:
+            (ax, ay), (bx, by) = ([player.tile] + player.steps)[-2:]
+            # As people are drawn, sideways unless they go straight up or down
+            player.facing = ((bx > ax) - (bx < ax), 0) if bx != ax else (0, (by > ay) - (by < ay))
             player.x, player.y = player.steps[-1]
         if player.steps or self.tick_count - player.emote_at >= EMOTE_LENGTH:
             player.emote = None
@@ -1386,6 +1435,7 @@ class Lobby:
                     "id": p.id,
                     "name": p.name,
                     "outfit": p.outfit,
+                    "gear": p.gear,
                     "out": p.known_dead if self.phase != "over" else not p.alive,
                     "imposter": p.imposter if role_known(p) else None,
                     "voted": p.id in self.votes,
@@ -1476,6 +1526,8 @@ class Lobby:
                 "table": self.head_count() if player.at_table else None,
                 "canOrb": not player.at_orb and self._beside(player, self.map.orbs),
                 "vitals": self.vitals() if player.at_orb else None,
+                "canBank": not player.at_bank and self.at_booth(player),
+                "atBank": player.at_bank,
             },
         }
 

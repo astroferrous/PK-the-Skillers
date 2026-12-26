@@ -1,0 +1,187 @@
+"use strict";
+// What people wield: weapons, shields, and how to put them on any outfit.
+// progress.py says how each is unlocked.
+
+// An outfit with gear on. The same one is always the same object.
+const dressed = new Map();
+function dress(outfit, gear) {
+  if (!gear || !(gear.weapon || gear.shield || gear.cape)) return outfit;
+  const name = JSON.stringify([outfit, gear.weapon, gear.shield, gear.cape]);
+  if (!dressed.has(name)) {
+    if (dressed.size > 500) dressed.clear();
+    dressed.set(name, { base: outfit, weapon: gear.weapon, shield: gear.shield, cape: gear.cape, toString: () => name });
+  }
+  return dressed.get(name);
+}
+
+// Each is drawn in steps along it, from the hand to the tip, and across it, away
+// from you. shape and line take those, and paint them wherever the hand is.
+// lean: how far it tips outwards, in degrees, and leanSide the same seen from
+// the side. ahead: how far in front it is held then. size: of it in the hand. icon: where the hand goes in its
+// 32 by 32 picture, which way it points there, and its size. Or picture draws that.
+const GEAR = {
+  dds: {
+    lean: 24,
+    icon: [9, 23, 45, 1.35],
+    draw({ shape }) {
+      shape("#8b8b98", [-5, -1.5], [-3, -1.5], [-3, 1.5], [-5, 1.5]);
+      shape("#8a5a2c", [-3, -1], [3, -1], [3, 1.4], [-3, 1.4]);
+      shape("#8b8b98", [2.5, -3.5], [4.5, -3.5], [4.5, 3.5], [2.5, 3.5]);
+      shape("#c0281c", [4.5, -2], [11, -2.2], [11, 2.2], [4.5, 2]);
+      shape("#7d150e", [4.5, 0.4], [11, 0.4], [11, 2.2], [4.5, 2]);
+      shape("#3fd13a", [11, -2.2], [17, 0.2], [11, 2.2]);
+      shape("#249422", [11, 0.4], [17, 0.4], [11, 2.2]);
+    },
+  },
+  scimitar: {
+    lean: 12,
+    icon: [7, 25, 38, 1.05],
+    draw({ shape }) {
+      shape("#6a6a76", [-5, -2.5], [-3, -2.5], [-3, 1], [-5, 1]);
+      shape("#8b8b98", [-3, -1], [3, -1], [3, 1.2], [-3, 1.2]);
+      shape("#a3a3b0", [2, -3], [4, -3], [4, 4], [2, 4]);
+      shape("#d1281a", [4, -2], [11, -2.4], [18, 0], [26, 6], [18, 5.6], [11, 3.6], [4, 1.8]);
+      shape("#8c150c", [4, 0.4], [11, 1.6], [18, 3.4], [26, 6], [18, 5.6], [11, 3.6], [4, 1.8]);
+    },
+  },
+  staff: {
+    lean: 4,
+    leanSide: 11,
+    icon: [11, 21, 45, 0.7],
+    draw({ shape, line, ring }) {
+      line("#77757c", [-11, 0], [23, 0], 2);
+      line("#a3a1a8", [-9, -0.4], [21, -0.4], 1);
+      shape("#5c1a66", [-13, -1.6], [-10, -1.6], [-10, 1.6], [-13, 1.6]);
+      line("#7a2a86", [23, 0], [34, 0], 1);
+      line("#7a2a86", [28.5, -5], [28.5, 5], 1);
+      ring("#5c1a66", 28.5, 0, 5);
+      for (const [a, w] of [[34.5, 0], [28.5, -6], [28.5, 6]]) shape("#8f3a9c", [a - 1, w - 1], [a + 1, w - 1], [a + 1, w + 1], [a - 1, w + 1]);
+    },
+  },
+  bow: {
+    lean: 32,
+    ahead: 3,
+    size: 0.85,
+    icon: [20.5, 19.5, 45, 0.92],
+    // The hand is on the wood, with the string well behind it.
+    draw({ line }) {
+      line("#a79aa0", [-13, -7], [13, -7], 1);
+      const wood = [[-17, -5.5], [-13, -7], [-5, -0.5], [5, -0.5], [12, -6], [17.5, -4.5]];
+      for (const [color, off, thick] of [["#125650", -0.4, 3], ["#1f8d82", 0.2, 2], ["#45c2b2", 0.9, 1]]) {
+        wood.slice(1).forEach(([a, w], i) => line(color, [wood[i][0], wood[i][1] + off], [a, w + off], thick));
+      }
+    },
+  },
+  whip: {
+    lean: 0,
+    // Coiled up, with the barb at the end
+    picture({ line, poly }) {
+      const coil = [[18, 16], [15, 14], [11.5, 16], [13, 20], [18, 20.5], [23, 16], [22, 9.5], [15, 5.5], [8, 6], [4, 11], [4, 18], [8, 24], [15, 26.5], [22, 27]];
+      coil.slice(1).forEach(([x, y], i) => line(i % 2 ? "#6b2a2e" : "#1f1816", coil[i][0], coil[i][1], x, y, 3));
+      coil.slice(1).forEach(([x, y], i) => line(i % 2 ? "#96464a" : "#40332f", coil[i][0], coil[i][1], x, y, 1));
+      poly("#7d3034", [22, 23], [30, 28.5], [22, 32], [24, 28]);
+      poly("#a84c50", [23, 24.5], [28, 28], [24, 28]);
+    },
+    // Out from the hand, over, and down in a wave to the barb
+    draw({ shape, line }) {
+      const lash = [[2, 0], [6, 3], [6.5, 7], [3, 10], [-2, 10.5], [-6, 9], [-10, 9.5]];
+      lash.slice(1).forEach((to, i) => line(i % 2 ? "#2a201d" : "#8a3438", lash[i], to, 2));
+      shape("#a03c40", [-9, 6.5], [-9, 13], [-15, 9.5]);
+      shape("#3a2422", [-4, -1.2], [3, -1.2], [3, 1.2], [-4, 1.2]);
+      shape("#6b2a2e", [-5.5, -1.6], [-4, -1.6], [-4, 1.6], [-5.5, 1.6]);
+    },
+  },
+  godsword: {
+    lean: 9,
+    leanSide: 24,
+    icon: [8, 24, 45, 0.68],
+    draw({ shape, line }) {
+      shape("#4c5a9e", [-7, -1.6], [-5, -1.6], [-5, 1.6], [-7, 1.6]);
+      shape("#5f6cab", [-5, -1.2], [4, -1.2], [4, 1.2], [-5, 1.2]);
+      shape("#e3e5f2", [6, -2.6], [32, -2.6], [38, 0], [32, 2.6], [6, 2.6]);
+      shape("#a9adc8", [6, 0.4], [38, 0.4], [32, 2.6], [6, 2.6]);
+      // Wings at the hilt, and small ones near the tip
+      for (const way of [-1, 1]) {
+        shape("#8f96c4", [4, 0], [7, 0], [9, 6 * way], [12, 7 * way], [7, 8 * way], [4, 5 * way]);
+        shape("#c9cde4", [25, 2 * way], [28, 2 * way], [31, 5 * way], [27, 5 * way]);
+      }
+      line("#f7f8ff", [8, -1], [31, -1], 1);
+    },
+  },
+  antidragon: { shield: true, wide: 13, icon: 1.55, draw({ block, scratch }) {
+    block("#8b8b98", 0, 0, 13, 17);
+    block("#e08a1c", 1, 1, 11, 15);
+    block("#a8620f", 9, 1, 3, 15);
+    for (const y of [5, 8, 11]) scratch("#e6e6ee", 4, y + 2, 9, y - 2);
+    block("#77757c", 5, 1, 3, 2);
+  } },
+  defender: {
+    shield: true, // Though it is held like a dagger
+    lean: 28,
+    size: 0.82,
+    icon: [20.5, 11.5, 225, 1],
+    draw({ shape, line }) {
+      shape("#e03320", [7, -2.6], [13, -2.4], [24, 0], [13, 2.4], [7, 2.6]);
+      shape("#93180d", [7, 0.3], [24, 0.3], [13, 2.4], [7, 2.6]);
+      shape("#6e6c74", [-5, -1.5], [4, -1.5], [4, 1.5], [-5, 1.5]);
+      line("#a9a7b0", [-4, -0.8], [3, -0.8], 1);
+      shape("#b5230f", [-5, -2.6], [-11, 0], [-5, 2.6]);
+      for (const way of [-1, 1]) {
+        // A steel spike swept back, and a claw curling forwards
+        shape("#77757f", [3, way], [7, way], [4, 5 * way], [-1.5, 9.5 * way], [1.5, 4.5 * way]);
+        shape("#d9877c", [5, 2 * way], [8, 2 * way], [9, 5 * way], [12.5, 6 * way], [9, 7.5 * way], [6, 6 * way]);
+      }
+      shape("#e03320", [4, -2.6], [8, -2.6], [8, 2.6], [4, 2.6]);
+      shape("#2a1512", [5, -1], [7, -1], [7, 1], [5, 1]);
+    },
+  },
+  elysian: { shield: true, wide: 28, tall: 32, size: 0.72, icon: 0.94, draw({ area }) {
+    // A wing: a horn at the top, two fingers behind and a long tail
+    area("#2f8fae", [27, 0], [26, 7], [24, 13], [22, 18], [17, 24], [11, 29], [1, 32], [7, 27], [11, 21], [12, 17], [9, 18], [4, 17], [2, 14], [3, 9], [9, 10], [9, 7], [4, 5], [5, 2], [11, 3], [15, 5], [20, 5]);
+    area("#17607b", [27, 0], [26, 7], [24, 13], [22, 18], [17, 24], [11, 29], [1, 32], [12, 25], [18, 17], [22, 8]);
+    area("#74cbe0", [5, 2], [11, 3], [15, 5], [20, 5], [17, 7], [11, 6], [5, 4]);
+    area("#74cbe0", [3, 9], [10, 10.5], [10, 12.5], [4, 12]);
+    // The sigil
+    area("#f3dfe3", [13, 9], [20, 6], [18.5, 11], [23, 15], [18, 15], [12, 20], [14.5, 14.5], [11, 13], [15, 12]);
+    area("#17607b", [16, 10.5], [18, 12.5], [16, 14], [15, 12.5]);
+  } },
+};
+
+// A weapon in a hand at x, y. way: 1 with outwards to the right, -1 to the left.
+function drawWeapon({ poly, line }, key, x, y, way, lean = GEAR[key].lean, size = GEAR[key].size ?? 1) {
+  const turn = (lean * Math.PI) / 180;
+  const at = ([a, w]) => [x + way * size * (a * Math.sin(turn) + w * Math.cos(turn)), y + size * (w * Math.sin(turn) - a * Math.cos(turn))];
+  const stroke = (color, from, to, thick) => line(color, ...at(from), ...at(to), thick);
+  GEAR[key].draw({
+    shape: (color, ...points) => poly(color, ...points.map(at)),
+    line: stroke,
+    ring(color, a, w, r) {
+      const round = Array.from({ length: 9 }, (_, i) => [a + r * Math.cos((i * Math.PI) / 4), w + r * Math.sin((i * Math.PI) / 4)]);
+      round.slice(1).forEach((to, i) => stroke(color, round[i], to, 2));
+    },
+  });
+}
+
+// A shield with its middle at x, y. thin squeezes it, for seeing it from the side.
+function drawShield({ poly, line, box }, key, x, y, thin = 1, size = GEAR[key].size ?? 1) {
+  const { wide, tall = 17 } = GEAR[key];
+  const [left, top] = [x - (wide * thin * size) / 2, y - (tall * size) / 2];
+  GEAR[key].draw({
+    block: (color, a, b, w, h) => box(color, left + a * thin * size, top + b * size, Math.max(1, w * thin * size), h * size),
+    area: (color, ...points) => poly(color, ...points.map(([a, b]) => [left + a * thin * size, top + b * size])),
+    scratch: (color, a, b, c, d) => line(color, left + a * thin * size, top + b * size, left + c * thin * size, top + d * size, size > 1.2 ? 2 : 1),
+  });
+}
+
+const gearPictures = new Map();
+function gearPicture(key) {
+  if (!gearPictures.has(key)) {
+    const { picture, wide, icon } = GEAR[key];
+    gearPictures.set(key, drawing(32, 32, (p) => {
+      if (picture) picture(p);
+      else if (wide) drawShield(p, key, 16, 16, 1, icon);
+      else drawWeapon(p, key, icon[0], icon[1], 1, icon[2], icon[3]);
+    }));
+  }
+  return gearPictures.get(key);
+}

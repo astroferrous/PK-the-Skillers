@@ -6,7 +6,7 @@ const LEAVES = { won: "You're full of energy, and can run without tiring for 24 
 const VISITORS = {
   genie: {
     name: "Genie",
-    look: [0, 6, 3, 4, 2, 2, 0, 2, 0, 1, 4, 4, 0, 7, 0, 0],
+    look: [0, 6, 3, 4, 2, 2, 0, 2, 0, 1, 4, 4, 0, 7, 0],
     says: ({ rubs }) => (rubs ? "It's getting warm! Keep rubbing..." : "Ah, master! Rub my lamp three times."),
     won: "Your wish is granted!",
     lost: "Too slow, master.",
@@ -14,7 +14,7 @@ const VISITORS = {
   },
   sandwich: {
     name: "Sandwich Lady",
-    look: [5, 3, 0, 3, 1, 0, 4, 0, 5, 2, 9, 5, 1, 1, 0, 0],
+    look: [5, 3, 0, 3, 1, 0, 4, 0, 5, 2, 9, 5, 1, 1, 0],
     says: ({ offer }) => "You look hungry, dear. Have a " + offer + "!",
     won: "Hope that fills you up!",
     lost: "That's not what I offered you!",
@@ -35,7 +35,7 @@ const VISITORS = {
   },
   quiz: {
     name: "Quiz Master",
-    look: [4, 0, 2, 3, 0, 1, 0, 0, 4, 1, 6, 1, 1, 0, 0, 0],
+    look: [4, 0, 2, 3, 0, 1, 0, 0, 4, 1, 6, 1, 1, 0, 0],
     says: () => "Welcome to Odd One Out! Which of these doesn't belong?",
     won: "Correct! Give them a big hand!",
     lost: "WRONG! That's not the odd one out.",
@@ -130,14 +130,14 @@ Object.assign(PICTURES, {
   },
 });
 
-// Draws a visitor on the 40 by 56 pixels that a person takes up.
+// Draws a visitor with as much room round it as a person has.
 const visitorSprites = new Map();
 function visitorSprite(kind) {
   const { look } = VISITORS[kind];
   if (typeof look !== "string") return spriteOf(look);
   if (!visitorSprites.has(kind)) {
-    const canvas = newCanvas(40, 56);
-    canvas.getContext("2d").drawImage(picture(look), 4, 23);
+    const canvas = newCanvas(32 + 2 * ROOM_LEFT, 48 + ROOM_TOP);
+    canvas.getContext("2d").drawImage(picture(look), ROOM_LEFT, ROOM_TOP + 15);
     visitorSprites.set(kind, canvas);
   }
   return visitorSprites.get(kind);

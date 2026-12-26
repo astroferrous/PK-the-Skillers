@@ -54,12 +54,18 @@ const LOOK = [
   { key: "feetColor", label: "Feet", options: ["#3a2a1a", "#1f1b1a", "#8a5a2c", "#7d2219", "#2f5c24", "#2f5583", "#8b8b98", "#d9d4c5"] },
   { key: "skin", label: "Skin", options: ["#e8b88a", "#f4d3b0", "#d39c6a", "#b57a4a", "#8a5632", "#5e3a22", "#7fa84a", "#9fb4c8"] },
   { key: "iris", label: "Eyes", options: ["#2a1c12", "#7a4a1e", "#3f7fd0", "#6fc3ea", "#3f9a4a", "#8a8f3a", "#8b8b98", "#e0a020", "#c0392b", "#8e44ad"] },
-  { key: "cape", label: "Skill cape", options: ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape"] }, // As in emotes.js. Stays last.
 ];
+// The capes by number, as in emotes.js
+const CAPE_NAMES = ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape"];
 const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "bandana"];
 
 // Everything drawBody needs to know, for either kind of outfit
 function styleOf(outfit) {
+  if (outfit.base !== undefined) {
+    const { base, weapon, shield, cape } = outfit; // See dress in gear.js.
+    const style = styleOf(base);
+    return { ...style, weapon, shield, cape: CAPE_NAMES[cape] ?? style.cape };
+  }
   if (outfit >= OUTFITS.length) {
     return {
       hat: "none", hatMain: "#1f2fe0", hatTrim: "#1f2fe0", hairStyle: "Short", jaw: "Clean-shaven", skin: "#d9a374", torso: "Trimmed", trim: "#f0e2b8",
@@ -213,10 +219,10 @@ function drawHat({ box, oval, round, poly, line }, { hat, hatMain: main, hatTrim
   }
 }
 
-// Sprites are 40 by 56, to leave room round a 32 by 48 person for tall hats
-// and long strides.
-const ROOM_LEFT = 4;
-const ROOM_TOP = 8;
+// Sprites leave room round a 32 by 48 person for tall hats, long strides and
+// raised weapons. Draw them with drawPerson, which allows for it.
+const ROOM_LEFT = 14;
+const ROOM_TOP = 30;
 const STEPS = 8; // Pictures in one full stride of two steps
 
 // A person with their feet at the bottom. dir: "down", "up", "left" or
@@ -225,7 +231,8 @@ const STEPS = 8; // Pictures in one full stride of two steps
 function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   const c = canvas.getContext("2d");
   c.save();
-  if (dir === "left") {
+  const flipped = dir === "left";
+  if (flipped) {
     c.translate(canvas.width, 0);
     c.scale(-1, 1);
     dir = "right";
@@ -388,6 +395,21 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       box(shade(metal, 0.62), x, y + 4, 7, 1);
       if (s.spikes) for (const [a, b] of side ? [[1, -3], [4, -3]] : i ? [[4, -3], [7, 0]] : [[2, -3], [-1, 0]]) poly("#c9c2a0", [x + a, y + b], [x + 1.5, y + 3], [x + 5.5, y + 3]);
     }
+    holding(i, hand);
+  };
+  // ----- Weapon in the right hand, and shield on the left arm -----
+  const right = back || flipped ? 1 : 0;
+  const holding = (i, [x, y]) => {
+    const tip = Math.round(y);
+    if (s.weapon && i === right) {
+      const { lean, leanSide = lean, ahead = 0 } = GEAR[s.weapon];
+      drawWeapon(tools, s.weapon, x + (side ? ahead + (i ? 2 : 0) : 0), tip, side || i ? 1 : -1, side ? leanSide : lean);
+      if (!back) round(s.hands.includes("loves") ? (s.glove ?? s.shoe) : skin, Math.round(x) - 2, tip - 1, 4, 3, 1); // Fingers round it
+    }
+    if (s.shield && i !== right && GEAR[s.shield].lean) {
+      drawWeapon(tools, s.shield, x + (side && i ? 2 : 0), tip, side || i ? 1 : -1, side ? 60 : GEAR[s.shield].lean);
+      if (!back) round(s.hands.includes("loves") ? (s.glove ?? s.shoe) : skin, Math.round(x) - 2, tip - 1, 4, 3, 1);
+    } else if (s.shield && i !== right) drawShield(tools, s.shield, side ? x + (i ? 3 : 1) : x + (i ? 1 : -1), y - 4, side ? 0.7 : 1);
   };
   // Whether an arm or leg is on the far side of the body
   const behind = (forward, i) => (side ? i === 1 : (front ? forward : -forward) < -0.01);
@@ -782,4 +804,4 @@ function drawPerson(c, sprite, x, y, size = 1) {
 }
 
 const colorOf = (outfit) =>
-  Array.isArray(outfit) ? (LOOK[10].options[outfit[10]] ?? outfit[10]) : (OUTFITS[outfit] ?? BOTS[outfit - OUTFITS.length]).main;
+  outfit.base !== undefined ? colorOf(outfit.base) : Array.isArray(outfit) ? (LOOK[10].options[outfit[10]] ?? outfit[10]) : (OUTFITS[outfit] ?? BOTS[outfit - OUTFITS.length]).main;

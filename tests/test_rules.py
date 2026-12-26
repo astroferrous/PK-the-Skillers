@@ -8,6 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 import game
+import progress
 from game import TASKS, GameError, GameMap, Lobby, apart
 
 MAP = GameMap.load()
@@ -308,7 +309,7 @@ def test_voting_out_the_imposter_wins():
         state = lobby.state_for(a)
         assert state["scene"] is None and "PKer" not in json.dumps([state["result"], a.inbox])
         lobby.tick()
-    assert lobby.state_for(a)["scene"] == {"name": "P0", "outfit": 0, "verdict": "P0 was a PKer."}
+    assert lobby.state_for(a)["scene"] == {"name": "P0", "outfit": 0, "gear": progress.bare(), "verdict": "P0 was a PKer."}
     assert "was a PKer" in a.inbox[-1]["text"]
     for _ in range(game.SCENE_LENGTH):
         assert lobby.phase == "result"

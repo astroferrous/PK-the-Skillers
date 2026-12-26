@@ -248,7 +248,6 @@ def test_the_page_has_every_outfit():
 def test_custom_outfits():
     lobby, (a, b, *_) = waiting(4)
     look = [size - 1 for size in game.LOOK_SIZES]
-    a.skills = b.skills = [progress.TASKS_FOR_CAPE] * 25
     lobby.wear(b, look)
     assert lobby.state_for(a)["roster"][1]["outfit"] == look
     with pytest.raises(GameError, match="wearing"):
@@ -256,7 +255,7 @@ def test_custom_outfits():
     for bad in (look[:-1], look + [0], [-1] + look[1:], game.LOOK_SIZES, [True] + look[1:], ["1"] + look[1:], [look], {}, tuple(look)):
         lobby.wear(a, bad)
     assert a.outfit == 0
-    assert lobby.join("Same", list(look), [progress.TASKS_FOR_CAPE] * 25).outfit == 1  # Taken, so they get a ready-made one.
+    assert lobby.join("Same", list(look)).outfit == 1  # Taken, so they get a ready-made one.
     own = [0] * len(look)
     assert lobby.join("Own", own).outfit == own
     assert type(lobby.join("Bad", ["x"]).outfit) is int
@@ -267,10 +266,10 @@ def test_custom_outfits():
 
 def test_colours_can_be_anything():
     lobby, (a, b, *_) = waiting(4)
-    look = [0] * 8 + ["#1a2b3c"] * 7 + [0]
+    look = [0] * 8 + ["#1a2b3c"] * 7
     lobby.wear(b, look)
     assert lobby.state_for(a)["roster"][1]["outfit"] == look
-    for i, bad in [(8, "#1A2B3C"), (8, "red"), (8, "#1a2b3"), (8, "#1a2b3c\n"), (8, "#1a2b3c;"), (0, "#1a2b3c"), (15, "#1a2b3c"), (14, None)]:
+    for i, bad in [(8, "#1A2B3C"), (8, "red"), (8, "#1a2b3"), (8, "#1a2b3c\n"), (8, "#1a2b3c;"), (0, "#1a2b3c"), (14, None)]:
         lobby.wear(a, look[:i] + [bad] + look[i + 1 :])
     assert a.outfit == 0
 
@@ -329,17 +328,11 @@ def test_emotes_last_until_you_move_and_only_show_to_those_who_see_you():
 
 def test_only_a_skill_cape_has_the_cape_emote():
     lobby, (a, b, *_) = waiting(4)
-    plain = [0] * len(game.LOOK_SIZES)
     lobby.do_emote(a, "cape")
-    lobby.wear(b, plain)
-    lobby.do_emote(b, "cape")
-    assert not a.emote and not b.emote
-    b.skills[23] = progress.TASKS_FOR_CAPE
-    lobby.wear(b, plain[:-1] + [24])
+    assert not a.emote
+    b.gear["cape"] = 24
     lobby.do_emote(b, "cape")
     assert b.emote == "cape"
-    lobby.wear(b, plain)
-    assert b.emote is None
 
 
 def test_the_page_has_every_emote_and_cape():
@@ -349,16 +342,22 @@ def test_the_page_has_every_emote_and_cape():
     assert set(re.findall(r"(\w+): \"", listed)) == game.EMOTES
     capes = re.findall(r'^  "?([\w ]+)"?: \{ color: .*icon: "(.*?)"', art, re.M)
     assert all(len(icon) == 55 and set(icon) <= set("X.|") for _, icon in capes)
-    look = re.search(r'key: "cape".*?(\[.*?\])', (static / "characters.js").read_text(encoding="utf-8"))[1]
+    look = re.search(r'const CAPE_NAMES = (\[.*?\])', (static / "characters.js").read_text(encoding="utf-8"))[1]
     assert json.loads(look) == ["None", *(name for name, _ in capes)]
     assert [name.lower() for name in json.loads(look)[1:]] == [*progress.SKILLS, "max cape", "fire cape"]
+
+
+def at_the_bank(lobby, p):
+    put(p, *lobby.map.path_beside(lobby.map.spawns[0], lobby.map.banks[0])[-1])
+    lobby.open_bank(p, True)
+    assert p.at_bank
 
 
 def test_capes_are_earned_by_finishing_real_tasks():
     lobby, players = waiting(4)
     a = players[0]
     a.skills[progress.SKILLS.index("farming")] = progress.TASKS_FOR_CAPE - 2
-    cape = [0] * (len(game.LOOK_SIZES) - 1) + [progress.SKILLS.index("farming") + 1]
+    cape = progress.SKILLS.index("farming") + 1
 
     def finish(p, kind):
         p.task = type("Done", (), {"finished": True, "view": lambda self: {"kind": kind}})()
@@ -370,8 +369,9 @@ def test_capes_are_earned_by_finishing_real_tasks():
     finish(a, "herbs")
     assert a.skills[progress.SKILLS.index("farming")] == progress.TASKS_FOR_CAPE - 1 and a.skilled
     lobby._to_lobby()
-    with pytest.raises(GameError, match="earned"):
-        lobby.wear(a, cape)
+    at_the_bank(lobby, a)
+    with pytest.raises(GameError, match="unlocked"):
+        lobby.wield(a, "cape", cape)
     lobby.phase = "play"
     for p in players:
         p.inbox.clear()
@@ -381,13 +381,14 @@ def test_capes_are_earned_by_finishing_real_tasks():
     lobby._finish("adventurers", "Test")
     assert all(map(told, players))
     lobby._to_lobby()
-    lobby.wear(a, cape)
-    assert a.outfit == cape
+    at_the_bank(lobby, a)
+    lobby.wield(a, "cape", cape)
+    assert lobby.state_for(players[1])["roster"][0]["gear"] == {"weapon": None, "shield": None, "cape": cape}
 
 
 def test_the_max_cape_needs_every_skill():
     enough = progress.TASKS_FOR_CAPE
-    counts = [enough] * 24 + [0]
+    counts = [enough] * 24 + [0] * len(progress.STATS)
     assert progress.may_wear(counts, progress.MAX_CAPE)
     assert not progress.may_wear([enough - 1] + counts[1:], progress.MAX_CAPE)
     counts[3] = enough - 1
@@ -396,16 +397,23 @@ def test_the_max_cape_needs_every_skill():
 
 
 def test_progress_cannot_be_made_up():
-    counts = [3] * 25
+    counts = [3] * len(progress.none())
     token = progress.sign(counts)
     assert progress.read(token) == counts
     text, signature = token.split(":")
     for bad in (None, 5, [], {}, "", ":", text, token[:-1], "9" + token, text.replace("3", "999") + ":" + signature, "x" * 9999, "\ud800:é"):
-        assert progress.read(bad) == [0] * 25
+        assert progress.read(bad) == progress.none()
     lobby, _ = waiting(4)
-    cape = [0] * (len(game.LOOK_SIZES) - 1) + [1]
-    assert lobby.join("Cheat", cape, progress.read("100.100:abc")).outfit == [0] * len(game.LOOK_SIZES)
-    assert lobby.join("Fair", cape, [progress.TASKS_FOR_CAPE] + [0] * 24).outfit == cape
+    wants = {"weapon": "whip", "shield": "elysian", "cape": 1}
+    assert lobby.join("Cheat", None, progress.read("100.100:abc"), wants).gear == progress.bare()
+    everything = progress.none()
+    progress.unlock_all(everything)
+    assert lobby.join("Fair", None, everything, wants).gear == wants
+    for bad in (None, 5, [], "x", {"weapon": 5, "shield": [], "cape": "1"}, {"weapon": "elysian", "shield": "whip", "cape": 99}, {"cape": True}, {"cape": None}):
+        assert progress.allowed_gear(everything, bad) == progress.bare()
+    assert progress.allowed_gear(everything, {**wants, "weapon": "bow"})["shield"] in (None, "elysian")
+    both = progress.allowed_gear(everything, {**wants, "weapon": "bow"})
+    assert not (both["weapon"] and both["shield"])
 
 
 def visited(kind):
@@ -518,25 +526,22 @@ def test_the_page_can_draw_every_visitor():
 
 def test_wins_as_a_pker_earn_the_fire_cape():
     lobby, (a, b, c, d) = waiting(4)
-    cape = [0] * (len(game.LOOK_SIZES) - 1) + [progress.FIRE_CAPE]
-    enough = progress.WINS_FOR_CAPE
-    a.skills[-1] = enough - 1
+    enough, wins_at = progress.WINS_FOR_CAPE, progress.WINS
+    a.skills[wins_at] = enough - 1
     for winner, wins in (("adventurers", enough - 1), ("imposters", enough)):
-        with pytest.raises(GameError, match="earned"):
-            lobby.wear(a, cape)
+        assert not progress.may_wield(a.skills, "cape", progress.FIRE_CAPE)
         lobby.start(a)
         for p in (a, b, c, d):
             p.imposter = p is a
             p.inbox.clear()
         lobby._finish(winner, "Test")
-        assert a.skills[-1] == wins and b.skills[-1] == 0
+        assert a.skills[wins_at] == wins and b.skills[wins_at] == 0
         lobby.play_again(a)
     assert any("Fire Cape" in line["text"] for line in d.inbox) and a.skilled
-    lobby.wear(a, cape)
-    assert a.outfit == cape and progress.read(progress.sign(a.skills)) == a.skills
+    assert progress.may_wield(a.skills, "cape", progress.FIRE_CAPE) and progress.read(progress.sign(a.skills)) == a.skills
     assert not progress.may_wear(a.skills, progress.MAX_CAPE)
-    # Someone who only knows the 24 skills keeps them.
-    assert progress.read(progress.sign([7] * 24)) == [7] * 24 + [0]
+    # Someone from before there was more to count keeps what they have.
+    assert progress.read(progress.sign([7] * 25)) == [7] * 25 + [0] * (len(progress.STATS) - 1)
 
 
 def test_only_the_host_can_turn_the_roofs_off():
@@ -548,3 +553,116 @@ def test_only_the_host_can_turn_the_roofs_off():
     lobby.change_setting(host, "roofs", 0)
     # One setting for everyone
     assert all(lobby.state_for(p)["settings"]["roofs"] == 0 for p in (host, guest))
+
+
+def unlocked(p):
+    return {key for key, item in progress.ITEMS.items() if progress.may_wield(p.skills, item["slot"], key)}
+
+
+def test_kills_unlock_weapons():
+    lobby, (imp, a, b, c, d) = started()
+    for p, x in ((a, 24), (b, 6), (c, 7), (d, 8)):
+        put(p, x, 25 if p is a else 9)
+    put(imp, 25, 25)
+    a.facing = (1, 0)  # Face to face
+    for p in lobby.players.values():
+        p.inbox.clear()
+    lobby.kill(imp)
+    assert unlocked(imp) == {"scimitar", "whip"} and imp.skilled
+    assert any("Abyssal whip" in line["text"] for line in imp.inbox)
+    assert not any("whip" in line["text"] for p in (a, b, c, d) for line in p.inbox)  # It would give them away.
+    lobby.report(imp)
+    assert "bow" in unlocked(imp)
+    assert not any("bow" in line["text"] for p in (a, b, c, d) for line in p.inbox)
+    lobby._finish("imposters", "Test")
+    assert any("P0 has unlocked the Dragon scimitar, Abyssal whip" in line["text"] and "Magic shortbow" in line["text"] for line in b.inbox)
+    imp.skills[progress.WINS + 1] = 4
+    assert "godsword" not in unlocked(imp)
+    progress.achieve(imp.skills, "kills")
+    assert "godsword" in unlocked(imp)
+
+
+@pytest.mark.parametrize("victim_faces, at, killer_faces, behind", [
+    ((-1, 0), (25, 25), (-1, 0), True), ((1, 0), (25, 25), (-1, 0), False), ((0, 1), (25, 25), (-1, 0), False),
+    ((0, 1), (24, 25), (0, 1), True), ((0, 1), (24, 25), (1, 0), False),
+])  # fmt: skip
+def test_the_dagger_takes_a_kill_from_behind(victim_faces, at, killer_faces, behind):
+    lobby, (imp, a, *rest) = started()
+    for p in rest:
+        put(p, 6, 9)
+    put(a, 24, 25)
+    put(imp, *at)
+    a.facing, imp.facing = victim_faces, killer_faces
+    lobby.kill(imp)
+    assert not a.alive and ("dds" in unlocked(imp)) == behind
+
+
+def test_people_face_the_way_they_walk():
+    lobby, (imp, a, *_) = started()
+    put(a, 24, 18)
+    for to, way in (((28, 18), (1, 0)), ((24, 18), (-1, 0)), ((24, 21), (0, 1)), ((24, 18), (0, -1))):
+        lobby.walk(a, *to)
+        for _ in range(6):
+            lobby.tick()
+        assert a.tile == to and a.facing == way
+
+
+def test_the_staff_takes_a_kill_in_a_teleblocked_place():
+    for blocked in ("Bank", "elsewhere", None):
+        lobby, (imp, a, *rest) = started()
+        for p in rest:
+            put(p, 6, 9)
+        put(imp, 24, 18)
+        put(a, 25, 18)
+        assert lobby.map.room_at(25, 18) == "Bank"
+        lobby.teleblock = next(d for d in lobby.map.doors if d != "Bank") if blocked == "elsewhere" else blocked
+        lobby.kill(imp)
+        assert not a.alive and ("staff" in unlocked(imp)) == (blocked == "Bank")
+
+
+def test_shields_come_from_surviving_or_not_surviving_the_dragon():
+    lobby, (imp, a, b, *_) = started()
+    b.alive = False
+    lobby.sabotage, lobby.sabotage_left = "dragon", 1
+    lobby.tick()
+    assert lobby.phase == "over" and unlocked(a) == {"antidragon"} and unlocked(b) == set()
+    assert unlocked(imp) == {"defender"}
+    for _ in range(2):
+        lobby.phase = "play"
+        lobby._finish("adventurers", "Test")
+    assert unlocked(a) == {"antidragon", "defender"} and unlocked(imp) == {"defender", "elysian"} and unlocked(b) == set()
+
+
+def test_gear_goes_on_at_the_bank_before_a_game():
+    lobby, (a, b, *_) = waiting(4)
+    progress.unlock_all(a.skills)
+    put(a, 6, 9)
+    lobby.open_bank(a, True)
+    lobby.wield(a, "weapon", "whip")
+    assert not a.at_bank and a.gear == progress.bare()
+    at_the_bank(lobby, a)
+    lobby.wield(a, "weapon", "whip")
+    lobby.wield(a, "shield", "elysian")
+    assert a.gear == {"weapon": "whip", "shield": "elysian", "cape": 0}
+    lobby.wield(a, "weapon", "godsword")  # Takes both hands
+    assert a.gear == {"weapon": "godsword", "shield": None, "cape": 0}
+    lobby.wield(a, "shield", "defender")
+    assert a.gear == {"weapon": None, "shield": "defender", "cape": 0}
+    for slot, item in (("weapon", "defender"), ("weapon", 5), ("weapon", []), ("cape", None), ("cape", "1"), ("cape", 99), ("cape", True)):
+        with pytest.raises(GameError, match="unlocked"):
+            lobby.wield(a, slot, item)
+    for slot in ("nope", None, [], 5):
+        lobby.wield(a, slot, "whip")
+    lobby.wield(a, "shield", None)
+    assert a.gear == progress.bare() and b.gear == progress.bare()
+    lobby.walk(a, 24, 18)
+    assert not lobby.state_for(a)["you"]["atBank"]
+    at_the_bank(lobby, a)
+    lobby.start(a)
+    lobby.wield(a, "weapon", "whip")
+    assert not a.at_bank and a.gear == progress.bare() and not lobby.state_for(a)["you"]["canBank"]
+
+
+def test_the_page_has_art_for_everything_to_wield():
+    art = (Path(__file__).parents[1] / "static" / "gear.js").read_text(encoding="utf-8")
+    assert set(re.findall(r"^  (\w+): \{", art, re.M)) == set(progress.ITEMS)

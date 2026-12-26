@@ -1,5 +1,5 @@
-"""How many tasks of each skill someone has finished, their wins as a PKer, and
-the capes that earns.
+"""How many tasks of each skill someone has finished, what else they have done,
+and the capes, weapons and shields that earns.
 
 Nothing is stored here. Each player's browser keeps their own counts, signed so
 that the server can tell if they were made up.
@@ -11,7 +11,7 @@ import logging
 import os
 import secrets
 
-# In the order of the capes in static/characters.js, after "None"
+# In the order of CAPE_NAMES in static/characters.js, after "None"
 SKILLS = [
     "attack", "strength", "defence", "ranged", "prayer", "magic", "runecraft", "hitpoints", "crafting", "mining",
     "smithing", "fishing", "cooking", "firemaking", "woodcutting", "agility", "herblore", "thieving", "fletching",
@@ -19,9 +19,25 @@ SKILLS = [
 ]  # fmt: skip
 SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not named after their skill
 TASKS_FOR_CAPE = 3
-WINS_FOR_CAPE = 1  # As a PKer. Those are counted after the skills.
+# Counted after the skills. New ones go last, so that everyone keeps their old counts.
+STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived"]
+WINS = len(SKILLS)  # Where the wins as a PKer are
+WINS_FOR_CAPE = 1
+# What can be wielded from the bank, by the count of which stat unlocks it. The
+# art is in static/gear.js.
+ITEMS = {
+    "dds": {"name": "Dragon dagger", "slot": "weapon", "stat": "backstabs", "needed": 1, "how": "Kill a skiller from behind"},
+    "scimitar": {"name": "Dragon scimitar", "slot": "weapon", "stat": "kills", "needed": 1, "how": "Kill a skiller"},
+    "staff": {"name": "Ancient staff", "slot": "weapon", "stat": "teleblocked", "needed": 1, "how": "Kill a skiller in a teleblocked place"},
+    "bow": {"name": "Magic shortbow", "slot": "weapon", "stat": "selfReports", "needed": 1, "how": "Report your own kill as a PKer", "twoHanded": True},
+    "whip": {"name": "Abyssal whip", "slot": "weapon", "stat": "kills", "needed": 1, "how": "Kill a skiller"},
+    "godsword": {"name": "Armadyl godsword", "slot": "weapon", "stat": "kills", "needed": 5, "how": "Kill 5 skillers", "twoHanded": True},
+    "antidragon": {"name": "Anti-dragon shield", "slot": "shield", "stat": "burned", "needed": 1, "how": "Get burned by the dragon as a skiller"},
+    "defender": {"name": "Dragon defender", "slot": "shield", "stat": "survived", "needed": 1, "how": "Survive a game"},
+    "elysian": {"name": "Elysian spirit shield", "slot": "shield", "stat": "survived", "needed": 3, "how": "Survive 3 games"},
+}  # fmt: skip
 MAX_CAPE = len(SKILLS) + 1
-# A salt and hash of the admin code, which unlocks every cape. The code itself is
+# A salt and hash of the admin code, which unlocks everything. The code itself is
 # not written down anywhere here, as anyone can read this. Capitals don't matter.
 ADMIN_CODE = ("a402a3424bce34a0d4ab114904549618", "ba8267555f342eb042d3bc0020dd451ebdf34f8579f868eca7be644819d9163b")
 FIRE_CAPE = MAX_CAPE + 1
@@ -36,7 +52,7 @@ KEPT = not ON_RENDER or "PROGRESS_KEY" in os.environ
 
 
 def none():
-    return [0] * (len(SKILLS) + 1)
+    return [0] * (len(SKILLS) + len(STATS))
 
 
 def _signature(text):
@@ -65,14 +81,16 @@ def add(counts, activity):
     counts[SKILLS.index(skill)] += 1
     earned = []
     if counts[SKILLS.index(skill)] == TASKS_FOR_CAPE:
-        earned = [skill] + (["max"] if min(counts[:-1]) >= TASKS_FOR_CAPE else [])
+        earned = [skill] + (["max"] if min(counts[:WINS]) >= TASKS_FOR_CAPE else [])
     return skill, earned
 
 
-def add_win(counts):
-    """Counts one more win as a PKer. True if it earned the Fire Cape."""
-    counts[-1] += 1
-    return counts[-1] == WINS_FOR_CAPE
+def achieve(counts, stat):
+    """Counts one more of a stat. Gives the names of what that unlocked."""
+    at = WINS + STATS.index(stat)
+    counts[at] += 1
+    capes = ["Fire Cape"] if stat == "wins" and counts[at] == WINS_FOR_CAPE else []
+    return capes + [item["name"] for item in ITEMS.values() if item["stat"] == stat and item["needed"] == counts[at]]
 
 
 def is_admin_code(code):
@@ -85,15 +103,49 @@ def is_admin_code(code):
 
 
 def unlock_all(counts):
-    """Raises every count to what its cape takes, and leaves higher ones alone."""
-    needed = [TASKS_FOR_CAPE] * len(SKILLS) + [WINS_FOR_CAPE]
+    """Raises every count to what its rewards take, and leaves higher ones alone."""
+    needed = [TASKS_FOR_CAPE] * len(SKILLS)
+    for stat in STATS:
+        takes = [item["needed"] for item in ITEMS.values() if item["stat"] == stat]
+        needed.append(max(takes + ([WINS_FOR_CAPE] if stat == "wins" else [])))
     counts[:] = [max(pair) for pair in zip(counts, needed)]
 
 
 def may_wear(counts, cape):
-    """Whether someone has earned a cape, by its number in the outfit. 0 is none."""
+    """Whether someone has earned a cape, by its number. 0 is none."""
     if cape == MAX_CAPE:
-        return min(counts[:-1]) >= TASKS_FOR_CAPE
+        return min(counts[:WINS]) >= TASKS_FOR_CAPE
     if cape == FIRE_CAPE:
-        return counts[-1] >= WINS_FOR_CAPE
+        return counts[WINS] >= WINS_FOR_CAPE
     return cape == 0 or counts[cape - 1] >= TASKS_FOR_CAPE
+
+
+def may_wield(counts, slot, item):
+    """Whether something is for that slot, and earned. None is always fine."""
+    if slot == "cape":
+        return type(item) is int and 0 <= item <= FIRE_CAPE and may_wear(counts, item)
+    if item is None:
+        return slot in ("weapon", "shield")
+    kind = ITEMS.get(item) if type(item) is str else None
+    return bool(kind) and kind["slot"] == slot and counts[WINS + STATS.index(kind["stat"])] >= kind["needed"]
+
+
+def bare():
+    return {"weapon": None, "shield": None, "cape": 0}
+
+
+def wield(gear, slot, item):
+    """What someone has on after putting on one more thing, which may take both hands."""
+    gear = {**gear, slot: item}
+    if gear["shield"] and ITEMS.get(gear["weapon"], {}).get("twoHanded"):
+        gear["shield" if slot == "weapon" else "weapon"] = None
+    return gear
+
+
+def allowed_gear(counts, asked):
+    """As much of the gear a browser remembers as its owner has earned."""
+    gear = bare()
+    for slot in gear:
+        if isinstance(asked, dict) and slot in asked and may_wield(counts, slot, asked[slot]):
+            gear = wield(gear, slot, asked[slot])
+    return gear

@@ -7,6 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 import game
+import progress
 from bots import NAMES, Claim, apart
 from game import GameError, Lobby, ticks
 
@@ -124,8 +125,8 @@ def test_beating_only_bots_earns_the_fire_cape():
     for p in lobby.players.values():
         p.imposter = p is me
     lobby._finish("imposters", "Test")
-    assert me.skills[-1] == 1
-    assert not any(p.skills[-1] for p in bots_of(lobby))
+    assert me.skills[progress.WINS] == 1
+    assert not any(any(p.skills) for p in bots_of(lobby))
 
 
 def test_bots_answer_where_they_were():

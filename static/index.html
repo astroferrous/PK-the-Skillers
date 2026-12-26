@@ -10,6 +10,7 @@
     <script defer src="/static/characters.js"></script>
     <script defer src="/static/pictures.js"></script>
     <script defer src="/static/emotes.js"></script>
+    <script defer src="/static/gear.js"></script>
     <script defer src="/static/visitors.js"></script>
     <script defer src="/static/mapart.js"></script>
     <script defer src="/static/scenes.js"></script>
@@ -97,7 +98,6 @@
           </div>
         </div>
       </div>
-      <p id="designer-note" role="status"></p>
       <div id="designer-buttons">
         <button id="shuffle" type="button">Randomise</button>
         <button id="designer-cancel" type="button">Cancel</button>
@@ -169,6 +169,7 @@
         <button id="kill" type="button" hidden></button>
         <button id="use" type="button" hidden></button>
         <button id="table" type="button" hidden>Study the map (T)</button>
+        <button id="bank" type="button" hidden>Use the bank (T)</button>
         <button id="orb" type="button" hidden>Look into the magic ball (T)</button>
         <button id="pool" type="button" hidden></button>
         <button id="report" type="button" hidden>Report body (R)</button>
@@ -209,6 +210,28 @@
         <div id="plan-board"><canvas id="plan-map" aria-hidden="true"></canvas></div>
         <p id="plan-list" role="status"></p>
         <button id="plan-close" type="button">Close</button>
+      </section>
+
+      <section id="vault" class="panel hud" aria-labelledby="vault-title" hidden>
+        <h2 id="vault-title">Bank</h2>
+        <div id="vault-me">
+          <canvas id="vault-view" width="60" height="64"></canvas>
+          <div>
+            <button id="vault-left" type="button" aria-label="Turn left">&lt;</button>
+            <button id="vault-right" type="button" aria-label="Turn right">&gt;</button>
+          </div>
+          <ul id="vault-worn"></ul>
+        </div>
+        <div id="vault-items">
+          <h3>Weapons</h3>
+          <div id="vault-weapons" class="slots"></div>
+          <h3>Shields</h3>
+          <div id="vault-shields" class="slots"></div>
+          <h3>Capes</h3>
+          <div id="vault-capes" class="slots"></div>
+        </div>
+        <p id="vault-note" role="status"></p>
+        <button id="vault-close" type="button">Close</button>
       </section>
 
       <section id="vitals" class="panel hud" aria-labelledby="vitals-title" hidden>

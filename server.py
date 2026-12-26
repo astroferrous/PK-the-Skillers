@@ -131,13 +131,13 @@ async def handle(client, app, message):
         if kind == "create":
             lobby = lobbies.create()
             try:
-                player = lobby.join(message.get("name"), message.get("outfit"), progress.read(message.get("progress")))
+                player = lobby.join(message.get("name"), message.get("outfit"), progress.read(message.get("progress")), message.get("gear"))
             except GameError:
                 del lobbies.by_code[lobby.code]
                 raise
         elif kind == "join":
             lobby = lobbies.find(message.get("code"))
-            player = lobby.join(message.get("name"), message.get("outfit"), progress.read(message.get("progress")))
+            player = lobby.join(message.get("name"), message.get("outfit"), progress.read(message.get("progress")), message.get("gear"))
         elif kind == "rejoin":
             lobby = lobbies.find(message.get("code"))
             player = lobby.come_back(message.get("key"))
@@ -164,6 +164,8 @@ async def handle(client, app, message):
                 "progressKept": progress.KEPT,
                 "tasksForCape": progress.TASKS_FOR_CAPE,
                 "winsForCape": progress.WINS_FOR_CAPE,
+                "items": progress.ITEMS,
+                "stats": progress.STATS,
                 "state": lobby.state_for(player),
             }
         )
@@ -201,6 +203,10 @@ async def handle(client, app, message):
         lobby.look_at_table(player, message.get("on") is True)
     elif kind == "orb":
         lobby.look_into_orb(player, message.get("on") is True)
+    elif kind == "bank":
+        lobby.open_bank(player, message.get("on") is True)
+    elif kind == "wield":
+        lobby.wield(player, message.get("slot"), message.get("item"))
     elif kind == "leave":
         client.lobby = client.player = None
         client.ready = False

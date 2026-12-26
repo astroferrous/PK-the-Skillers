@@ -105,6 +105,7 @@ const BELL_LETTER = "G";
 const TABLE_LETTER = "a";
 const POOL_LETTER = "e";
 const ORB_LETTER = "g";
+const BANK_LETTER = "B";
 const TAKEN_OVER = 4001; // As in server.py
 const UPDATING = 4002; // The server is stopping, usually for a new version
 
@@ -152,6 +153,8 @@ function connect(request) {
     if (message.type === "welcome") {
       tasksForCape = message.tasksForCape;
       winsForCape = message.winsForCape;
+      items = message.items;
+      stats = message.stats;
       progressKept = message.progressKept;
       keepProgress(message.progress, request.type !== "rejoin");
       enter(message);
@@ -225,10 +228,10 @@ function myName() {
   return name;
 }
 
-$("create").addEventListener("click", () => connect({ type: "create", name: myName(), outfit: saved("outfit"), progress: saved("progress") }));
+$("create").addEventListener("click", () => connect({ type: "create", name: myName(), outfit: saved("outfit"), gear: saved("gear"), progress: saved("progress") }));
 $("join-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if ($("code").value.trim()) connect({ type: "join", name: myName(), code: $("code").value, outfit: saved("outfit"), progress: saved("progress") });
+  if ($("code").value.trim()) connect({ type: "join", name: myName(), code: $("code").value, outfit: saved("outfit"), gear: saved("gear"), progress: saved("progress") });
   else $("menu-message").textContent = "Enter a lobby code, or create a lobby.";
 });
 $("name").value = sessionStorage.getItem("name") || "";
@@ -251,43 +254,52 @@ function save(key, value) {
   }
 }
 
-// Custom outfits saved before there were skill capes or eye colours get the usual.
-for (const key of ["outfit", "look"]) {
-  const old = saved(key);
-  if (Array.isArray(old) && old.length === LOOK.length - 2) save(key, [...old, 0, 0]);
-  if (Array.isArray(old) && old.length === LOOK.length - 1) save(key, [...old.slice(0, -1), 0, old.at(-1)]);
+// Capes used to be the last part of a custom outfit, and are now gear, beside
+// the weapons and shields. Eye colours came after capes, so some have none.
+if (!saved("gear")) {
+  let cape = 0;
+  for (const key of ["look", "outfit"]) {
+    const old = saved(key);
+    if (!Array.isArray(old) || old.length < LOOK.length - 1) continue;
+    const look = old.slice(0, LOOK.length - 1);
+    const last = old.length > LOOK.length - 1 ? old.at(-1) : 0;
+    save(key, [...look, old.length > LOOK.length ? old[LOOK.length - 1] : 0]);
+    if (key === "outfit" && typeof last === "number") cape = last;
+  }
+  save("gear", { weapon: null, shield: null, cape });
 }
 
 // How many tasks of each skill you have finished, as signed by the server.
 // The numbers can be read here, but not changed: it checks them when you join.
-const SKILLS = LOOK.at(-1).options.slice(1, -2); // After them come the Max Cape and Fire Cape.
+const SKILLS = CAPE_NAMES.slice(1, -2); // After them come the Max Cape and Fire Cape.
 let tasksForCape = 3; // As in progress.py, until the server says
 let winsForCape = 1;
 let progressKept = true;
+let items = {}; // What can be wielded, from progress.py
+let stats = ["wins"]; // What else is counted, in the order that comes after the skills
 function myProgress() {
   const counts = String(saved("progress") ?? "").split(":")[0].split(".").map(Number);
-  return [...SKILLS, "wins"].map((_, i) => counts[i] || 0);
+  return [...SKILLS, ...stats].map((_, i) => counts[i] || 0);
+}
+const myGear = () => (game ? game.state.roster.find((r) => r.id === game.id)?.gear : saved("gear"));
+function itemProgress(key) {
+  const { stat, needed } = items[key];
+  return [Math.min(myProgress()[SKILLS.length + stats.indexOf(stat)], needed), needed];
 }
 // Another tab may have got further, so only the server's first word can go down.
 function keepProgress(token, always) {
   const total = (text) => String(text ?? "").split(":")[0].split(".").reduce((sum, n) => sum + Number(n), 0);
   if (always || total(token) > total(saved("progress"))) save("progress", token);
 }
-// By its number in an outfit, where 0 is none
+// By its number, where 0 is none
 function capeProgress(cape) {
-  const counts = myProgress();
-  const wins = counts.pop();
+  const counts = myProgress().slice(0, SKILLS.length);
+  const wins = myProgress()[SKILLS.length];
   if (cape === SKILLS.length + 2) return [Math.min(wins, winsForCape), winsForCape];
   if (cape === SKILLS.length + 1) return [counts.filter((n) => n >= tasksForCape).length, SKILLS.length];
   return cape ? [Math.min(counts[cape - 1], tasksForCape), tasksForCape] : [0, 0];
 }
 const hasCape = (cape) => capeProgress(cape)[0] >= capeProgress(cape)[1];
-
-// Capes worn before they had to be earned come off.
-for (const key of ["outfit", "look"]) {
-  const old = saved(key);
-  if (isLook(old) && !hasCape(old.at(-1))) save(key, [...old.slice(0, -1), 0]);
-}
 
 // The admin code. In a lobby the server has to know about it too, and from the
 // menu it takes a connection of its own.
@@ -321,14 +333,14 @@ function unlocked(token) {
     listSkills();
     $("unlock-code").value = "";
   }
-  $("unlock-message").textContent = token ? "Every cape is unlocked! Wear one with Custom outfit." : "That is not the code.";
+  $("unlock-message").textContent = token ? "Everything is unlocked! Put it on at the bank." : "That is not the code.";
 }
 
 function showSkills() {
   $("unlock-code").value = "";
   $("unlock-message").textContent = "";
   $("skills-help").textContent = progressKept
-    ? "Finish " + tasksForCape + " tasks of a skill to earn its cape. Practising in the lobby doesn't count. Win " + (winsForCape === 1 ? "a game" : winsForCape + " games") + " as a PKer for the Fire Cape. Progress is saved in this browser."
+    ? "Finish " + tasksForCape + " tasks of a skill to earn its cape. Practising in the lobby doesn't count. Win " + (winsForCape === 1 ? "a game" : winsForCape + " games") + " as a PKer for the Fire Cape. Put them on at the bank, where there are weapons and shields to unlock too. Progress is saved in this browser."
     : "The server isn't saving progress at the moment, so it will be lost when the game restarts.";
   listSkills();
   $("skills").showModal();
@@ -336,7 +348,7 @@ function showSkills() {
 }
 function listSkills() {
   $("skill-list").replaceChildren(
-    ...LOOK.at(-1).options.slice(1).map((name, i) => {
+    ...CAPE_NAMES.slice(1).map((name, i) => {
       const [done, needed] = capeProgress(i + 1);
       const row = document.createElement("li");
       const icon = newCanvas(32, 32);
@@ -363,15 +375,18 @@ function isLook(look) {
   return Array.isArray(look) && look.length === LOOK.length && LOOK.every(({ options }, i) => options[look[i]] !== undefined || (options[0][0] === "#" && /^#[0-9a-f]{6}$/.test(look[i])));
 }
 
+// Most portraits are 40 by 56, with the person here.
+const VIEW_LEFT = 4;
+const VIEW_TOP = 8;
 function paint(canvas, outfit, dir = "down") {
   const c = canvas.getContext("2d");
   c.clearRect(0, 0, canvas.width, canvas.height);
-  c.drawImage(spriteOf(outfit, dir), 0, 0);
+  drawPerson(c, spriteOf(outfit, dir), (canvas.width - 32) / 2, canvas.height - 48);
 }
 
 function showMe() {
   const outfit = saved("outfit");
-  paint($("me-view"), isLook(outfit) || OUTFITS[outfit] ? outfit : 0);
+  paint($("me-view"), dress(isLook(outfit) || OUTFITS[outfit] ? outfit : 0, myGear()));
 }
 
 let titleRunning = false;
@@ -432,18 +447,7 @@ function wear(outfit) {
 }
 
 function showDesign() {
-  paint($("model-view"), design.look, TURNS[design.turn]);
-  const cape = design.look.at(-1);
-  const [done, needed] = capeProgress(cape);
-  const locked = done < needed;
-  $("designer-note").textContent = !locked
-    ? ""
-    : cape === SKILLS.length + 2
-      ? "Locked: win " + (needed === 1 ? "a game" : needed + " games") + " as a PKer first."
-    : cape === SKILLS.length + 1
-      ? "Locked: earn all " + needed + " skill capes first. You have " + done + "."
-      : "Locked: " + done + " of " + needed + " " + SKILLS[cape - 1] + " tasks done.";
-  $("designer-confirm").disabled = locked;
+  paint($("model-view"), dress(design.look, myGear()), TURNS[design.turn]);
   for (const row of document.querySelectorAll("#designer .part")) {
     const i = Number(row.dataset.part);
     const option = LOOK[i].options[design.look[i]] ?? design.look[i];
@@ -556,7 +560,6 @@ LOOK.forEach(({ label, options }, i) => {
       const now = typeof design.look[i] === "string" ? (step > 0 ? -1 : options.length) : design.look[i];
       design.look[i] = (now + step + options.length) % options.length;
       if (isColor) design.part = i;
-      if (LOOK[i].key === "cape") design.turn = 2; // To see it
       showDesign();
     });
     return button;
@@ -579,8 +582,8 @@ LOOK.forEach(({ label, options }, i) => {
 // Keeps the particles moving while the designer is open
 function playDesign(now) {
   if (!$("designer").open) return;
-  paint($("model-view"), design.look, TURNS[design.turn]);
-  drawParticles($("model-view").getContext("2d"), design.look, TURNS[design.turn], now / 1000, ROOM_LEFT, ROOM_TOP, 1);
+  paint($("model-view"), dress(design.look, myGear()), TURNS[design.turn]);
+  drawParticles($("model-view").getContext("2d"), dress(design.look, myGear()), TURNS[design.turn], now / 1000, VIEW_LEFT, VIEW_TOP, 1);
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(playDesign);
 }
 function openDesigner() {
@@ -602,8 +605,7 @@ $("turn-right").addEventListener("click", () => {
   showDesign();
 });
 $("shuffle").addEventListener("click", () => {
-  const capes = LOOK.at(-1).options.map((_, i) => i).filter(hasCape);
-  design.look = LOOK.map(({ key, options }) => (key === "cape" ? capes[Math.floor(Math.random() * capes.length)] : Math.floor(Math.random() * options.length)));
+  design.look = LOOK.map(({ options }) => Math.floor(Math.random() * options.length));
   showDesign();
 });
 $("designer-cancel").addEventListener("click", () => $("designer").close());
@@ -701,6 +703,11 @@ function receive(state) {
     Object.assign(game, readMap(state.place), { eye: null, aim: null, mark: null, shown: {} });
     game.players.clear();
   }
+  for (const entry of state.roster) {
+    entry.worn = entry.outfit; // Without gear, as picked from the wardrobe
+    entry.outfit = dress(entry.outfit, entry.gear);
+    if (entry.id === game.id && JSON.stringify(entry.gear) !== JSON.stringify(saved("gear"))) save("gear", entry.gear);
+  }
   const seen = new Set();
   const roster = new Map(state.roster.map((r) => [r.id, r]));
   for (const data of state.players) {
@@ -766,6 +773,7 @@ function receive(state) {
   showVisitor(state);
   showPlan(state);
   showVitals(state);
+  showVault(state);
   showMeeting(state);
   showBanner(state, before);
   showScene(state, before);
@@ -863,10 +871,10 @@ function showWardrobe({ phase, roster }) {
   if (phase !== "lobby" && $("designer").open) $("designer").close();
   if (phase !== game.lastPhase && $("skills").open) $("skills").close(); // Something is starting.
   game.lastPhase = phase;
-  when("wardrobe", roster.map((r) => [r.id, r.outfit]), () => {
-    $("design").setAttribute("aria-pressed", String(Array.isArray(roster.find((r) => r.id === game.id).outfit)));
+  when("wardrobe", roster.map((r) => [r.id, r.worn]), () => {
+    $("design").setAttribute("aria-pressed", String(Array.isArray(roster.find((r) => r.id === game.id).worn)));
     [...$("outfits").children].forEach((button, outfit) => {
-      const wearer = roster.find((r) => r.outfit === outfit);
+      const wearer = roster.find((r) => r.worn === outfit);
       button.setAttribute("aria-pressed", String(wearer?.id === game.id));
       button.disabled = Boolean(wearer) && wearer.id !== game.id;
     });
@@ -1269,7 +1277,7 @@ function showVisitor({ you: { visitor } }) {
     const { name, says, won, lost, named } = VISITORS[visitor.kind];
     const face = $("visitor-face").getContext("2d");
     face.clearRect(0, 0, 40, 56);
-    face.drawImage(visitorSprite(visitor.kind), 0, 0);
+    drawPerson(face, visitorSprite(visitor.kind), VIEW_LEFT, VIEW_TOP);
     $("visitor-title").textContent = name;
     $("visitor-says").textContent =
       visitor.won === null ? says(visitor) : visitor.won ? won + " " + LEAVES.won : lost + " " + LEAVES.lost;
@@ -1528,6 +1536,7 @@ function showActions({ phase, you, sabotage, teleblock }) {
   $("repair").textContent = sabotage?.kind === "dragon" ? "Fire the ballista (F)" : "Relight the brazier (F)";
   $("table").hidden = !you.canTable;
   $("orb").hidden = !you.canOrb;
+  $("bank").hidden = !you.canBank;
   $("pool").hidden = !you.atPool;
   $("pool").disabled = !you.poolReady || you.energy >= 100;
   $("pool").textContent = !you.poolReady
@@ -1780,7 +1789,7 @@ function playScene(now) {
     return;
   }
   const t = still ? FIRE_UNTIL + 2 : (now - game.sceneStart) / 1000;
-  drawScene(canvas, spriteOf(scene.outfit, "left"), t);
+  drawScene(canvas, spriteOf(dress(scene.outfit, scene.gear), "left"), t);
   // The verdict comes only once the fire is out.
   const text = t < FIRE_UNTIL + 0.6 ? scene.name + " was thrown to the dragon..." : scene.verdict;
   if ($("scene-text").textContent !== text) $("scene-text").textContent = text;
@@ -2053,8 +2062,112 @@ function closeVitals() {
 }
 $("vitals-close").addEventListener("click", closeVitals);
 
+// ---------- The bank ----------
+
+const vault = { turn: 0, note: "" };
+// Everything there is to put on, what is unlocked and what it takes
+const vaultItems = () => [
+  ...Object.entries(items).map(([key, { name, slot, how, twoHanded }]) => {
+    const [done, needed] = itemProgress(key);
+    return { slot, item: key, name, picture: gearPicture(key), locked: done < needed, how: how + (needed > 1 ? " (" + done + " of " + needed + ")" : ""), twoHanded };
+  }),
+  ...CAPE_NAMES.slice(1).map((name, i) => {
+    const [done, needed] = capeProgress(i + 1);
+    const how =
+      name === "Fire Cape" ? "Win " + (needed === 1 ? "a game" : needed + " games") + " as a PKer"
+      : name === "Max Cape" ? "Earn all " + needed + " skill capes (" + done + " of " + needed + ")"
+      : "Finish " + needed + " " + name.toLowerCase() + " tasks (" + done + " of " + needed + ")";
+    return { slot: "cape", item: i + 1, name: i < SKILLS.length ? name + " cape" : name, picture: capeIcon(i + 1), locked: done < needed, how };
+  }),
+];
+// A cape from behind, as it looks on
+const capeIcons = new Map();
+function capeIcon(cape) {
+  if (!capeIcons.has(cape)) {
+    const canvas = newCanvas(32, 32);
+    const { color, trim, icon, hem, molten } = CAPES[CAPE_NAMES[cape]];
+    const tools = pen(canvas.getContext("2d"));
+    const { box, poly } = tools;
+    poly(trim, [9, 2], [23, 2], [28, 30], [4, 30]);
+    poly(color, [10, 3], [22, 3], [26, 28], [6, 28]);
+    poly(shade(color, 0.68), [20, 4], [22, 3], [26, 28], [22, 28]);
+    if (molten) for (const [x, y, w] of [[11, 7, 6], [15, 11, 7], [9, 15, 6], [16, 19, 7], [8, 23, 8]]) box("#ff8a1f", x, y, w, 2), box("#ffd23f", x + 1, y, w - 2, 1);
+    else drawIcon(tools, icon, trim, 12, 9);
+    hem?.forEach((shown, i) => box(shown, 7 + i * 2.6, 23, 3, 3));
+    box(trim, 9, 2, 14, 2);
+    outline(canvas);
+    capeIcons.set(cape, canvas);
+  }
+  return capeIcons.get(cape);
+}
+function showVault({ you, roster }) {
+  $("vault").hidden = !you.atBank;
+  if (!you.atBank) {
+    delete game.shown.vault;
+    vault.note = "";
+    return;
+  }
+  const { gear, outfit } = roster.find((r) => r.id === game.id);
+  when("vault", [gear, outfit, saved("progress"), vault.turn, vault.note], () => {
+    paint($("vault-view"), outfit, TURNS[vault.turn]);
+    const all = vaultItems();
+    $("vault-worn").replaceChildren(
+      ...["cape", "weapon", "shield"].map((slot) => {
+        const on = all.find((one) => one.slot === slot && one.item === gear[slot]);
+        const both = slot === "shield" && all.some((one) => one.item === gear.weapon && one.twoHanded);
+        const row = document.createElement("li");
+        const what = document.createElement("small");
+        what.textContent = on ? on.name : both ? "Both hands are full" : "Nothing";
+        row.append({ cape: "Cape", weapon: "Weapon", shield: "Shield" }[slot], what);
+        return row;
+      }),
+    );
+    for (const [list, slots] of [["vault-weapons", ["weapon"]], ["vault-shields", ["shield"]], ["vault-capes", ["cape"]]]) {
+      $(list).replaceChildren(
+        ...all.filter(({ slot }) => slots.includes(slot)).map(({ slot, item, name, picture, locked, how, twoHanded }) => {
+          const on = gear[slot] === item;
+          const button = document.createElement("button");
+          const canvas = newCanvas(32, 32);
+          button.type = "button";
+          show(canvas, picture);
+          button.append(canvas);
+          button.className = locked ? "locked" : "";
+          button.setAttribute("aria-pressed", String(on));
+          button.setAttribute("aria-label", name + (locked ? ", locked" : ""));
+          const about = locked ? name + ". To unlock: " + how + "." : name + (twoHanded ? " (two-handed)" : "");
+          button.title = about;
+          button.addEventListener("click", () => {
+            vault.note = about;
+            if (!locked) {
+              send({ type: "wield", slot, item: on ? (slot === "cape" ? 0 : null) : item });
+              if (slot === "cape") vault.turn = on ? 0 : 2; // To see it
+              else if (vault.turn === 2) vault.turn = 0;
+            }
+            showVault(game.state);
+          });
+          return button;
+        }),
+      );
+    }
+    $("vault-note").textContent = vault.note || "Click something to put it on, or again to take it off. Click a dark one to see how to unlock it.";
+  });
+}
+function closeVault() {
+  if (!game || $("vault").hidden) return;
+  send({ type: "bank", on: false });
+  $("vault").hidden = true;
+}
+$("vault-close").addEventListener("click", closeVault);
+for (const [id, step] of [["vault-left", 3], ["vault-right", 1]]) {
+  $(id).addEventListener("click", () => {
+    vault.turn = (vault.turn + step) % 4;
+    showVault(game.state);
+  });
+}
+
 function closePlan() {
   closeVitals();
+  closeVault();
   if (!game || $("plan").hidden) return;
   if (game.choosing) game.choosing = false;
   else send({ type: "table", on: false });
@@ -2484,6 +2597,7 @@ function thingAt({ x, y }) {
     if (station && needed.includes(station)) return thing("task", ...ACTIVITY_VERBS[station]);
     if (kind === TABLE_LETTER && (!playing || you.alive)) return thing("table", "Study", "Map table");
     if (kind === ORB_LETTER && (!playing || you.alive)) return thing("orb", "Look into", "Magic ball");
+    if (kind === BANK_LETTER && !playing) return thing("bank", "Use", "Bank booth");
     if (kind === POOL_LETTER && (!playing || you.alive)) return thing("pool", "Drink", "Energy pool");
     if (kind === BELL_LETTER && playing && you.alive) return thing("bell", "Ring", "Bell");
     if (kind && TRAPDOOR_LETTERS.includes(kind) && row === Math.floor(y) && (!playing || (you.imposter && you.alive))) {
@@ -2664,6 +2778,7 @@ for (const [id, key, type = id] of [
   ["events", "4", "sabotage"],
   ["table", "t"],
   ["orb", "t"],
+  ["bank", "t"],
   ["pool", "c"],
 ]) {
   const message = type === "sabotage" ? { type, kind: id } : { type, on: true };
@@ -2711,9 +2826,9 @@ function showEmotes(open = $("emotes").hidden) {
     if (emote === "cape") {
       const cape = capeOf(outfit);
       button.disabled = !cape;
-      button.title = cape ? "" : "Earn a skill cape first: see Skill progress";
+      button.title = cape ? "" : "Put on a skill cape at the bank first";
       c.drawImage(capePicture(cape ?? CAPES.Attack), 4, 12);
-    } else c.drawImage(emoting(outfit, emote, 0.15).sprite, 0, 0);
+    } else drawPerson(c, emoting(outfit, emote, 0.15).sprite, VIEW_LEFT, VIEW_TOP);
   }
 }
 $("emote-button").addEventListener("click", () => showEmotes());

@@ -21,7 +21,13 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - A PKer with several skillers in reach, even on one tile, sees them all and picks who to kill (click a name, or X for the next). The names of people on one tile are stacked so that everyone can read them.
 - The magic ball in the bank (T) shows who is alive, as it happens, but not where they are. You can't move while you look, or you stop looking.
 - Emotes (G) play out for everyone who can see you, until you move. Each skill cape has an emote of its own.
-- Finishing 3 tasks of a skill earns its cape, to wear with a custom outfit, and all 24 earn the Max Cape. Winning a game as a PKer earns the Fire Cape. Both count in games with bots. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress. An admin code, typed in under Skill progress, unlocks every cape. Only a hash of it is kept, in `progress.py`.
+- Finishing 3 tasks of a skill earns its cape, and all 24 earn the Max Cape. Winning a game as a PKer earns the Fire Cape.
+- Weapons and shields are unlocked too. They are only for looks:
+  - Dragon dagger: kill a skiller from behind. Dragon scimitar and abyssal whip: kill a skiller. Armadyl godsword: kill 5.
+  - Ancient staff: kill a skiller in a teleblocked place. Magic shortbow: report your own kill.
+  - Anti-dragon shield: get burned by the dragon as a skiller. Dragon defender: be alive when a game ends. Elysian spirit shield: do that 3 times.
+- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield and one cape. The shortbow and godsword take both hands, so they rule out a shield.
+- All of that counts in games with bots. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress. An admin code, typed in under Skill progress, unlocks everything. Only a hash of it is kept, in `progress.py`.
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of. Two people who follow each other dance round and round, as in the real thing.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
 - Buildings have roofs, and the one you are in loses its roof. The host can turn roofs off for the whole lobby, which makes it easier for everyone. The front wall and doorways always stay in view.
@@ -83,11 +89,11 @@ The server limits messages, chat, joining and connections. It tells visitors apa
 - `game.py`: the rules, with no networking
 - `static/sounds.js`: every sound, made in code, and when each one plays
 - `events.py`: the random events
-- `progress.py`: skill progress, and the capes it earns
+- `progress.py`: skill progress and other achievements, and what they unlock
 - `tasks.py`: the 24 activities, the tasks made from them, and the lists dealt to players
 - `server.py`: the web server and connections
 - `map.json` and `wilderness.json`: the maps, as rows of floor and object letters. Any object blocks its tile. `static/mapart.js` shows what each letter draws.
-- `static/`: the page. All the art is drawn in code, 32 pixels to a tile: `pixels.js` has the tools, `characters.js` the people, `pictures.js` the task windows, `emotes.js` the skill capes and emotes, `visitors.js` the random events, `mapart.js` the map and `scenes.js` the title screen and cut scenes.
+- `static/`: the page. All the art is drawn in code, 32 pixels to a tile: `pixels.js` has the tools, `characters.js` the people, `pictures.js` the task windows, `emotes.js` the skill capes and emotes, `gear.js` the weapons and shields, `visitors.js` the random events, `mapart.js` the map and `scenes.js` the title screen and cut scenes.
 
 The home page lists the commit messages under Changes. Run `python log_changes.py "The message"` before each commit to add its message.
 

@@ -1,7 +1,7 @@
 "use strict";
 // Skill capes, and emotes: how each one moves, and what appears around it.
 
-// In the order of the Cape choices in characters.js. icon: seven rows of seven.
+// In the order of CAPE_NAMES in characters.js. icon: seven rows of seven.
 // pose is one from POSES. The cape's emote has its picture, or else its icon,
 // go "round" you, "rise", "burst" out, "rain" down or hang "above" you.
 const CAPES = {
@@ -32,7 +32,7 @@ const CAPES = {
   "Max Cape": { color: "#1d1a26", trim: "#ffcf4a", hem: ["#e0463a", "#ff9a2e", "#ffe04a", "#5fd13a", "#4fc3ff", "#6d7dff", "#d06bff"], particles: "sparkles", icon: "X..X..X|XX.X.XX|XXXXXXX|XXXXXXX|.XXXXX.|.......|.XXXXX.", pose: "cheer", way: "round" },
   "Fire Cape": { color: "#a8280f", trim: "#ff9a2e", icon: "...X...|..XX...|..XXX..|.XXXXX.|XXX.XXX|XX...XX|.XX.XX.", pose: "raise", picture: "flame", way: "burst", molten: true, particles: "embers" },
 };
-const capeOf = (outfit) => (Array.isArray(outfit) ? CAPES[LOOK.at(-1).options[outfit.at(-1)]] : undefined);
+const capeOf = (outfit) => CAPES[CAPE_NAMES[outfit.cape]];
 
 function drawIcon({ box }, icon, color, x, y, size = 1) {
   icon.split("|").forEach((row, i) => [...row].forEach((on, j) => on === "X" && box(color, x + j * size, y + i * size, size, size)));
