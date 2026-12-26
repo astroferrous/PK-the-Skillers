@@ -6,7 +6,7 @@
 // go "round" you, "rise", "burst" out, "rain" down or hang "above" you.
 const CAPES = {
   Attack: { color: "#8e2a20", trim: "#e0b83a", icon: "X.....X|XX...XX|.XX.XX.|..XXX..|.XXXXX.|XX...XX|X.....X", pose: "slash", picture: "melee", way: "round" },
-  Strength: { color: "#1f7a4d", trim: "#d8e0d0", icon: "XX...XX|XX...XX|XXXXXXX|XX...XX|XX...XX|.......|.......", pose: "raise", picture: "boulder", way: "above" },
+  Strength: { color: "#1f7a4d", trim: "#d8e0d0", icon: "X.X.X.X|X.X.X.X|XXXXXXX|X....XX|XXXXXXX|.XXXXX.|..XXXX.", pose: "raise", picture: "boulder", way: "above" },
   Defence: { color: "#5f7fc0", trim: "#e9e4d4", icon: "XXXXXXX|X..X..X|X..X..X|XXXXXXX|X..X..X|.X.X.X.|..XXX..", pose: "guard", way: "round" },
   Ranged: { color: "#3f6b2a", trim: "#d9c08a", icon: "XXXX...|X...X..|X.X..X.|X..XXXX|X....X.|......X|.......", pose: "aim", picture: "ranged", way: "burst" },
   Prayer: { color: "#ddd8c8", trim: "#e0b83a", icon: "...X...|...X...|XXXXXXX|...X...|...X...|...X...|...X...", pose: "pray", way: "rise" },
