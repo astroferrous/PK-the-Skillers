@@ -1715,7 +1715,7 @@ function showSizes() {
     row.querySelector("output").textContent = sizes[name] + "%";
     $("game").style.setProperty("--" + name + "-wish", sizes[name] / 100);
   }
-  $("corner").classList.toggle("wide", sizes.map >= 175);
+  $("corner").classList.toggle("big", sizes.map > 100);
   const log = $("chat-log");
   log.scrollTop = log.scrollHeight;
 }
