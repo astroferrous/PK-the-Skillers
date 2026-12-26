@@ -443,10 +443,10 @@ def check_no_secrets(lobby, viewer):
         assert p is viewer or (p.alive and p.tile in sight and set(shown["steps"]) <= sight)
     assert all((b["x"], b["y"]) in sight for b in state["bodies"])
     if not viewer.imposter:
-        assert state["you"]["target"] is None and state["you"]["killWait"] == 0
+        assert state["you"]["targets"] == [] and state["you"]["killWait"] == 0
         assert not state["you"]["canSabotage"] and state["you"]["sabotageWait"] == 0
-    elif state["you"]["target"]:
-        assert state["you"]["target"] in {lobby.players[p["id"]].name for p in state["players"]}
+    else:
+        assert {t["id"] for t in state["you"]["targets"]} <= {p["id"] for p in state["players"]}
     if viewer.imposter:
         assert state["you"]["station"] is None and state["you"]["task"] is None
 
@@ -478,7 +478,7 @@ def test_random_games_never_leak_or_get_stuck(batch):
                 elif roll < 0.2:
                     lobby.follow(p, random.choice(list(lobby.players)))
                 elif roll < (0.6 if seed % 4 < 2 else 0.22):
-                    lobby.kill(p)
+                    lobby.kill(p, random.choice([None, *lobby.players]))
                 elif roll < 0.65:
                     lobby.report(p)
                 elif roll < 0.66:
@@ -1061,3 +1061,22 @@ def test_the_magic_ball_shows_who_is_alive():
     put(dead[0], *here)
     lobby.look_into_orb(dead[0], True)  # Ghosts can see for themselves.
     assert lobby.state_for(dead[0])["you"]["vitals"] is None
+
+
+def test_a_pker_chooses_who_to_kill_in_a_stack():
+    lobby, (imp, a, b, c, d) = started()
+    put(d, 6, 9)
+    for p in (imp, a, b, c):
+        put(p, 24, 25)
+    assert [t["name"] for t in lobby.state_for(imp)["you"]["targets"]] == ["P1", "P2", "P3"]
+    assert lobby.state_for(a)["you"]["targets"] == []
+    for bad in (d.id, imp.id, 99):  # Out of reach, themselves and nobody
+        lobby.kill(imp, bad)
+    assert not lobby.bodies and imp.kill_wait == 0
+    lobby.kill(imp, b.id)
+    assert [x.id for x in lobby.bodies] == [b.id] and a.alive and c.alive and imp.kill_wait > 0
+    # Without choosing, it is the nearest.
+    imp.kill_wait = 0
+    put(a, 25, 25)
+    lobby.kill(imp)
+    assert not c.alive and a.alive

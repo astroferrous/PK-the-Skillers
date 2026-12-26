@@ -193,7 +193,8 @@ async def handle(client, app, message):
     elif kind == "again":
         lobby.play_again(player)
     elif kind == "kill":
-        lobby.kill(player)
+        chosen = message.get("id")
+        lobby.kill(player, chosen if type(chosen) is int else None)
     elif kind == "sabotage":
         lobby.start_sabotage(player, message.get("kind"), message.get("place"))
     elif kind == "table":

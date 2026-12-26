@@ -1460,14 +1460,62 @@ function showTask({ you: { task } }) {
   });
 }
 
+// Who a PKer has picked, or the nearest if they have not or that one got away
+const killTarget = ({ targets }) => targets.find(({ id }) => id === game.victim) ?? targets[0];
+// With more than one in reach, such as when they stand on the same tile, the
+// PKer picks. They can do that while the kill cools down.
+function showTargets(you) {
+  $("targets").hidden = you.targets.length < 2;
+  if (you.targets.length < 2) {
+    if (!you.targets.length) game.victim = null;
+    delete game.shown.targets;
+    return;
+  }
+  const picked = killTarget(you).id;
+  // By name, so that they stay put as people move
+  const names = [...you.targets].sort((a, b) => a.name.localeCompare(b.name));
+  when("targets", [names, picked], () => {
+    $("targets").replaceChildren(
+      ...names.map(({ id, name }) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(id === picked));
+        const face = newCanvas(32, 24);
+        drawPerson(face.getContext("2d"), spriteOf(game.state.roster.find((r) => r.id === id).outfit), 0, 0);
+        const text = document.createElement("span");
+        text.textContent = name;
+        button.append(face, text);
+        button.addEventListener("click", () => pickVictim(id));
+        return button;
+      }),
+    );
+  });
+}
+function pickVictim(id) {
+  game.victim = id;
+  showActions(game.state);
+}
+function nextVictim() {
+  const buttons = [...game.you.targets].sort((a, b) => a.name.localeCompare(b.name));
+  if (buttons.length < 2) return;
+  const at = buttons.findIndex(({ id }) => id === killTarget(game.you).id);
+  pickVictim(buttons[(at + 1) % buttons.length].id);
+}
+function killPicked() {
+  const target = killTarget(game.you);
+  if (target) send({ type: "kill", id: target.id });
+}
+
 function showActions({ phase, you, sabotage, teleblock }) {
   const playing = phase === "play";
   const role = !playing ? "" : you.watching ? "Watching until the next game" : !you.alive ? "You are a ghost" : you.imposter ? "You are a PKer" : "You are a skiller";
   $("role").textContent = role;
   $("role").classList.toggle("imposter", Boolean(you.imposter));
   $("kill").hidden = !(playing && you.alive && you.imposter);
-  $("kill").disabled = you.killWait > 0 || !you.target;
-  $("kill").textContent = you.killWait > 0 ? "Kill in " + you.killWait + "s" : you.target ? "Kill " + you.target + " (Q)" : "Nobody in reach";
+  showTargets(you);
+  const target = killTarget(you);
+  $("kill").disabled = you.killWait > 0 || !target;
+  $("kill").textContent = you.killWait > 0 ? "Kill in " + you.killWait + "s" : target ? "Kill " + target.name + " (Q)" : "Nobody in reach";
   $("use").hidden = !you.station || Boolean(you.task);
   if (you.station) $("use").textContent = ACTIVITY_NAMES[you.station] + " (E)";
   $("sabotages").hidden = !you.canSabotage;
@@ -2282,10 +2330,14 @@ function draw(now) {
   // Names go on last so nothing covers them.
   c.font = Math.round(18 * ratio) + "px RS, sans-serif";
   c.textAlign = "center";
-  for (const { x, y, player } of people) {
+  const stacks = new Map(); // How many stand on each tile, so that all their names can be read
+  for (const { x, y, player, moving } of people) {
     if (roofOver(Math.round(x), Math.round(y))) continue;
+    const spot = x + "," + y;
+    const under = moving ? 0 : (stacks.get(spot) ?? 0);
+    if (!moving) stacks.set(spot, under + 1);
     const tx = sx((x + 0.5) * TILE);
-    const ty = sy(y * TILE - 14.5);
+    const ty = sy(y * TILE - 14.5) - under * 18 * ratio;
     c.fillStyle = "#000";
     c.fillText(player.name, tx + ratio, ty + ratio);
     c.fillStyle = player.imposter ? "#ff6a5a" : player.id === game.id ? "#ffff00" : "#fff";
@@ -2530,7 +2582,7 @@ $("game").addEventListener("contextmenu", (event) => {
   menu.replaceChildren(
     title,
     ...(thing ? [option(thing.verb, thing.name, () => goAndDo(thing, spot))] : []),
-    ...people.filter(({ name }) => name === game.you.target && !game.you.killWait).map(({ name }) => option("Attack", name, () => send({ type: "kill" }))),
+    ...(game.you.killWait ? [] : people.filter((p) => game.you.targets.some(({ id }) => id === p.id))).map(({ id, name }) => option("Attack", name, () => send({ type: "kill", id }))),
     ...people.map(({ id, name }) => option("Follow", name, () => send({ type: "follow", id }))),
     option("Walk here", "", () => walkTo(spot)),
     option("Cancel", "", () => {}),
@@ -2585,7 +2637,7 @@ $("volume").addEventListener("change", () => sound.play("bell"));
 // Keys go back to the game once the mouse is done with it.
 $("volume").addEventListener("pointerup", () => setTimeout(() => $("volume").blur()));
 addEventListener("keydown", (event) => {
-  const act = { m: toggleSound, w: () => showWorld() }[event.key.toLowerCase()];
+  const act = { m: toggleSound, w: () => showWorld(), x: nextVictim }[event.key.toLowerCase()];
   if (!act || event.ctrlKey || event.metaKey || event.altKey) return;
   if (game && !document.querySelector("dialog[open]") && !["INPUT", "SELECT"].includes(event.target.tagName)) act();
 });
@@ -2614,7 +2666,7 @@ for (const [id, key, type = id] of [
   ["pool", "c"],
 ]) {
   const message = type === "sabotage" ? { type, kind: id } : { type, on: true };
-  const act = id === "teleblock" ? chooseTeleblock : () => send(message);
+  const act = id === "teleblock" ? chooseTeleblock : id === "kill" ? killPicked : () => send(message);
   $(id).addEventListener("click", act);
   addEventListener("keydown", (event) => {
     if (!game || document.querySelector("dialog[open]") || event.key.toLowerCase() !== key || event.ctrlKey || event.metaKey || event.altKey) return;

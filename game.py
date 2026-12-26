@@ -790,23 +790,28 @@ class Lobby:
         return self.phase == "play" and player.alive
 
     def kill_target(self, player):
-        """The nearest adventurer an imposter could kill from where they stand.
+        """Who an imposter would kill if they did not choose: the nearest."""
+        return next(iter(self.kill_targets(player)), None)
+
+    def kill_targets(self, player):
+        """The adventurers an imposter could kill from where they stand, nearest first.
 
         Distance is counted in steps, so walls and counters get in the way, and
         the victim has to be in sight.
         """
         if not self._can_act(player) or not player.imposter:
-            return None
+            return []
         steps = self.map.within_steps(player.tile, self.settings["killReach"], self.shut())
         sight = self.sight(player)
-        return min(
+        return sorted(
             (p for p in self._living() if not p.imposter and p.tile in steps and p.tile in sight),
             key=lambda p: steps[p.tile],
-            default=None,
         )
 
-    def kill(self, player):
-        victim = self.kill_target(player)
+    def kill(self, player, chosen=None):
+        """Kill whoever was chosen by id, if they are still in reach, or else the nearest."""
+        targets = self.kill_targets(player)
+        victim = next((p for p in targets if chosen is None or p.id == chosen), None)
         if victim is None or player.kill_wait > 0:
             return
         victim.alive = False
@@ -1358,7 +1363,7 @@ class Lobby:
         def seconds(count):
             return -(-count * 6 // 10)
 
-        target = self.kill_target(player)
+        targets = self.kill_targets(player)
         body = self.body_in_reach(player)
         station = self.station_at(player)
         way_out = self.trapdoor_exit(player)
@@ -1435,7 +1440,7 @@ class Lobby:
                 "alive": player.alive,
                 "imposter": player.imposter if playing else None,
                 "killWait": seconds(player.kill_wait) if player.imposter else 0,
-                "target": target.name if target else None,
+                "targets": [{"id": p.id, "name": p.name} for p in targets],
                 "trapdoor": self.map.room_at(*way_out) if way_out else None,
                 "canSabotage": self._can_act(player) and player.imposter and not self.sabotage,
                 "sabotageWait": seconds(self.sabotage_wait) if player.imposter else 0,
