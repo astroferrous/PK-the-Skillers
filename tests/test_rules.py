@@ -1686,7 +1686,7 @@ def test_jads_attack_is_only_seen_from_near_him():
     assert lobby.state_for(far)["boss"]["attack"] is None
 
 
-@pytest.mark.parametrize("weapon, hits", [("claws", 4), ("dds", 2), ("voidwaker", 1)])
+@pytest.mark.parametrize("weapon, hits", [("claws", 4), ("dds", 2), ("voidwaker", 1), ("godsword", 1)])
 def test_each_weapon_has_a_spec_of_its_own(weapon, hits):
     lobby = Lobby("TEST", MAP)
     a, b = lobby.join("A"), lobby.join("B")

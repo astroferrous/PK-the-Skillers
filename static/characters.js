@@ -221,7 +221,7 @@ function drawHat({ box, oval, round, poly, line }, { hat, hatMain: main, hatTrim
 
 // Sprites leave room round a 32 by 48 person for tall hats, long strides and
 // raised weapons. Draw them with drawPerson, which allows for it.
-const ROOM_LEFT = 30;
+const ROOM_LEFT = 38;
 const ROOM_TOP = 30;
 const ROOM_BELOW = 24; // Only when acting something out
 const STEPS = 8; // Pictures in one full stride of two steps

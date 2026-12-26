@@ -429,6 +429,7 @@ SPECS = {
     "claws": claw_hits,
     "dds": lambda: [random.randint(1, 48) if random.random() < 0.8 else 0 for _ in range(2)],
     "voidwaker": lambda: [random.randint(35, 105)],  # Which never misses
+    "godsword": lambda: [random.randint(10, 85) if random.random() < 0.85 else 0],
 }
 
 

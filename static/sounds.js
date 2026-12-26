@@ -202,6 +202,12 @@ const SOUNDS = {
       noise("lowpass", 800, 250, at + 0.05, 0.08, 0.4);
     }
   },
+  godsword({ noise, tone }) {
+    noise("bandpass", 500, 2600, 0.1, 0.5, 0.3, 0.25);
+    noise("lowpass", 1600, 90, 0.58, 0.6, 1);
+    tone("triangle", 130, 38, 0.58, 0.5, 0.5);
+    for (const note of [659, 988, 1319]) tone("sine", note, note, 0.6, 0.8, 0.07);
+  },
   voidwaker({ noise, tone }) {
     tone("sawtooth", 90, 420, 0, 0.6, 0.08, 0.3);
     noise("highpass", 6000, 1200, 0.62, 0.18, 0.4);

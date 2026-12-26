@@ -2568,7 +2568,7 @@ function draw(now) {
     const age = (now - at) / 1000;
     if (attacker?.emote?.kind === kind && kind !== "voidwaker" && !still) {
       const { x, y } = position(attacker, now);
-      if (!roofOver(Math.round(x), Math.round(y))) (kind === "dds" ? drawStabs : drawClawing)(c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE, attacker.dir);
+      if (!roofOver(Math.round(x), Math.round(y))) ({ claws: drawClawing, dds: drawStabs, godsword: drawJudgement })[kind](c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE, attacker.dir);
     }
     const player = game.players.get(target);
     if (!player) continue;
