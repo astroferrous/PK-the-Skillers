@@ -394,7 +394,6 @@ def test_progress_cannot_be_made_up():
 
 def visited(kind):
     lobby, players = waiting(4)
-    lobby.change_setting(players[0], "events", 30)
     lobby.start(players[0])
     p = players[1]
     p.visitor, p.visitor_tile = kind(), p.tile
@@ -435,32 +434,46 @@ def _rightly(visitor, i):
     return visitor.choices[i] == (answer or ("royal frog" if "royal frog" in visitor.choices else "lamp"))
 
 
-def test_visitors_come_to_anyone_with_nothing_on_and_leave_for_meetings():
-    lobby, players = waiting(4)
+def test_a_pker_sends_everyone_alive_a_visitor():
+    lobby, players = waiting(6)
     lobby.start(players[0])
-    players[0].alive = False
-    players[1].task = game.ACTIVITIES["mining"]["make"]()
-    seen = set()
-    for _ in range(200):
-        for p in players:
-            p.visitor = None
-        lobby._send_visitor()
-        seen |= {p.id for p in players if p.visitor}
-    assert seen == {players[2].id, players[3].id}
-    players[2].visitor = EVENTS[0]()
+    pker, a, b, dead, gone, last = players
+    for p in players:
+        p.imposter = p is pker
+    dead.alive = False
+    lobby.drop(gone)
+    a.task = game.ACTIVITIES["mining"]["make"]()
+    b.at_table = True
+    lobby.start_sabotage(pker, "events")
+    assert not any(p.visitor for p in players)  # Too soon
+    lobby.sabotage_wait = 0
+    lobby.start_sabotage(a, "events")
+    assert not any(p.visitor for p in players)
+    lobby.start_sabotage(pker, "events")
+    assert [p for p in players if p.visitor] == [pker, a, b, last]
+    assert a.task is None and not b.at_table and lobby.sabotage is None
+    assert lobby.sabotage_wait == game.SABOTAGE_WAIT
+    spot = next((x, y) for x in range(MAP.width) for y in range(MAP.height) if MAP.is_open(x, y) and lobby.stations_at(dataclasses.replace(a, x=x, y=y)))
+    a.x, a.y = spot
     with pytest.raises(GameError, match="visitor"):
-        spot = next((x, y) for x in range(MAP.width) for y in range(MAP.height) if MAP.is_open(x, y) and lobby.stations_at(dataclasses.replace(players[2], x=x, y=y)))
-        players[2].x, players[2].y = spot
-        lobby.open_task(players[2])
+        lobby.open_task(a)
     lobby._call_meeting("Test")
     assert not any(p.visitor for p in players)
 
 
-def test_visitors_can_be_turned_off_and_stay_away_in_the_lobby():
+def test_visitors_are_picked_for_each_player():
+    lobby, players = waiting(10)
+    lobby.start(players[0])
+    kinds = set()
+    for _ in range(20):
+        lobby._send_visitors()
+        kinds |= {type(p.visitor) for p in players}
+    assert kinds == set(EVENTS)
+    assert len({type(p.visitor) for p in players}) > 1
+
+
+def test_no_visitors_unless_they_are_sent():
     lobby, players = waiting(4)
-    for _ in range(300):
-        lobby.tick()
-    lobby.change_setting(players[0], "events", 0)
     lobby.start(players[0])
     for _ in range(300):
         lobby.tick()

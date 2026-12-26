@@ -508,9 +508,6 @@ button.fold {
   min-height: 24px;
   margin-bottom: 8px;
 }
-#sabotages #teleblock {
-  grid-column: 1 / -1;
-}
 #lost {
   top: 30%;
   left: 50%;

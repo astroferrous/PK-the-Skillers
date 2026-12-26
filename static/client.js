@@ -1383,7 +1383,7 @@ function showActions({ phase, you, sabotage, teleblock }) {
   $("use").hidden = !you.station || Boolean(you.task);
   if (you.station) $("use").textContent = ACTIVITY_NAMES[you.station] + " (E)";
   $("sabotages").hidden = !you.canSabotage;
-  for (const [id, label] of [["lights", "Lights out (1)"], ["dragon", "Dragon (2)"], ["teleblock", "Teleblock (3)"]]) {
+  for (const [id, label] of [["lights", "Lights out (1)"], ["dragon", "Dragon (2)"], ["teleblock", "Teleblock (3)"], ["events", "Random events (4)"]]) {
     $(id).disabled = you.sabotageWait > 0;
     $(id).textContent = label + (you.sabotageWait > 0 ? " " + you.sabotageWait + "s" : "");
   }
@@ -2336,6 +2336,7 @@ for (const [id, key, type = id] of [
   ["lights", "1", "sabotage"],
   ["dragon", "2", "sabotage"],
   ["teleblock", "3"],
+  ["events", "4", "sabotage"],
   ["table", "t"],
 ]) {
   const message = type === "sabotage" ? { type, kind: id } : { type, on: true };

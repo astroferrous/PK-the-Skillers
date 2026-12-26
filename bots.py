@@ -272,7 +272,7 @@ class Bot:
             else:
                 return
         if lobby.sabotage is None and lobby.sabotage_wait == 0 and random.random() < 0.012:
-            kind = random.choice(["lights", "lights", "dragon", "teleblock"])
+            kind = random.choice(["lights", "lights", "dragon", "teleblock", "events"])
             lobby.start_sabotage(me, kind, random.choice(list(lobby.map.doors)))
         if me.errand or me.path:
             return

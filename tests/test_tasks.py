@@ -178,7 +178,6 @@ NEW = {
 
 def do_task(lobby, player, kind):
     memory.clear()
-    lobby.settings["events"] = 0  # No visitors, who would hold them up
     put(player, *BESIDE[kind])
     lobby.open_task(player)
     assert player.task and player.task.view()["kind"] == kind

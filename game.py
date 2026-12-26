@@ -63,7 +63,6 @@ SETTINGS = {
     "bellWait": {"label": "Meeting cooldown", "default": 15, "choices": [0, 15, 30, 45, 60, 90, 120]},
     "discussion": {"label": "Discussion time", "default": 30, "choices": [0, 15, 30, 45, 60, 90, 120]},
     "voting": {"label": "Voting time", "default": 45, "choices": [15, 30, 45, 60, 90, 120, 180]},
-    "events": {"label": "Random events", "default": 60, "choices": [0, 30, 60, 90, 120]},  # How often, or 0 for never
 }
 
 
@@ -407,7 +406,6 @@ class Lobby:
         self.sabotage_wait = 0
         self.teleblock = None  # The place that is shut
         self.teleblock_left = 0
-        self.event_wait = 0  # Until the next visitor
         self.earned = []  # News of capes, for when the game ends
         self.bodies = []
         self.votes = {}  # Voter id: the id they voted for, or None to skip
@@ -617,7 +615,6 @@ class Lobby:
         self.bell_wait = ticks(self.settings["bellWait"])
         self._end_sabotage()
         self._end_teleblock()
-        self._plan_event()
         # New places each time, so nobody reads anything into who stands where.
         seats = random.sample(range(len(self.players)), len(self.players))
         for p, seat in zip(self.players.values(), seats):
@@ -824,6 +821,10 @@ class Lobby:
                 self.teleblock_left = TELEBLOCK_LENGTH
                 self.sabotage_wait = SABOTAGE_WAIT
             return
+        if kind == "events":
+            self._send_visitors()
+            self.sabotage_wait = SABOTAGE_WAIT
+            return
         if not isinstance(kind, str) or kind not in SABOTAGES:
             return
         self.sabotage = kind
@@ -929,21 +930,21 @@ class Lobby:
 
     # ----- Random events -----
 
-    def _plan_event(self):
-        self.event_wait = round(ticks(self.settings["events"]) * random.uniform(0.7, 1.3))
+    def _send_visitors(self):
+        """Someone turns up for every living player, and interrupts what they are doing.
 
-    def _send_visitor(self):
-        """Someone turns up for a player with nothing on, whichever side they are on."""
-        idle = [p for p in self._living() if p.away is None and not p.task and not p.at_table and not p.visitor]
-        if not idle:
-            return
-        player = random.choice(idle)
-        beside = [
-            (player.x + dx, player.y + dy) for dx, dy in DIRECTIONS if self.map.can_step(player.x, player.y, dx, dy)
-        ]
-        player.visitor = random.choice(EVENTS)()
-        player.visitor_tile = random.choice(beside or [player.tile])
-        self._plan_event()
+        That goes for PKers too, or having no visitor would give them away.
+        """
+        for player in self._living():
+            if player.away is not None:
+                continue
+            player.task = None
+            player.at_table = False
+            beside = [
+                (player.x + dx, player.y + dy) for dx, dy in DIRECTIONS if self.map.can_step(player.x, player.y, dx, dy)
+            ]
+            player.visitor = random.choice(EVENTS)()
+            player.visitor_tile = random.choice(beside or [player.tile])
 
     def answer_visitor(self, player, choice):
         if self._can_act(player) and player.visitor:
@@ -1187,9 +1188,6 @@ class Lobby:
                 busy = player.steps or player.task or player.at_table or player.visitor
                 player.stats["wasted"] += player.alive and not busy
             self.bell_wait = max(0, self.bell_wait - 1)
-            self.event_wait -= 1
-            if self.settings["events"] and self.event_wait <= 0 and not self.sabotage:
-                self._send_visitor()
             if self.teleblock:
                 self.teleblock_left -= 1
                 if self.teleblock_left <= 0:

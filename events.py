@@ -1,4 +1,4 @@
-"""Random events: visitors who turn up mid-game and want something.
+"""Random events: visitors a PKer sends to everyone, who each want something.
 
 Each runs on the server, one step per game tick, like the tasks. It has:
   click(choice)  the player picked something
