@@ -29,8 +29,8 @@ const CAPES = {
   Construction: { color: "#c2a878", trim: "#7a4f28", icon: "...X...|..XXX..|.XXXXX.|XXXXXXX|.XX.XX.|.XX.XX.|.XX.XX.", pose: "chop", way: "above" },
   Hunter: { color: "#7d6a4a", trim: "#e9e1cf", icon: "..X.X..|X.X.X.X|X.....X|..XXX..|.XXXXX.|.XXXXX.|..X.X..", pose: "sneak", way: "round" },
   Sailing: { color: "#26608f", trim: "#f4f1e8", icon: "...X...|...XX..|...XXX.|...XXXX|...X...|XXXXXXX|.XXXXX.", pose: "sway", way: "above" },
-  Max: { color: "#6b1420", trim: "#ffcf4a", icon: "X..X..X|XX.X.XX|XXXXXXX|XXXXXXX|.XXXXX.|.......|.XXXXX.", pose: "cheer", way: "round" },
-  Fire: { color: "#a8280f", trim: "#ff9a2e", icon: "...X...|..XX...|..XXX..|.XXXXX.|XXX.XXX|XX...XX|.XX.XX.", pose: "raise", picture: "flame", way: "burst", molten: true },
+  "Max Cape": { color: "#6b1420", trim: "#ffcf4a", icon: "X..X..X|XX.X.XX|XXXXXXX|XXXXXXX|.XXXXX.|.......|.XXXXX.", pose: "cheer", way: "round" },
+  "Fire Cape": { color: "#a8280f", trim: "#ff9a2e", icon: "...X...|..XX...|..XXX..|.XXXXX.|XXX.XXX|XX...XX|.XX.XX.", pose: "raise", picture: "flame", way: "burst", molten: true },
 };
 const capeOf = (outfit) => (Array.isArray(outfit) ? CAPES[LOOK.at(-1).options[outfit.at(-1)]] : undefined);
 

@@ -614,9 +614,9 @@ class Lobby:
             if winner == "imposters" and p.imposter:
                 earned = progress.add_win(p.skills)
                 p.skilled = True
-                p.inbox.append({"name": None, "text": f"Wins as a PKer: {p.skills[-1]}", "ghost": False})
+                p.inbox.append({"name": None, "text": f"PKer wins: {p.skills[-1]}", "ghost": False})
                 if earned:
-                    self.earned.append(f"{p.name} has earned the Fire cape!")
+                    self.earned.append(f"{p.name} has earned the Fire Cape!")
         for text in self.earned:
             self._announce(text)
         self.earned = []
@@ -937,10 +937,11 @@ class Lobby:
             count = player.skills[progress.SKILLS.index(skill)]
             player.inbox.append({"name": None, "text": f"{skill.capitalize()} tasks: {count}", "ghost": False})
             for cape in capes:
-                text = f"You have earned the {cape.capitalize()} cape! Wear it with Custom outfit."
+                cape = "Max Cape" if cape == "max" else f"{cape.capitalize()} cape"
+                text = f"You have earned the {cape}! Wear it with Custom outfit."
                 player.inbox.append({"name": None, "text": text, "ghost": False})
                 # Everyone else hears later, since only skillers can earn one.
-                self.earned.append(f"{player.name} has earned the {cape.capitalize()} cape!")
+                self.earned.append(f"{player.name} has earned the {cape}!")
             self._check_winner()
 
     def body_in_reach(self, player):

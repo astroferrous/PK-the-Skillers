@@ -311,11 +311,11 @@ def test_the_page_has_every_emote_and_cape():
     art = (static / "emotes.js").read_text(encoding="utf-8")
     listed = art[art.index("const EMOTES = {") : art.index("// Where the body goes")]
     assert set(re.findall(r"(\w+): \"", listed)) == game.EMOTES
-    capes = re.findall(r'^  (\w+): \{ color: .*icon: "(.*?)"', art, re.M)
+    capes = re.findall(r'^  "?([\w ]+)"?: \{ color: .*icon: "(.*?)"', art, re.M)
     assert all(len(icon) == 55 and set(icon) <= set("X.|") for _, icon in capes)
     look = re.search(r'key: "cape".*?(\[.*?\])', (static / "characters.js").read_text(encoding="utf-8"))[1]
     assert json.loads(look) == ["None", *(name for name, _ in capes)]
-    assert [name.lower() for name in json.loads(look)[1:]] == [*progress.SKILLS, "max", "fire"]
+    assert [name.lower() for name in json.loads(look)[1:]] == [*progress.SKILLS, "max cape", "fire cape"]
 
 
 def test_capes_are_earned_by_finishing_real_tasks():
@@ -482,7 +482,7 @@ def test_wins_as_a_pker_earn_the_fire_cape():
         lobby._finish(winner, "Test")
         assert a.skills[-1] == wins and b.skills[-1] == 0
         lobby.play_again(a)
-    assert any("Fire cape" in line["text"] for line in d.inbox) and a.skilled
+    assert any("Fire Cape" in line["text"] for line in d.inbox) and a.skilled
     lobby.wear(a, cape)
     assert a.outfit == cape and progress.read(progress.sign(a.skills)) == a.skills
     assert not progress.may_wear(a.skills, progress.MAX_CAPE)

@@ -255,7 +255,7 @@ for (const key of ["outfit", "look"]) {
 
 // How many tasks of each skill you have finished, as signed by the server.
 // The numbers can be read here, but not changed: it checks them when you join.
-const SKILLS = LOOK.at(-1).options.slice(1, -2); // After them come the Max and Fire capes.
+const SKILLS = LOOK.at(-1).options.slice(1, -2); // After them come the Max Cape and Fire Cape.
 let tasksForCape = 10; // As in progress.py, until the server says
 let winsForCape = 1;
 let progressKept = true;
@@ -286,7 +286,7 @@ for (const key of ["outfit", "look"]) {
 
 function showSkills() {
   $("skills-help").textContent = progressKept
-    ? "Finish " + tasksForCape + " tasks of a skill to earn its cape. Practising in the lobby doesn't count. Win " + (winsForCape === 1 ? "a game" : winsForCape + " games") + " as a PKer for the Fire cape. Progress is saved in this browser."
+    ? "Finish " + tasksForCape + " tasks of a skill to earn its cape. Practising in the lobby doesn't count. Win " + (winsForCape === 1 ? "a game" : winsForCape + " games") + " as a PKer for the Fire Cape. Progress is saved in this browser."
     : "The server isn't saving progress at the moment, so it will be lost when the game restarts.";
   $("skill-list").replaceChildren(
     ...LOOK.at(-1).options.slice(1).map((name, i) => {
@@ -296,7 +296,7 @@ function showSkills() {
       show(icon, capePicture(CAPES[name]));
       const text = document.createElement("div");
       const count = document.createElement("small");
-      count.textContent = done >= needed ? "Cape earned!" : done + " / " + needed + ({ Max: " capes", Fire: winsForCape === 1 ? " win" : " wins" }[name] ?? "");
+      count.textContent = done >= needed ? "Cape earned!" : done + " / " + needed + ({ "Max Cape": " capes", "Fire Cape": winsForCape === 1 ? " PKer win" : " PKer wins" }[name] ?? "");
       const bar = document.createElement("div");
       bar.className = "bar";
       bar.append(document.createElement("i"));

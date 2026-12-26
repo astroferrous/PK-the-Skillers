@@ -67,7 +67,7 @@ def add(counts, activity):
 
 
 def add_win(counts):
-    """Counts one more win as a PKer. True if it earned the Fire cape."""
+    """Counts one more win as a PKer. True if it earned the Fire Cape."""
     counts[-1] += 1
     return counts[-1] == WINS_FOR_CAPE
 
