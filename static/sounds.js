@@ -258,17 +258,24 @@ const sound = {
   audio: null,
   playing: null, // The scene being played, so that skipping it stops the sound
   on: localStorage.getItem("sound") !== "off",
+  level: Math.min(100, Math.max(5, Number(localStorage.getItem("volume")) || 100)), // Percent
+  master: null, // Everything plays through this, so the volume can change midway
   // Browsers only allow sound after a click or a key.
   wake() {
     if (!this.on) return;
-    this.audio ??= new AudioContext();
+    if (!this.audio) {
+      this.audio = new AudioContext();
+      this.master = this.audio.createGain();
+      this.master.gain.value = this.loudness();
+      this.master.connect(this.audio.destination);
+    }
     if (this.audio.state === "suspended") this.audio.resume();
   },
   play(name, volume = 1) {
     if (!this.on || this.audio?.state !== "running") return null;
     const out = this.audio.createGain();
     out.gain.value = volume * 0.7;
-    out.connect(this.audio.destination);
+    out.connect(this.master);
     SOUNDS[name](soundTools(this.audio, out, this.audio.currentTime + 0.01));
     return out;
   },
@@ -280,13 +287,26 @@ const sound = {
     this.playing?.disconnect();
     this.playing = null;
   },
+  // Squared, as ears hear it, so that halfway sounds about half as loud
+  loudness() {
+    return (this.level / 100) ** 2;
+  },
+  // All the way down is the same as turning it off.
+  setLevel(level) {
+    if (level > 0) {
+      this.level = level;
+      localStorage.setItem("volume", level);
+      if (this.master) this.master.gain.value = this.loudness();
+    }
+    if (this.on !== level > 0) this.toggle();
+  },
   toggle() {
     this.on = !this.on;
     localStorage.setItem("sound", this.on ? "on" : "off");
     if (this.on) this.wake();
     else {
       this.audio?.close();
-      this.audio = this.playing = null;
+      this.audio = this.master = this.playing = null;
     }
   },
 };

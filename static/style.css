@@ -564,6 +564,22 @@ select {
   margin-top: 4px;
   font-size: 17px;
 }
+#volume-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+}
+#volume {
+  flex: 1;
+  width: 0; /* As wide as the panel allows, rather than stretching it */
+  min-height: 28px;
+  padding: 0;
+  background: none;
+  border: 0;
+  accent-color: #ffd23f;
+  cursor: pointer;
+}
 #run[aria-pressed="false"] {
   color: #e0d3b8;
 }

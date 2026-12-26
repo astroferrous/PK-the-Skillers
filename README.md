@@ -38,6 +38,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - Anyone who joins during a game watches it as a ghost, and plays in the next one.
 - Chat shows over people's heads as well as in the chat box.
 - Every panel can be minimized with the button in its corner.
+- Sound can be muted (M) or turned down with the slider. The browser remembers both.
 
 In the lobby, everyone can pick an outfit that nobody else is wearing or design their own, do any of the tasks for fun and use the trapdoors. Those do not count towards the game.
 

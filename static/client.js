@@ -1915,6 +1915,7 @@ $("minimap").addEventListener("click", (event) => {
 $("run").addEventListener("click", () => send({ type: "run", on: !game.you.running }));
 function showSound() {
   $("sound").textContent = sound.on ? "Sound: on (M)" : "Sound: off (M)";
+  $("volume").value = sound.on ? sound.level : 0;
 }
 function toggleSound() {
   sound.toggle();
@@ -1922,6 +1923,14 @@ function toggleSound() {
 }
 showSound();
 $("sound").addEventListener("click", toggleSound);
+$("volume").addEventListener("input", () => {
+  sound.setLevel(Number($("volume").value));
+  showSound();
+});
+// Let go of it to hear how loud that is.
+$("volume").addEventListener("change", () => sound.play("bell"));
+// Keys go back to the game once the mouse is done with it.
+$("volume").addEventListener("pointerup", () => setTimeout(() => $("volume").blur()));
 addEventListener("keydown", (event) => {
   const act = { m: toggleSound, h: toggleRoofs }[event.key.toLowerCase()];
   if (!act || event.ctrlKey || event.metaKey || event.altKey) return;
