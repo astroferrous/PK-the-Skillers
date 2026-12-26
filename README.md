@@ -26,8 +26,9 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Dragon dagger: kill a skiller from behind. Dragon scimitar and abyssal whip: kill a skiller. Armadyl godsword: kill 5.
   - Ancient staff: kill a skiller in a teleblocked place. Voidwaker: report your own kill.
   - Anti-dragon shield: get burned by the dragon as a skiller. Dragon defender: be alive when a game ends. Elysian spirit shield: do that 3 times.
-- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield and one cape. The godsword takes both hands, so it rules out a shield.
-- All of that counts in games with bots. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress. An admin code, typed in under Skill progress, unlocks everything. Only a hash of it is kept, in `progress.py`.
+  - Dragon claws: enter a secret code under Skill progress.
+- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield and one cape. The godsword and the claws take both hands, so they rule out a shield.
+- All of that counts in games with bots. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress. An admin code, typed in under Skill progress, unlocks everything. Only hashes of the codes are kept, in `progress.py`.
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of. Two people who follow each other dance round and round, as in the real thing.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
 - Buildings have roofs, and the one you are in loses its roof. The host can turn roofs off for the whole lobby, which makes it easier for everyone. The front wall and doorways always stay in view.

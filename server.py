@@ -107,16 +107,16 @@ class Client:
 
 
 async def unlock(client, app, message):
-    """The admin code, from the menu or in a lobby."""
+    """A code that unlocks something, from the menu or in a lobby."""
     if not may_try(app, client.address):
         raise GameError("Too many tries. Wait a moment.")
-    right = await asyncio.to_thread(progress.is_admin_code, message.get("code"))
+    what = await asyncio.to_thread(progress.code_unlocks, message.get("code"))
     token = None
-    if right:
+    if what:
         counts = client.player.skills if client.player else progress.read(message.get("progress"))
-        progress.unlock_all(counts)
+        (progress.unlock_all if what == "everything" else progress.unlock_claws)(counts)
         token = progress.sign(counts)
-    await client.ws.send_json({"type": "unlocked", "progress": token})
+    await client.ws.send_json({"type": "unlocked", "progress": token, "what": what})
 
 
 async def handle(client, app, message):

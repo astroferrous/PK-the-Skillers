@@ -414,7 +414,11 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       box(shade(metal, 0.62), x, y + 4, 7, 1);
       if (s.spikes) for (const [a, b] of side ? [[1, -3], [4, -3]] : i ? [[4, -3], [7, 0]] : [[2, -3], [-1, 0]]) poly("#c9c2a0", [x + a, y + b], [x + 1.5, y + 3], [x + 5.5, y + 3]);
     }
-    holding(i, hand);
+    if (s.weapon && GEAR[s.weapon].pair) {
+      const way = side || i ? 1 : -1;
+      const angle = Math.atan2(way * (hand[0] - elbow[0]), elbow[1] - hand[1]);
+      drawWeapon(tools, s.weapon, hand[0], hand[1], way, (angle * 180) / Math.PI);
+    } else holding(i, hand);
   };
   // ----- Weapon in the right hand, and shield on the left arm -----
   const fingers = (x, y) => round(s.hands.includes("loves") ? (s.glove ?? s.shoe) : skin, Math.round(x) - 2, Math.round(y) - 1, 4, 3, 1);

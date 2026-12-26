@@ -22,7 +22,7 @@ function dress(outfit, gear) {
 // the side. ahead: how far in front it is held then. size: of it in the hand.
 // icon: where the hand goes in its 32 by 32 picture, which way it points there,
 // and its size. Or picture draws that. bothHands: how far down the grip the
-// other hand goes.
+// other hand goes. pair: one on each hand, pointing the way the arm does.
 const GEAR = {
   dds: {
     // Held upside down, with the blade down and behind
@@ -128,6 +128,34 @@ const GEAR = {
         line("#e0e0ea", [24, way], [26, 5 * way], 1);
         line("#e0e0ea", [26, 5 * way], [22, 7.5 * way], 1);
       }
+    },
+  },
+  claws: {
+    pair: true,
+    lean: 180,
+    picture({ poly, line }) {
+      // One hanging down and one reaching to the right, three talons each
+      const claw = (at) => {
+        const fill = (color, ...points) => poly(color, ...points.map(at));
+        fill("#6e1009", [4, 0], [10, 0], [13, 4], [12, 8], [1, 8], [1, 4]);
+        fill("#a81f10", [4, 1], [9, 1], [11, 4], [10, 7], [2, 7], [2, 4]);
+        for (const x of [0.5, 5, 9.5]) {
+          fill("#8c170b", [x, 6], [x + 3.4, 6], [x + 3.2, 13], [x, 21], [x - 0.4, 13]);
+          fill("#d13220", [x, 6], [x + 1.8, 6], [x + 1.6, 13], [x, 20], [x - 0.3, 13]);
+        }
+        line("#e8604a", ...at([4, 2]), ...at([8, 2]), 1);
+      };
+      claw(([x, y]) => [x + 1.5, y + 9]);
+      claw(([x, y]) => [14 + (x * 0.77 + y * 0.64), 9 + (-x * 0.64 + y * 0.77)]);
+    },
+    draw({ shape, line }) {
+      shape("#6e1009", [-3, -3], [2, -3.6], [4, -3], [4, 3], [2, 3.6], [-3, 3]);
+      shape("#a81f10", [-2, -2], [3, -2.6], [3, 1.4], [-2, 1.4]);
+      for (const w of [-3, 0, 3]) {
+        line(w === 3 ? "#8c170b" : "#b5230f", [3, w], [8, w * 1.15], 2);
+        line("#d13220", [8, w * 1.15], [12, w * 0.9 + 1.5], 1);
+      }
+      line("#e8604a", [-1, -2], [2, -2], 1);
     },
   },
   antidragon: { shield: true, wide: 13, size: 1.4, icon: 1.55, draw({ block, scratch }) {

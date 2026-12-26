@@ -20,7 +20,7 @@ SKILLS = [
 SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not named after their skill
 TASKS_FOR_CAPE = 3
 # Counted after the skills. New ones go last, so that everyone keeps their old counts.
-STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived"]
+STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret"]
 WINS = len(SKILLS)  # Where the wins as a PKer are
 WINS_FOR_CAPE = 1
 # What can be wielded from the bank, by the count of which stat unlocks it. The
@@ -32,6 +32,7 @@ ITEMS = {
     "voidwaker": {"name": "Voidwaker", "slot": "weapon", "stat": "selfReports", "needed": 1, "how": "Report your own kill as a PKer"},
     "whip": {"name": "Abyssal whip", "slot": "weapon", "stat": "kills", "needed": 1, "how": "Kill a skiller"},
     "godsword": {"name": "Armadyl godsword", "slot": "weapon", "stat": "kills", "needed": 5, "how": "Kill 5 skillers", "twoHanded": True},
+    "claws": {"name": "Dragon claws", "slot": "weapon", "stat": "secret", "needed": 1, "how": "Enter a secret code under Skill progress", "twoHanded": True},
     "antidragon": {"name": "Anti-dragon shield", "slot": "shield", "stat": "burned", "needed": 1, "how": "Get burned by the dragon as a skiller"},
     "defender": {"name": "Dragon defender", "slot": "shield", "stat": "survived", "needed": 1, "how": "Survive a game"},
     "elysian": {"name": "Elysian spirit shield", "slot": "shield", "stat": "survived", "needed": 3, "how": "Survive 3 games"},
@@ -40,6 +41,8 @@ MAX_CAPE = len(SKILLS) + 1
 # A salt and hash of the admin code, which unlocks everything. The code itself is
 # not written down anywhere here, as anyone can read this. Capitals don't matter.
 ADMIN_CODE = ("a402a3424bce34a0d4ab114904549618", "ba8267555f342eb042d3bc0020dd451ebdf34f8579f868eca7be644819d9163b")
+# The same for the code that unlocks the dragon claws
+CLAWS_CODE = ("fedfc2220c34835ec14c4b8cb79f037d", "21bfb5622b641e51b6f5d11d9681055cfa996b316580003cbf28607937ab2a89")
 FIRE_CAPE = MAX_CAPE + 1
 
 ON_RENDER = os.environ.get("RENDER") == "true"
@@ -93,13 +96,24 @@ def achieve(counts, stat):
     return capes + [item["name"] for item in ITEMS.values() if item["stat"] == stat and item["needed"] == counts[at]]
 
 
-def is_admin_code(code):
-    """Slow on purpose, against guessing, so call it from another thread."""
+def code_unlocks(code):
+    """What a code unlocks: "everything", "claws" or None.
+
+    Slow on purpose, against guessing, so call it from another thread.
+    """
     if not isinstance(code, str) or len(code) > 50:
-        return False
-    salt, expected = map(bytes.fromhex, ADMIN_CODE)
-    found = hashlib.scrypt(code.strip().lower().encode("utf-8", "replace"), salt=salt, n=2**14, r=8, p=1, dklen=32)
-    return hmac.compare_digest(found, expected)
+        return None
+    typed = " ".join(code.lower().split()).encode("utf-8", "replace")
+    for what, secret in (("everything", ADMIN_CODE), ("claws", CLAWS_CODE)):
+        salt, expected = map(bytes.fromhex, secret)
+        if hmac.compare_digest(hashlib.scrypt(typed, salt=salt, n=2**14, r=8, p=1, dklen=32), expected):
+            return what
+    return None
+
+
+def unlock_claws(counts):
+    at = WINS + STATS.index("secret")
+    counts[at] = max(1, counts[at])
 
 
 def unlock_all(counts):

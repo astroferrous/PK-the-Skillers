@@ -296,3 +296,25 @@ def test_the_admin_code_unlocks_every_cape(monkeypatch):
             assert "Too many tries" in (await next_of(other, "notice"))["message"]
 
     asyncio.run(play())
+
+
+def test_the_claws_have_a_code_of_their_own(monkeypatch):
+    salt = "11" * 16
+    made_up = hashlib.scrypt(b"two words", salt=bytes.fromhex(salt), n=2**14, r=8, p=1, dklen=32).hex()
+    monkeypatch.setattr(progress, "CLAWS_CODE", (salt, made_up))
+
+    async def play():
+        async with TestClient(TestServer(make_app())) as client:
+            ws = await client.ws_connect("/play")
+            old = [2] + [0] * 30  # Saved before there were any claws
+            for typed in ("two words", " Two   WORDS "):
+                await ws.send_json({"type": "unlock", "code": typed, "progress": progress.sign(old)})
+                answer = await next_of(ws, "unlocked")
+                counts = progress.read(answer["progress"])
+                assert answer["what"] == "claws" and counts[0] == 2
+                mine = {key for key, item in progress.ITEMS.items() if progress.may_wield(counts, item["slot"], key)}
+                assert mine == {"claws"} and not progress.may_wear(counts, 1)
+            await ws.send_json({"type": "unlock", "code": "twowords", "progress": progress.sign(old)})
+            assert (await next_of(ws, "unlocked"))["progress"] is None
+
+    asyncio.run(play())

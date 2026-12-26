@@ -160,7 +160,7 @@ function connect(request) {
       enter(message);
     }
     else if (message.type === "state" && game) receive(message);
-    else if (message.type === "unlocked") unlocked(message.progress);
+    else if (message.type === "unlocked") unlocked(message);
     else if (message.type === "notice" && $("skills").open) $("unlock-message").textContent = message.message;
     else if (message.type === "notice" && game) addChat({ name: null, text: message.message });
     else if (message.type === "error") {
@@ -301,7 +301,7 @@ function capeProgress(cape) {
 }
 const hasCape = (cape) => capeProgress(cape)[0] >= capeProgress(cape)[1];
 
-// The admin code. In a lobby the server has to know about it too, and from the
+// Codes that unlock things. In a lobby the server has to know about it too, and from the
 // menu it takes a connection of its own.
 $("unlock-form").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -319,7 +319,7 @@ $("unlock-form").addEventListener("submit", (event) => {
   ws.addEventListener("message", (event) => {
     const message = JSON.parse(event.data);
     answered = true;
-    if (message.type === "unlocked") unlocked(message.progress);
+    if (message.type === "unlocked") unlocked(message);
     else $("unlock-message").textContent = message.message;
     ws.close();
   });
@@ -327,13 +327,13 @@ $("unlock-form").addEventListener("submit", (event) => {
     if (!answered) $("unlock-message").textContent = "Could not reach the server.";
   });
 });
-function unlocked(token) {
+function unlocked({ progress: token, what }) {
   if (token) {
     keepProgress(token);
     listSkills();
     $("unlock-code").value = "";
   }
-  $("unlock-message").textContent = token ? "Everything is unlocked! Put it on at the bank." : "That is not the code.";
+  $("unlock-message").textContent = token ? (what === "claws" ? "You have unlocked the Dragon claws! Put them on at the bank." : "Everything is unlocked! Put it on at the bank.") : "That is not the code.";
 }
 
 function showSkills() {
