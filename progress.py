@@ -18,7 +18,7 @@ SKILLS = [
     "slayer", "farming", "construction", "hunter", "sailing",
 ]  # fmt: skip
 SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not named after their skill
-TASKS_FOR_CAPE = 10
+TASKS_FOR_CAPE = 3
 WINS_FOR_CAPE = 1  # As a PKer. Those are counted after the skills.
 MAX_CAPE = len(SKILLS) + 1
 FIRE_CAPE = MAX_CAPE + 1

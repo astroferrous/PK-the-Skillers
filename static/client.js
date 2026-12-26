@@ -256,7 +256,7 @@ for (const key of ["outfit", "look"]) {
 // How many tasks of each skill you have finished, as signed by the server.
 // The numbers can be read here, but not changed: it checks them when you join.
 const SKILLS = LOOK.at(-1).options.slice(1, -2); // After them come the Max Cape and Fire Cape.
-let tasksForCape = 10; // As in progress.py, until the server says
+let tasksForCape = 3; // As in progress.py, until the server says
 let winsForCape = 1;
 let progressKept = true;
 function myProgress() {
