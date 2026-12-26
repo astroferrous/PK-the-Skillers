@@ -203,12 +203,14 @@ const SOUNDS = {
     }
   },
   godsword({ noise, tone }) {
-    // Shwiiiiing: steel sweeping up with the spin, then ringing on
-    noise("bandpass", 1800, 7500, 0.1, 0.5, 0.5, 0.3);
-    noise("highpass", 4000, 9000, 0.3, 0.45, 0.12, 0.2);
-    // Pairs a hair apart shimmer, and these do not make a chord, so it sounds like metal.
-    for (const [note, volume] of [[1870, 0.07], [2790, 0.06], [4130, 0.045], [5680, 0.03]]) {
-      for (const off of [1, 1.004]) tone("sine", note * 0.75 * off, note * off, 0.3, 3, volume, 0.18);
+    // Shwing, like a sword leaving its sheath. First the wind of the spin,
+    noise("bandpass", 350, 1500, 0.05, 0.6, 0.4, 0.3);
+    // then steel scraping along steel, faster and higher,
+    for (let i = 0; i < 9; i++) noise("bandpass", 2600 + i * 650, 3400 + i * 750, 0.2 + i * 0.03, 0.055, 0.16 + i * 0.03, 0.008);
+    noise("highpass", 3500, 9500, 0.2, 0.34, 0.2, 0.24);
+    // and a short ring as it comes free. Those notes do not make a chord, as with real metal.
+    for (const [note, volume] of [[2310, 0.05], [3470, 0.07], [5190, 0.06], [7240, 0.04], [9130, 0.02]]) {
+      for (const off of [1, 1.006]) tone("sine", note * 0.94 * off, note * off, 0.44, 0.75, volume, 0.012);
     }
   },
   voidwaker({ noise, tone }) {
