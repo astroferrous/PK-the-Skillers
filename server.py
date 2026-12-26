@@ -208,6 +208,8 @@ async def handle(client, app, message):
         lobby.use_trapdoor(player)
     elif kind == "report":
         lobby.report(player)
+    elif kind == "pool":
+        lobby.use_pool(player)
     elif kind == "bell":
         lobby.ring_bell(player)
     elif kind == "task":

@@ -87,6 +87,7 @@ EMOTE_LENGTH = ticks(6)
 BOTS_ALONE = ticks(12)  # Discussion time once only bots are left
 LAST_WORDS = 4  # Ticks a visitor stays once you have dealt with them
 ENERGISED = ticks(24)  # How long you run without tiring, if you did well
+POOL_WAIT = ticks(40)  # How often a PKer can use an energy pool
 MAX_INBOX = 100
 DARK_VISION = 2
 
@@ -132,6 +133,7 @@ class GameMap:
             for kind, s in SABOTAGES.items()
         }
         self.tables = self._all("a")
+        self.pools = self._all("e")
         # Rooms with walls all round, which are the ones with a roof. Each is
         # everything from wall to wall.
         self.buildings = []
@@ -322,6 +324,9 @@ class Player:
     visitor: object = None  # Their random event, from events.py
     visitor_tile: tuple = (0, 0)
     energised: int = 0  # Ticks left of running without tiring
+    tired: bool = False  # Walking only because they ran out of energy
+    thirsty: bool = False  # Has finished a task since their last energy pool
+    pool_wait: int = 0  # What PKers have instead, having no tasks to finish
     at_table: bool = False  # Looking at the map table
     kill_wait: int = 0
     trapdoor_wait: int = 0
@@ -580,8 +585,9 @@ class Lobby:
             p.alive = True
             p.known_dead = False
             p.bell_used = False
-            p.energy = MAX_ENERGY
             p.running = True
+            p.thirsty = False
+            p.pool_wait = POOL_WAIT
             p.parts_done = Counter()
             p.stats = Counter()
         self.play_ticks = 0
@@ -622,6 +628,13 @@ class Lobby:
             p.seat = seat
             p.kill_wait = kill_wait
             self._to_spawn(p)
+            self._refresh(p)
+
+    def _refresh(self, player):
+        """Full run energy, and running again if they only stopped for lack of it."""
+        player.energy = MAX_ENERGY
+        player.running = player.running or player.tired
+        player.tired = False
 
     def _to_spawn(self, player):
         player.x, player.y = self.map.spawns[player.seat]
@@ -694,7 +707,7 @@ class Lobby:
         What happens on arrival goes through the same checks as the buttons, so
         this never tells anyone whether something out of sight is there.
         """
-        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table"):
+        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool"):
             return
         self.walk(player, x, y)
         if player.goal is not None:
@@ -713,6 +726,8 @@ class Lobby:
             self.ring_bell(player)
         elif action == "table":
             self.look_at_table(player, True)
+        elif action == "pool":
+            self.use_pool(player)
         else:
             self.use_trapdoor(player)
 
@@ -746,6 +761,7 @@ class Lobby:
 
     def set_running(self, player, running):
         player.running = bool(running) and player.energy >= RUN_COST
+        player.tired = False
 
     def vision(self, player):
         """How many tiles a living player can see, which depends on their role."""
@@ -862,6 +878,33 @@ class Lobby:
         elif self.table_in_reach(player):
             self._stand_still(player)
             player.at_table = True
+
+    def at_pool(self, player):
+        """Whether they are beside an energy pool. Ghosts never need one."""
+        return (self.phase == "lobby" or self._can_act(player)) and any(
+            apart(spot, player.tile) <= 1 and spot in self.map.sight_from(*player.tile, 1) for spot in self.map.pools
+        )
+
+    def pool_ready(self, player):
+        """Skillers get one go for each task they finish, and PKers one every so often.
+
+        If PKers could not, then using one would prove you are a skiller.
+        """
+        if self.phase != "lobby" and not self._can_act(player):
+            return False
+        return self.phase == "lobby" or (player.pool_wait == 0 if player.imposter else player.thirsty)
+
+    def use_pool(self, player):
+        if not self.at_pool(player):
+            return
+        if not self.pool_ready(player):
+            wait = -(-player.pool_wait * 6 // 10)
+            raise GameError(f"The pool is empty for another {wait}s." if player.imposter else "Finish a task first, then the pool will fill.")
+        if player.energy >= MAX_ENERGY:
+            raise GameError("You already have full run energy.")
+        self._refresh(player)
+        player.thirsty = False
+        player.pool_wait = POOL_WAIT
 
     def head_count(self):
         """People in each room. Bodies count too, so the total never gives away a kill."""
@@ -995,6 +1038,7 @@ class Lobby:
                 player.inbox.append({"name": None, "text": text, "ghost": False})
                 return
             player.parts_done[TASK_OF[kind]] += 1
+            player.thirsty = True
             if player.bot:
                 self._check_winner()
                 return
@@ -1202,6 +1246,7 @@ class Lobby:
                     self._finish("imposters", "The dragon burned the bank down.")
             for player in self.players.values():
                 player.kill_wait = max(0, player.kill_wait - 1)
+                player.pool_wait = max(0, player.pool_wait - 1)
 
     def _dances(self):
         """The steps of any two people who are following each other, by their ids.
@@ -1262,10 +1307,13 @@ class Lobby:
             player.x, player.y = player.steps[-1]
         if player.steps or self.tick_count - player.emote_at >= EMOTE_LENGTH:
             player.emote = None
-        if len(player.steps) == 2:
+        if not player.alive:
+            self._refresh(player)  # Ghosts never tire.
+        elif len(player.steps) == 2:
             player.energy = max(0, player.energy - (0 if player.energised else RUN_COST))
             if player.energy < RUN_COST:
                 player.running = False
+                player.tired = True
         else:
             player.energy = min(MAX_ENERGY, player.energy + REST_GAIN)
 
@@ -1385,6 +1433,9 @@ class Lobby:
                 if player.visitor
                 else None,
                 "energised": player.energised > 0,
+                "atPool": self.at_pool(player),
+                "poolReady": self.pool_ready(player),
+                "poolWait": seconds(player.pool_wait) if player.imposter else 0,
                 "canChat": self.can_chat(player),
                 "voted": player.id in self.votes,
                 "watching": player.watching,

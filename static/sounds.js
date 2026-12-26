@@ -103,6 +103,10 @@ const SOUNDS = {
     noise("lowpass", 400, 1800, 0, 0.35, 0.35, 0.08);
     noise("highpass", 4000, 3000, 0.1, 0.05, 0.12);
   },
+  pool({ tone, noise }) {
+    noise("lowpass", 900, 300, 0, 0.35, 0.25);
+    [392, 523, 659, 784].forEach((note, i) => tone("sine", note, note * 1.02, 0.08 + i * 0.09, 0.28, 0.15));
+  },
   herbs: ({ noise }) => noise("highpass", 2500, 4500, 0, 0.12, 0.2, 0.03),
   potion: ({ tone }) => [0, 0.08, 0.15].forEach((at, i) => tone("sine", 320 + i * 130, 620 + i * 160, at, 0.09, 0.18)),
   attack({ noise, tone }) {
@@ -413,6 +417,7 @@ function soundsFor(before, state, id) {
     const name = taskSound(was.task, you.task);
     if (name) heard.push(name);
   }
+  if (phase === before.phase && you.atPool && you.energy > was.energy + 5 && !was.visitor) heard.push("pool");
   if (state.teleblock && !before.teleblock) from("teleblock", "teleblock", state.teleblock.doors);
   if (you.visitor && !was.visitor) heard.push("visitor");
   else if (you.visitor && you.visitor.won !== was.visitor.won) heard.push(you.visitor.won ? "done" : "wrong");

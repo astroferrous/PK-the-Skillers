@@ -2,12 +2,13 @@ import json
 import random
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 import game
-from game import GameError, GameMap, Lobby, apart
+from game import TASKS, GameError, GameMap, Lobby, apart
 
 MAP = GameMap.load()
 OPEN = [(x, y) for y in range(MAP.height) for x in range(MAP.width) if MAP.is_open(x, y)]
@@ -925,3 +926,105 @@ def test_one_broken_lobby_does_not_stop_the_others(monkeypatch):
     monkeypatch.setattr(broken, "tick", lambda: 1 / 0)
     lobbies.tick()
     assert fine.tick_count == 1
+
+
+def beside_pool(lobby, player, which=0):
+    player.x, player.y = lobby.map.path_beside(player.tile, lobby.map.pools[which])[-1]
+
+
+def test_an_energy_pool_works_once_for_each_task():
+    lobby, (imp, a, b, *_) = started()
+    beside_pool(lobby, a)
+    a.energy = 3
+    assert lobby.state_for(a)["you"]["atPool"] and not lobby.state_for(a)["you"]["poolReady"]
+    with pytest.raises(GameError, match="Finish a task"):
+        lobby.use_pool(a)
+    a.task = SimpleNamespace(finished=True, view=lambda: {"kind": TASKS[a.tasks[0]][0]})
+    lobby._finish_task_if_done(a)
+    assert lobby.state_for(a)["you"]["poolReady"] and not lobby.state_for(b)["you"]["poolReady"]
+    lobby.use_pool(b)  # Nowhere near one
+    # Running out made them walk, so they run again.
+    a.running, a.tired = False, True
+    lobby.use_pool(a)
+    assert a.energy == game.MAX_ENERGY and a.running
+    a.energy = 3
+    with pytest.raises(GameError, match="Finish a task"):
+        lobby.use_pool(a)
+    # It is not wasted on someone who needs nothing.
+    a.thirsty, a.energy = True, game.MAX_ENERGY
+    with pytest.raises(GameError, match="already"):
+        lobby.use_pool(a)
+    assert a.thirsty
+
+
+def test_pkers_can_use_the_pools_too_and_nobody_is_told():
+    lobby, (imp, a, *_) = started()
+    beside_pool(lobby, imp, 1)
+    imp.energy = 3
+    with pytest.raises(GameError, match="empty for another"):
+        lobby.use_pool(imp)
+    for _ in range(game.POOL_WAIT):
+        lobby.tick()
+    beside_pool(lobby, a, 1)
+    imp.energy = 3
+    lobby.use_pool(imp)
+    assert imp.energy == game.MAX_ENERGY and imp.pool_wait == game.POOL_WAIT
+    assert lobby.state_for(a)["you"]["poolWait"] == 0 and "pool" not in json.dumps(lobby.state_for(a)["players"])
+
+
+def test_walking_up_to_a_pool_uses_it():
+    lobby = Lobby("TEST", MAP)
+    a = lobby.join("A")
+    for x, y in MAP.pools:
+        a.energy = 20
+        lobby.go_and_do(a, "pool", x, y)
+        for _ in range(60):
+            lobby.tick()
+            if a.energy > 90:
+                break
+        assert a.energy > 90 and apart(a.tile, (x, y)) == 1
+
+
+def test_everyone_has_full_energy_after_a_meeting():
+    lobby, players = started()
+    players[1].energy, players[1].running, players[1].tired = 0, False, True
+    players[2].energy, players[2].running = 10, False  # Walking because they want to
+    lobby._call_meeting("Test")
+    for _ in range(1000):
+        lobby.tick()
+        if lobby.phase == "play":
+            break
+    assert lobby.phase == "play" and all(p.energy == game.MAX_ENERGY for p in players)
+    assert players[1].running and not players[2].running
+
+
+def test_ghosts_never_tire():
+    lobby, (imp, a, *_) = started()
+    a.energy, a.running, a.tired = 0, False, True
+    a.alive = False
+    lobby.tick()
+    for x in (6, 40, 6):
+        lobby.walk(a, x, 18)
+        for _ in range(15):
+            lobby.tick()
+            assert a.energy == game.MAX_ENERGY and a.running and (len(a.steps) == 2 or a.tile == (x, 18))
+    lobby.set_running(a, False)  # They can still choose to walk.
+    lobby.walk(a, 40, 18)
+    lobby.tick()
+    assert len(a.steps) == 1 and not a.running
+    beside_pool(lobby, a)
+    assert not lobby.state_for(a)["you"]["atPool"] and not lobby.state_for(a)["you"]["poolReady"]
+
+
+def test_a_meeting_leaves_everyone_where_they_were_until_it_is_over():
+    lobby, (imp, a, *_) = started()
+    put(a, 14, 18)
+    lobby.walk(a, 30, 18)
+    lobby.tick()
+    was = a.tile
+    lobby._call_meeting("Test")
+    lobby.walk(a, 20, 18)
+    for _ in range(20):
+        lobby.tick()
+        me = next(p for p in lobby.state_for(a)["players"] if p["id"] == a.id)
+        assert lobby.phase == "meeting" and (me["x"], me["y"]) == was

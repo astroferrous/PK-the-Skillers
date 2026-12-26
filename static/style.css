@@ -669,6 +669,12 @@ button.fold {
 #world[hidden] {
   display: none;
 }
+#world-status {
+  margin: 0 auto;
+}
+#meeting-world {
+  margin-bottom: 8px;
+}
 #world-scroll {
   flex: 1;
   min-height: 0;

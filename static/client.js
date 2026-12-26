@@ -103,6 +103,7 @@ const ACTIVITY_VERBS = {
 const TRAPDOOR_LETTERS = "xyzuvw"; // On the map
 const BELL_LETTER = "G";
 const TABLE_LETTER = "a";
+const POOL_LETTER = "e";
 const TAKEN_OVER = 4001; // As in server.py
 const UPDATING = 4002; // The server is stopping, usually for a new version
 
@@ -616,9 +617,11 @@ $("designer-confirm").addEventListener("click", () => {
 function readMap({ map, buildings, doors }) {
   const tall = [];
   const stations = [];
+  const pools = [];
   map.objects.forEach((row, y) =>
     [...row].forEach((kind, x) => {
       if (ACTIVITY_OBJECTS[kind]) stations.push({ x, y, high: Boolean(tallSprites[kind]), kind: ACTIVITY_OBJECTS[kind] });
+      if (kind === POOL_LETTER) pools.push({ x, y });
       if (tallSprites[kind]) tall.push({ x, y, sprite: tallSprites[kind] });
     }),
   );
@@ -631,6 +634,7 @@ function readMap({ map, buildings, doors }) {
     doors, // The ways into each place that can be teleblocked
     tall,
     stations,
+    pools,
     width: map.floor[0].length,
     height: map.floor.length,
     ground: drawGround(map),
@@ -1439,6 +1443,15 @@ function showActions({ phase, you, sabotage, teleblock }) {
   $("repair").hidden = !you.repair;
   $("repair").textContent = sabotage?.kind === "dragon" ? "Fire the ballista (F)" : "Relight the brazier (F)";
   $("table").hidden = !you.canTable;
+  $("pool").hidden = !you.atPool;
+  $("pool").disabled = !you.poolReady || you.energy >= 100;
+  $("pool").textContent = !you.poolReady
+    ? you.imposter
+      ? "Pool fills in " + you.poolWait + "s"
+      : "Finish a task to fill the pool"
+    : you.energy >= 100
+      ? "Energy is full"
+      : "Use the energy pool (C)";
   $("alarm").hidden = !sabotage && !you.blocked;
   if (you.blocked && teleblock) {
     $("alarm-text").textContent = "Teleblocked! You can't get through until it wears off.";
@@ -1480,6 +1493,7 @@ function showMeeting(state) {
     game.shown.chat = null; // Moving it loses its place
     game.choice = undefined; // Who you have selected: an id, or null to skip
   }
+  if (!open) $("world-status").textContent = "";
   if (!open) return;
   $("meeting-title").textContent = state.meeting;
   $("meeting-status").textContent = result
@@ -1522,6 +1536,8 @@ function showMeeting(state) {
     $("skip").disabled = !canVote;
     $("skip").textContent = skipped.length ? "Skipped: " + skipped.join(", ") : "Skip vote";
   });
+  $("meeting-world").hidden = phase !== "meeting";
+  $("world-status").textContent = $("meeting-status").textContent;
   showChoice(canVote);
 }
 
@@ -1776,7 +1792,7 @@ showSizes();
 // ---------- The world map ----------
 
 function showWorld(open = $("world").hidden) {
-  if (!game || game.you.task || game.you.visitor || !["lobby", "play"].includes(game.state.phase)) open = false;
+  if (!game || game.you.task || game.you.visitor || !["lobby", "play", "meeting"].includes(game.state.phase)) open = false;
   if (open === !$("world").hidden) return;
   $("world").hidden = !open;
   if (!open) return;
@@ -1851,7 +1867,7 @@ function drawNames(width, height, tile) {
   }
   return names;
 }
-$("world-button").addEventListener("click", () => showWorld());
+for (const id of ["world-button", "meeting-world"]) $(id).addEventListener("click", () => showWorld());
 $("world-close").addEventListener("click", () => showWorld(false));
 $("world-map").addEventListener("click", (event) => walkOnMap(event, $("world-map")));
 
@@ -2066,6 +2082,10 @@ function draw(now) {
     const off = !game.state.settings.roofs || within(b, Math.round(me.x), Math.round(me.y));
     b.shown = off ? Math.max(0, b.shown - fade) : Math.min(1, b.shown + fade);
   }
+  // The energy pools glow and bubble while there is something in them for you.
+  if (game.you.poolReady) {
+    for (const { x, y } of game.pools) drawPool(c, sx(x * TILE), sy(y * TILE), scale / FINE, still ? 0 : now / 1000);
+  }
   // Back to front, so nearer things cover farther ones.
   const things = [
     ...game.tall.map(({ x, y, sprite }) => ({ x, y, sprite })),
@@ -2247,7 +2267,9 @@ function draw(now) {
     game.world ??= drawWorldPicture(world.width, world.height, tile);
     const w = world.getContext("2d");
     w.drawImage(game.world.picture, 0, 0);
-    drawMarks(w, tile, Math.max(1, tile / 14), { marked, broken, me, now, still, big: 2 });
+    // In a meeting, it is only for saying where you were when it was called.
+    const plain = game.state.phase === "meeting";
+    drawMarks(w, tile, Math.max(1, tile / 14), { marked: plain ? [] : marked, broken, pools: plain ? [] : game.pools, me, now, still, big: 2 });
     w.drawImage(game.world.names, 0, 0);
   }
 
@@ -2260,7 +2282,7 @@ function draw(now) {
 
 // Your next steps, what is broken and where you are, on either map. tile is
 // how big one is, and unit how big to draw the marks.
-function drawMarks(c, tile, unit, { marked, broken, me, now, still, big = 1 }) {
+function drawMarks(c, tile, unit, { marked, broken, pools = game.pools, me, now, still, big = 1 }) {
   const box = (x, y, w, h) => c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   // A jumping blue exclamation point over each of your next steps. In the lobby
   // everything is open, which is too many for that, so those are dots.
@@ -2285,6 +2307,13 @@ function drawMarks(c, tile, unit, { marked, broken, me, now, still, big = 1 }) {
       }
       c.fillStyle = "#c4ecff"; // Shine
       part(0, 0, 2, 11);
+    }
+  }
+  // The energy pools, bright when you can use them
+  for (const { x, y } of pools) {
+    for (const [color, size] of [["#0a3a36", 7], [game.you.poolReady ? "#4dffd0" : "#3f7f78", 5]]) {
+      c.fillStyle = color;
+      box((x + 0.5) * tile - (size / 2) * unit, (y + 0.5) * tile - (size / 2) * unit, size * unit, size * unit);
     }
   }
   if (Math.floor(now / 400) % 2) {
@@ -2328,6 +2357,7 @@ function thingAt({ x, y }) {
     const station = ACTIVITY_OBJECTS[kind];
     if (station && needed.includes(station)) return thing("task", ...ACTIVITY_VERBS[station]);
     if (kind === TABLE_LETTER && (!playing || you.alive)) return thing("table", "Study", "Map table");
+    if (kind === POOL_LETTER && (!playing || you.alive)) return thing("pool", "Drink", "Energy pool");
     if (kind === BELL_LETTER && playing && you.alive) return thing("bell", "Ring", "Bell");
     if (kind && TRAPDOOR_LETTERS.includes(kind) && row === Math.floor(y) && (!playing || (you.imposter && you.alive))) {
       return thing("trapdoor", "Climb down", "Trapdoor");
@@ -2506,6 +2536,7 @@ for (const [id, key, type = id] of [
   ["teleblock", "3"],
   ["events", "4", "sabotage"],
   ["table", "t"],
+  ["pool", "c"],
 ]) {
   const message = type === "sabotage" ? { type, kind: id } : { type, on: true };
   const act = id === "teleblock" ? chooseTeleblock : () => send(message);
