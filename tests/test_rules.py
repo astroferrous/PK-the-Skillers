@@ -1080,3 +1080,21 @@ def test_a_pker_chooses_who_to_kill_in_a_stack():
     put(a, 25, 25)
     lobby.kill(imp)
     assert not c.alive and a.alive
+
+
+@pytest.mark.parametrize("skillers", [0, 1])
+@pytest.mark.parametrize("pkers", [0, 1])
+def test_either_side_can_be_given_infinite_run_energy(pkers, skillers):
+    lobby, (imp, a, *_) = started()
+    lobby.settings.update(imposterEnergy=pkers, energy=skillers)
+    for p, infinite in ((imp, pkers), (a, skillers)):
+        p.energy, p.running, p.tired = 0, False, True
+        put(p, 24, 18)
+        lobby.walk(p, 40, 18)
+        for _ in range(4):
+            lobby.tick()
+        assert (p.energy == game.MAX_ENERGY and p.running) == bool(infinite)
+        if infinite:
+            lobby.set_running(p, False)  # They can still choose to walk.
+            lobby.tick()
+            assert not p.running

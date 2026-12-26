@@ -876,6 +876,7 @@ function showWardrobe({ phase, roster }) {
 function settingText(name, value) {
   if (name === "map") return ["Town", "Wilderness"][value];
   if (name === "roofs") return value ? "On" : "Off";
+  if (name === "energy" || name === "imposterEnergy") return value ? "Infinite" : "Normal";
   if (name === "imposters") return value ? String(value) : "Auto";
   if (["vision", "imposterVision", "killReach"].includes(name)) return value + (value === 1 ? " tile" : " tiles");
   return value ? value + "s" : "None";

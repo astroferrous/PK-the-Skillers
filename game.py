@@ -59,6 +59,8 @@ SETTINGS = {
     "imposters": {"label": "PKers", "default": 0, "min": 0, "max": 3},  # 0 goes by the player count
     "vision": {"label": "Skiller vision", "default": 7, "min": 3, "max": 11},
     "imposterVision": {"label": "PKer vision", "default": 7, "min": 3, "max": 11},
+    "energy": {"label": "Skiller energy", "default": 0, "choices": [0, 1]},  # 1 never runs out
+    "imposterEnergy": {"label": "PKer energy", "default": 0, "choices": [0, 1]},
     "killReach": {"label": "Kill distance", "default": 1, "min": 1, "max": 3},
     "killWait": {"label": "Kill cooldown", "default": 24, "min": 6, "max": 60},
     "bellWait": {"label": "Meeting cooldown", "default": 15, "min": 0, "max": 120},
@@ -1041,6 +1043,7 @@ class Lobby:
         else:
             self._stand_still(player)
             player.energy = 0
+            player.tired = player.tired or player.running
             player.running = False
             player.x, player.y = random.choice(self.map.far_from(player.tile))
 
@@ -1335,7 +1338,8 @@ class Lobby:
             player.x, player.y = player.steps[-1]
         if player.steps or self.tick_count - player.emote_at >= EMOTE_LENGTH:
             player.emote = None
-        if not player.alive:
+        endless = self.settings["imposterEnergy" if player.imposter else "energy"] and self.phase == "play"
+        if endless or not player.alive:
             self._refresh(player)  # Ghosts never tire.
         elif len(player.steps) == 2:
             player.energy = max(0, player.energy - (0 if player.energised else RUN_COST))

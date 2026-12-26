@@ -59,6 +59,8 @@ In the lobby, everyone can pick an outfit that nobody else is wearing or design 
 | PKers | Auto | Empty for Auto, or 1, 2 (needs 6 players), 3 (needs 8) |
 | Skiller vision | 7 tiles | 3 to 11 |
 | PKer vision | 7 tiles | 3 to 11 |
+| Skiller energy | Normal | Normal, or Infinite so that they can always run |
+| PKer energy | Normal | Normal, or Infinite |
 | Kill distance | 1 tile | 1 to 3 |
 | Kill cooldown | 24s | 6s to 60s |
 | Meeting cooldown (the bell, at the start and after each meeting) | 15s | 0s to 120s |
