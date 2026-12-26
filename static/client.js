@@ -155,6 +155,8 @@ function connect(request) {
       enter(message);
     }
     else if (message.type === "state" && game) receive(message);
+    else if (message.type === "unlocked") unlocked(message.progress);
+    else if (message.type === "notice" && $("skills").open) $("unlock-message").textContent = message.message;
     else if (message.type === "notice" && game) addChat({ name: null, text: message.message });
     else if (message.type === "error") {
       refused = message.message;
@@ -284,10 +286,52 @@ for (const key of ["outfit", "look"]) {
   if (isLook(old) && !hasCape(old.at(-1))) save(key, [...old.slice(0, -1), 0]);
 }
 
+// The admin code. In a lobby the server has to know about it too, and from the
+// menu it takes a connection of its own.
+$("unlock-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const request = { type: "unlock", code: $("unlock-code").value, progress: saved("progress") };
+  if (!request.code.trim()) return;
+  $("unlock-message").textContent = "Checking...";
+  if (game) {
+    if (socket?.readyState === WebSocket.OPEN) send(request);
+    else $("unlock-message").textContent = "Could not reach the server.";
+    return;
+  }
+  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/play");
+  let answered = false;
+  ws.addEventListener("open", () => ws.send(JSON.stringify(request)));
+  ws.addEventListener("message", (event) => {
+    const message = JSON.parse(event.data);
+    answered = true;
+    if (message.type === "unlocked") unlocked(message.progress);
+    else $("unlock-message").textContent = message.message;
+    ws.close();
+  });
+  ws.addEventListener("close", () => {
+    if (!answered) $("unlock-message").textContent = "Could not reach the server.";
+  });
+});
+function unlocked(token) {
+  if (token) {
+    keepProgress(token);
+    listSkills();
+    $("unlock-code").value = "";
+  }
+  $("unlock-message").textContent = token ? "Every cape is unlocked! Wear one with Custom outfit." : "That is not the code.";
+}
+
 function showSkills() {
+  $("unlock-code").value = "";
+  $("unlock-message").textContent = "";
   $("skills-help").textContent = progressKept
     ? "Finish " + tasksForCape + " tasks of a skill to earn its cape. Practising in the lobby doesn't count. Win " + (winsForCape === 1 ? "a game" : winsForCape + " games") + " as a PKer for the Fire Cape. Progress is saved in this browser."
     : "The server isn't saving progress at the moment, so it will be lost when the game restarts.";
+  listSkills();
+  $("skills").showModal();
+  $("skills").scrollTop = 0; // Opening it moves down to the button.
+}
+function listSkills() {
   $("skill-list").replaceChildren(
     ...LOOK.at(-1).options.slice(1).map((name, i) => {
       const [done, needed] = capeProgress(i + 1);
@@ -307,8 +351,6 @@ function showSkills() {
       return row;
     }),
   );
-  $("skills").showModal();
-  $("skills").scrollTop = 0; // Opening it moves down to the button.
 }
 $("skills-menu").addEventListener("click", showSkills);
 $("skills-button").addEventListener("click", showSkills);

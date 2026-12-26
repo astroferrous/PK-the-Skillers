@@ -1486,6 +1486,24 @@ select {
 #skills::backdrop {
   background: #000a;
 }
+#unlock-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+#unlock-form input {
+  width: 160px;
+}
+#unlock-message {
+  flex-basis: 100%;
+  margin: 0;
+}
+#unlock-message:empty {
+  display: none;
+}
 #skill-list {
   list-style: none;
   display: grid;

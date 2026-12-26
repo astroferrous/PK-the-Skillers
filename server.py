@@ -106,9 +106,25 @@ class Client:
             pass  # The socket handler cleans up.
 
 
+async def unlock(client, app, message):
+    """The admin code, from the menu or in a lobby."""
+    if not may_try(app, client.address):
+        raise GameError("Too many tries. Wait a moment.")
+    right = await asyncio.to_thread(progress.is_admin_code, message.get("code"))
+    token = None
+    if right:
+        counts = client.player.skills if client.player else progress.read(message.get("progress"))
+        progress.unlock_all(counts)
+        token = progress.sign(counts)
+    await client.ws.send_json({"type": "unlocked", "progress": token})
+
+
 async def handle(client, app, message):
     lobbies = app[LOBBIES]
     kind = message.get("type")
+    if kind == "unlock":
+        await unlock(client, app, message)
+        return
     if client.player is None:
         if kind in ("create", "join", "rejoin") and not may_try(app, client.address):
             raise GameError("Too many tries. Wait a moment.")

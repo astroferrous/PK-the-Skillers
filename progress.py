@@ -21,6 +21,9 @@ SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not name
 TASKS_FOR_CAPE = 3
 WINS_FOR_CAPE = 1  # As a PKer. Those are counted after the skills.
 MAX_CAPE = len(SKILLS) + 1
+# A salt and hash of the admin code, which unlocks every cape. The code itself is
+# not written down anywhere here, as anyone can read this. Capitals don't matter.
+ADMIN_CODE = ("a402a3424bce34a0d4ab114904549618", "ba8267555f342eb042d3bc0020dd451ebdf34f8579f868eca7be644819d9163b")
 FIRE_CAPE = MAX_CAPE + 1
 
 ON_RENDER = os.environ.get("RENDER") == "true"
@@ -70,6 +73,21 @@ def add_win(counts):
     """Counts one more win as a PKer. True if it earned the Fire Cape."""
     counts[-1] += 1
     return counts[-1] == WINS_FOR_CAPE
+
+
+def is_admin_code(code):
+    """Slow on purpose, against guessing, so call it from another thread."""
+    if not isinstance(code, str) or len(code) > 50:
+        return False
+    salt, expected = map(bytes.fromhex, ADMIN_CODE)
+    found = hashlib.scrypt(code.strip().lower().encode("utf-8", "replace"), salt=salt, n=2**14, r=8, p=1, dklen=32)
+    return hmac.compare_digest(found, expected)
+
+
+def unlock_all(counts):
+    """Raises every count to what its cape takes, and leaves higher ones alone."""
+    needed = [TASKS_FOR_CAPE] * len(SKILLS) + [WINS_FOR_CAPE]
+    counts[:] = [max(pair) for pair in zip(counts, needed)]
 
 
 def may_wear(counts, cape):

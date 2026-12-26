@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import sys
 from pathlib import Path
 
@@ -7,6 +8,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 from game import MAX_ENERGY, MAX_PLAYERS, GameError, GameMap, Lobbies, Lobby
+import progress
 import server
 from server import TAKEN_OVER, UPDATING, make_app
 
@@ -259,3 +261,37 @@ def test_other_sites_cannot_connect():
             assert response.status == 403
 
     asyncio.run(scenario())
+
+
+def test_the_admin_code_unlocks_every_cape(monkeypatch):
+    salt = "00" * 16
+    made_up = hashlib.scrypt(b"only for testing", salt=bytes.fromhex(salt), n=2**14, r=8, p=1, dklen=32).hex()
+    monkeypatch.setattr(progress, "ADMIN_CODE", (salt, made_up))
+
+    async def play():
+        async with TestClient(TestServer(make_app())) as client:
+            # From the menu, keeping what is already higher
+            ws = await client.ws_connect("/play")
+            mine = progress.sign([50] + [0] * 24)
+            for bad in ("wrong", "", None, 5, ["only for testing"], "x" * 60, "\ud800"):
+                await ws.send_json({"type": "unlock", "code": bad, "progress": mine})
+                assert (await next_of(ws, "unlocked"))["progress"] is None
+            await ws.send_json({"type": "unlock", "code": " Only For Testing ", "progress": mine})
+            counts = progress.read((await next_of(ws, "unlocked"))["progress"])
+            assert counts[0] == 50 and all(progress.may_wear(counts, cape) for cape in range(progress.FIRE_CAPE + 1))
+            # In a lobby, where it counts at once and for nobody else
+            await ws.send_json({"type": "create", "name": "Host"})
+            code = (await next_of(ws, "welcome"))["code"]
+            other = await client.ws_connect("/play")
+            await other.send_json({"type": "join", "name": "Guest", "code": code})
+            await next_of(other, "welcome")
+            await ws.send_json({"type": "unlock", "code": "only for testing"})
+            assert (await next_of(ws, "unlocked"))["progress"]
+            host, guest = client.server.app[server.LOBBIES].by_code[code].players.values()
+            assert progress.may_wear(host.skills, progress.MAX_CAPE) and guest.skills == progress.none()
+            # Guessing runs out of tries.
+            for _ in range(20):
+                await other.send_json({"type": "unlock", "code": "guess"})
+            assert "Too many tries" in (await next_of(other, "notice"))["message"]
+
+    asyncio.run(play())
