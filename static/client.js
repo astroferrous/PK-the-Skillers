@@ -116,7 +116,7 @@ function showMenu(message) {
   $("game").hidden = true;
   $("menu").hidden = false;
   $("menu-message").textContent = message;
-  if ($("designer").open) $("designer").close();
+  for (const id of ["designer", "skills"]) if ($(id).open) $(id).close();
   showMe();
   startTitle();
 }
@@ -147,7 +147,12 @@ function connect(request) {
   ws.addEventListener("message", (event) => {
     if (socket !== ws) return;
     const message = JSON.parse(event.data);
-    if (message.type === "welcome") enter(message);
+    if (message.type === "welcome") {
+      tasksForCape = message.tasksForCape;
+      progressKept = message.progressKept;
+      keepProgress(message.progress, request.type !== "rejoin");
+      enter(message);
+    }
     else if (message.type === "state" && game) receive(message);
     else if (message.type === "notice" && game) addChat({ name: null, text: message.message });
     else if (message.type === "error") {
@@ -215,10 +220,10 @@ function myName() {
   return name;
 }
 
-$("create").addEventListener("click", () => connect({ type: "create", name: myName(), outfit: saved("outfit") }));
+$("create").addEventListener("click", () => connect({ type: "create", name: myName(), outfit: saved("outfit"), progress: saved("progress") }));
 $("join-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if ($("code").value.trim()) connect({ type: "join", name: myName(), code: $("code").value, outfit: saved("outfit") });
+  if ($("code").value.trim()) connect({ type: "join", name: myName(), code: $("code").value, outfit: saved("outfit"), progress: saved("progress") });
   else $("menu-message").textContent = "Enter a lobby code, or create a lobby.";
 });
 $("name").value = sessionStorage.getItem("name") || "";
@@ -246,6 +251,64 @@ for (const key of ["outfit", "look"]) {
   const old = saved(key);
   if (Array.isArray(old) && old.length === LOOK.length - 1) save(key, [...old, 0]);
 }
+
+// How many tasks of each skill you have finished, as signed by the server.
+// The numbers can be read here, but not changed: it checks them when you join.
+const SKILLS = LOOK.at(-1).options.slice(1, -1);
+let tasksForCape = 100; // As in progress.py, until the server says
+let progressKept = true;
+function myProgress() {
+  const counts = String(saved("progress") ?? "").split(":")[0].split(".").map(Number);
+  return SKILLS.map((_, i) => counts[i] || 0);
+}
+// Another tab may have got further, so only the server's first word can go down.
+function keepProgress(token, always) {
+  const total = (text) => String(text ?? "").split(":")[0].split(".").reduce((sum, n) => sum + Number(n), 0);
+  if (always || total(token) > total(saved("progress"))) save("progress", token);
+}
+// By its number in an outfit: 0 is none, and the last needs every skill.
+function capeProgress(cape) {
+  const counts = myProgress();
+  if (cape > SKILLS.length) return [counts.filter((n) => n >= tasksForCape).length, SKILLS.length];
+  return cape ? [Math.min(counts[cape - 1], tasksForCape), tasksForCape] : [0, 0];
+}
+const hasCape = (cape) => capeProgress(cape)[0] >= capeProgress(cape)[1];
+
+// Capes worn before they had to be earned come off.
+for (const key of ["outfit", "look"]) {
+  const old = saved(key);
+  if (isLook(old) && !hasCape(old.at(-1))) save(key, [...old.slice(0, -1), 0]);
+}
+
+function showSkills() {
+  $("skills-help").textContent = progressKept
+    ? "Finish " + tasksForCape + " tasks of a skill to earn its cape. Practising in the lobby doesn't count. Progress is saved in this browser."
+    : "The server isn't saving progress at the moment, so it will be lost when the game restarts.";
+  $("skill-list").replaceChildren(
+    ...LOOK.at(-1).options.slice(1).map((name, i) => {
+      const [done, needed] = capeProgress(i + 1);
+      const row = document.createElement("li");
+      const icon = newCanvas(32, 32);
+      show(icon, capePicture(CAPES[name]));
+      const text = document.createElement("div");
+      const count = document.createElement("small");
+      count.textContent = done >= needed ? "Cape earned!" : done + " / " + needed + (name === "Max" ? " capes" : "");
+      const bar = document.createElement("div");
+      bar.className = "bar";
+      bar.append(document.createElement("i"));
+      bar.firstChild.style.width = (100 * done) / needed + "%";
+      text.append(name, count, bar);
+      row.append(icon, text);
+      if (done >= needed) row.className = "earned";
+      return row;
+    }),
+  );
+  $("skills").showModal();
+  $("skills").scrollTop = 0; // Opening it moves down to the button.
+}
+$("skills-menu").addEventListener("click", showSkills);
+$("skills-button").addEventListener("click", showSkills);
+$("skills-close").addEventListener("click", () => $("skills").close());
 
 function isLook(look) {
   return Array.isArray(look) && look.length === LOOK.length && LOOK.every(({ options }, i) => options[look[i]] !== undefined);
@@ -294,6 +357,15 @@ function wear(outfit) {
 
 function showDesign() {
   paint($("model-view"), design.look, TURNS[design.turn]);
+  const cape = design.look.at(-1);
+  const [done, needed] = capeProgress(cape);
+  const locked = done < needed;
+  $("designer-note").textContent = !locked
+    ? ""
+    : cape > SKILLS.length
+      ? "Locked: earn all " + needed + " skill capes first. You have " + done + "."
+      : "Locked: " + done + " of " + needed + " " + SKILLS[cape - 1] + " tasks done.";
+  $("designer-confirm").disabled = locked;
   for (const row of document.querySelectorAll("#designer .part")) {
     const i = Number(row.dataset.part);
     const option = LOOK[i].options[design.look[i]];
@@ -344,7 +416,8 @@ $("turn-right").addEventListener("click", () => {
   showDesign();
 });
 $("shuffle").addEventListener("click", () => {
-  design.look = LOOK.map(({ key, options }) => (key === "cape" && Math.random() < 0.5 ? 0 : Math.floor(Math.random() * options.length)));
+  const capes = LOOK.at(-1).options.map((_, i) => i).filter(hasCape);
+  design.look = LOOK.map(({ key, options }) => (key === "cape" ? capes[Math.floor(Math.random() * capes.length)] : Math.floor(Math.random() * options.length)));
   showDesign();
 });
 $("designer-cancel").addEventListener("click", () => $("designer").close());
@@ -385,6 +458,7 @@ function enter({ code, id, key, tickMs, map, buildings, doors, settings, state }
     ground: drawGround(map),
     minimap: drawMinimap(map, MINI),
     players: new Map(),
+    visitors: new Map(), // Random events you can see, by whose they are
     deaths: new Map(), // When you saw each player die, by id
     you: state.you,
     mark: null, // The last click: { x, y, at, color }
@@ -454,6 +528,15 @@ function receive(state) {
     if (seenAlive && !before.bodies.some((b) => b.id === id)) game.deaths.set(id, now);
   }
   if (!state.bodies.length) game.deaths.clear();
+  if (state.progress) keepProgress(state.progress);
+  const visitors = new Map(state.visitors.map((v) => [v.id, v]));
+  for (const [id, v] of visitors) {
+    const old = game.visitors.get(id);
+    const from = old && position(old, now);
+    const near = from && Math.hypot(from.x - v.x, from.y - v.y) < 4;
+    visitors.set(id, { kind: v.kind, start: now, route: near ? [[from.x, from.y], [v.x, v.y]] : [[v.x, v.y]] });
+  }
+  game.visitors = visitors;
   game.state = state;
   game.you = state.you;
   if (["meeting", "result"].includes(state.phase) && !$("emotes").hidden) showEmotes(false);
@@ -461,6 +544,7 @@ function receive(state) {
   $("run").setAttribute("aria-pressed", String(state.you.running));
   $("run-label").textContent = (state.you.running ? "Running: " : "Walking: ") + state.you.energy + "%";
   $("energy").style.width = state.you.energy + "%";
+  $("run").classList.toggle("energised", state.you.energised);
   for (const line of state.chat) {
     addChat(line);
     // Shown over their head too, unless a meeting covers the map.
@@ -473,6 +557,7 @@ function receive(state) {
   showTaskList(state);
   showActions(state);
   showTask(state);
+  showVisitor(state);
   showPlan(state);
   showMeeting(state);
   showBanner(state, before);
@@ -546,6 +631,8 @@ $("outfits").append(
 function showWardrobe({ phase, roster }) {
   $("wardrobe").hidden = phase !== "lobby";
   if (phase !== "lobby" && $("designer").open) $("designer").close();
+  if (phase !== game.lastPhase && $("skills").open) $("skills").close(); // Something is starting.
+  game.lastPhase = phase;
   when("wardrobe", roster.map((r) => [r.id, r.outfit]), () => {
     $("design").setAttribute("aria-pressed", String(Array.isArray(roster.find((r) => r.id === game.id).outfit)));
     [...$("outfits").children].forEach((button, outfit) => {
@@ -907,6 +994,42 @@ const NEW_TASKS = {
   },
 };
 
+function showVisitor({ you: { visitor } }) {
+  $("visitor").hidden = !visitor;
+  when("visitor", visitor && [visitor.kind, visitor.choices, visitor.rubs, visitor.won], () => {
+    if (!visitor) return;
+    const { name, says, won, lost, named } = VISITORS[visitor.kind];
+    const face = $("visitor-face").getContext("2d");
+    face.clearRect(0, 0, 40, 56);
+    face.drawImage(visitorSprite(visitor.kind), 0, 0);
+    $("visitor-title").textContent = name;
+    $("visitor-says").textContent =
+      visitor.won === null ? says(visitor) : visitor.won ? won + " " + LEAVES.won : lost + " " + LEAVES.lost;
+    // The same buttons stay for as long as they can, so no click is lost.
+    const board = $("visitor-board");
+    if (board.dataset.kind !== visitor.kind || board.children.length !== visitor.choices.length) {
+      board.dataset.kind = visitor.kind;
+      board.replaceChildren(
+        ...visitor.choices.map((_, i) => {
+          const button = taskButton(i, null, "");
+          button.addEventListener("click", (event) => {
+            event.stopImmediatePropagation();
+            send({ type: "visitor", choice: i });
+          }, true);
+          return button;
+        }),
+      );
+    }
+    [...board.children].forEach((button, i) => {
+      drawPicture(button.firstChild, visitor.choices[i]);
+      button.lastChild.textContent = named ? "Rub" : "";
+      button.setAttribute("aria-label", named ? "Rub the lamp" : capital(visitor.choices[i]));
+      button.disabled = visitor.won !== null;
+    });
+  });
+  if (visitor) $("visitor-time").firstElementChild.style.width = visitor.won === null ? Math.min(100, (100 * visitor.seconds) / 18) + "%" : "0%";
+}
+
 function showTask({ you: { task } }) {
   const opening = task && $("task").hidden;
   $("task").hidden = !task;
@@ -1249,6 +1372,7 @@ function showSummary({ seconds, players }, roster) {
     ["Kills", (p) => (role.get(p.id).imposter ? p.kills : "-"), (p) => p.kills],
     ["Bodies reported", (p) => p.reports, (p) => p.reports],
     ["Sabotages fixed", (p) => p.repairs, (p) => p.repairs],
+    ["Random events", (p) => p.events, (p) => p.events],
     ["Right votes", (p) => (p.votes ? p.rightVotes + "/" + p.votes : "-"), (p) => p.rightVotes],
   ];
   const cell = (kind, text, name) => {
@@ -1628,9 +1752,14 @@ function draw(now) {
       player,
       sprite: walking(player, x, y, moving, now),
     })),
+    ...[...game.visitors.values()].map((v) => {
+      const { x, y } = position(v, now);
+      const hop = still ? 0 : Math.abs(Math.sin(now / 260)) * (v.kind === "genie" ? 3 : v.kind === "frogs" ? 5 : 1);
+      return { x, y, sprite: visitorSprite(v.kind), visitor: { hop } };
+    }),
     ...game.buildings.filter((b) => b.shown > 0).map((b) => ({ x: b.left, y: b.bottom - 0.5, roof: b })),
   ].sort((a, b) => a.y - b.y);
-  for (const { x, y, sprite, player, dying, roof } of things) {
+  for (const { x, y, sprite, player, dying, roof, visitor } of things) {
     if (roof) {
       c.globalAlpha = roof.shown;
       const { width: w, height: h } = roof.roof;
@@ -1638,14 +1767,14 @@ function draw(now) {
       continue;
     }
     const left = sx(x * TILE);
-    const top = sy(y * TILE - 8 - (player ? 2 : 0));
+    const top = sy(y * TILE - 8 - (player || visitor ? 2 : 0));
     if (left > width || top > height || left < -16 * scale || top < -24 * scale) continue;
     c.globalAlpha = player?.ghost ? 0.45 : 1;
     if (dying) {
       drawDeath(c, dying.sprite, left, top, scale, dying.age);
       continue;
     }
-    if (player) {
+    if (player || visitor) {
       c.fillStyle = "#0004";
       c.fillRect(left + 2.5 * scale, top + 22 * scale, 11 * scale, 2.5 * scale);
       c.fillRect(left + 3.5 * scale, top + 21.5 * scale, 9 * scale, 3.5 * scale);
@@ -1657,7 +1786,7 @@ function draw(now) {
       drawPerson(c, acting, left, top - Math.round(lift) * (scale / FINE), scale / FINE);
       drawAround(c, player.outfit, kind, seconds, left, top - Math.round(lift) * (scale / FINE), scale / FINE);
       c.globalAlpha = 1;
-    } else if (player) drawPerson(c, sprite, left, top, scale / FINE);
+    } else if (player || visitor) drawPerson(c, sprite, left, top - Math.round(visitor?.hop ?? 0) * (scale / FINE), scale / FINE);
     else c.drawImage(sprite, left, top, 16 * scale, 24 * scale);
   }
 
@@ -2002,7 +2131,7 @@ $("volume").addEventListener("pointerup", () => setTimeout(() => $("volume").blu
 addEventListener("keydown", (event) => {
   const act = { m: toggleSound, h: toggleRoofs }[event.key.toLowerCase()];
   if (!act || event.ctrlKey || event.metaKey || event.altKey) return;
-  if (game && !$("designer").open && !["INPUT", "SELECT"].includes(event.target.tagName)) act();
+  if (game && !document.querySelector("dialog[open]") && !["INPUT", "SELECT"].includes(event.target.tagName)) act();
 });
 $("start").addEventListener("click", () => send({ type: "start" }));
 $("again").addEventListener("click", () => send({ type: "again" }));
@@ -2027,7 +2156,7 @@ for (const [id, key, type = id] of [
   const act = id === "teleblock" ? chooseTeleblock : () => send(message);
   $(id).addEventListener("click", act);
   addEventListener("keydown", (event) => {
-    if (!game || $("designer").open || event.key.toLowerCase() !== key || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!game || document.querySelector("dialog[open]") || event.key.toLowerCase() !== key || event.ctrlKey || event.metaKey || event.altKey) return;
     if (["INPUT", "SELECT"].includes(event.target.tagName) || $(id).hidden || $(id).disabled || $(id).parentElement.hidden) return;
     act();
   });
@@ -2068,14 +2197,14 @@ function showEmotes(open = $("emotes").hidden) {
     if (emote === "cape") {
       const cape = capeOf(outfit);
       button.disabled = !cape;
-      button.title = cape ? "" : "Wear a skill cape first: Change outfit, Custom outfit";
+      button.title = cape ? "" : "Earn a skill cape first: see Skill progress";
       c.drawImage(capePicture(cape ?? CAPES.Attack), 4, 12);
     } else c.drawImage(emoting(outfit, emote, 0.15).sprite, 0, 0);
   }
 }
 $("emote-button").addEventListener("click", () => showEmotes());
 addEventListener("keydown", (event) => {
-  if (!game || $("designer").open || ["INPUT", "SELECT"].includes(event.target.tagName)) return;
+  if (!game || document.querySelector("dialog[open]") || ["INPUT", "SELECT"].includes(event.target.tagName)) return;
   if (event.key === "Escape") showEmotes(false);
   if (event.key.toLowerCase() === "g" && !event.ctrlKey && !event.metaKey && !event.altKey) showEmotes();
 });

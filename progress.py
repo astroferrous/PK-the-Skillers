@@ -1,0 +1,72 @@
+"""How many tasks of each skill someone has finished, and the capes that earns.
+
+Nothing is stored here. Each player's browser keeps their own counts, signed so
+that the server can tell if they were made up.
+"""
+
+import hashlib
+import hmac
+import logging
+import os
+import secrets
+
+# In the order of the capes in static/characters.js, after "None"
+SKILLS = [
+    "attack", "strength", "defence", "ranged", "prayer", "magic", "runecraft", "hitpoints", "crafting", "mining",
+    "smithing", "fishing", "cooking", "firemaking", "woodcutting", "agility", "herblore", "thieving", "fletching",
+    "slayer", "farming", "construction", "hunter", "sailing",
+]  # fmt: skip
+SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not named after their skill
+TASKS_FOR_CAPE = 100
+MAX_CAPE = len(SKILLS) + 1
+
+ON_RENDER = os.environ.get("RENDER") == "true"
+# Changing the key wipes out everybody's progress. Render makes it, as set out
+# in render.yaml. Anywhere else, cheating only fools yourself.
+KEY = os.environ.get("PROGRESS_KEY") or (secrets.token_hex() if ON_RENDER else "only for testing")
+if ON_RENDER and "PROGRESS_KEY" not in os.environ:
+    logging.warning("PROGRESS_KEY is not set, so progress will be lost at the next restart.")
+
+
+KEPT = not ON_RENDER or "PROGRESS_KEY" in os.environ
+
+
+def none():
+    return [0] * len(SKILLS)
+
+
+def _signature(text):
+    return hmac.new(KEY.encode(), text.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def sign(counts):
+    text = ".".join(map(str, counts))
+    return text + ":" + _signature(text)
+
+
+def read(token):
+    """The counts in a token from sign(), or all zeros if it is not one of ours."""
+    if not isinstance(token, str) or not token.isascii() or len(token) > 400:
+        return none()
+    text, _, signature = token.partition(":")
+    if not hmac.compare_digest(_signature(text).encode(), signature.encode()):
+        return none()
+    counts = [int(n) for n in text.split(".")]
+    return (counts + none())[: len(SKILLS)]
+
+
+def add(counts, activity):
+    """Counts one more task. Gives its skill, and the names of any capes it earned."""
+    skill = SKILL_OF.get(activity, activity)
+    counts[SKILLS.index(skill)] += 1
+    earned = []
+    if counts[SKILLS.index(skill)] == TASKS_FOR_CAPE:
+        earned = [skill] + (["max"] if min(counts) >= TASKS_FOR_CAPE else [])
+    return skill, earned
+
+
+def may_wear(counts, cape):
+    """Whether someone has earned a cape, by its number in the outfit. 0 is none."""
+    if cape == MAX_CAPE:
+        return min(counts) >= TASKS_FOR_CAPE
+    return cape == 0 or counts[cape - 1] >= TASKS_FOR_CAPE

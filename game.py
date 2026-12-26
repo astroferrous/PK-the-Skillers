@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+import progress
+from events import EVENTS
 from tasks import ACTIVITIES, PARTS_EACH, TASK_OF, TASKS, deal_lists
 
 TICK_SECONDS = 0.6
@@ -23,7 +25,7 @@ MIN_PLAYERS = 4
 OUTFITS = 15  # As many as in static/characters.js. More than MAX_PLAYERS, so there is always a choice.
 # A custom outfit is a list with one choice for each part of LOOK in
 # static/characters.js. These are how many choices each part has.
-LOOK_SIZES = [8, 9, 6, 7, 5, 4, 6, 3, 12, 10, 12, 12, 8, 8, 25]  # The skill cape is last, and 0 is none.
+LOOK_SIZES = [8, 9, 6, 7, 5, 4, 6, 3, 12, 10, 12, 12, 8, 8, 26]  # The skill cape is last. See progress.py.
 EMOTES = {"wave", "bow", "cheer", "clap", "laugh", "cry", "think", "angry", "dance", "jig", "spin", "headbang"}
 REPORT_REACH = 2
 BELL_REACH = 2
@@ -55,6 +57,7 @@ SETTINGS = {
     "bellWait": {"label": "Meeting cooldown", "default": 15, "choices": [0, 15, 30, 45, 60, 90, 120]},
     "discussion": {"label": "Discussion time", "default": 30, "choices": [0, 15, 30, 45, 60, 90, 120]},
     "voting": {"label": "Voting time", "default": 45, "choices": [15, 30, 45, 60, 90, 120, 180]},
+    "events": {"label": "Random events", "default": 60, "choices": [0, 30, 60, 90, 120]},  # How often, or 0 for never
 }
 
 
@@ -75,6 +78,8 @@ MOST_DOORS = 8  # Places with more ways in than this cannot be teleblocked
 AWAY_IN_GAME = ticks(60)
 AWAY_IN_LOBBY = ticks(15)
 EMOTE_LENGTH = ticks(6)
+LAST_WORDS = 4  # Ticks a visitor stays once you have dealt with them
+ENERGISED = ticks(24)  # How long you run without tiring, if you did well
 MAX_INBOX = 100
 DARK_VISION = 2
 
@@ -246,6 +251,14 @@ class GameMap:
             )
         return self._walked(came_from, goal)
 
+    @lru_cache(maxsize=None)
+    def _anywhere(self):
+        """Every tile that can be walked to from the bank"""
+        return tuple(self.within_steps(self.spawns[0], self.width * self.height))
+
+    def far_from(self, tile):
+        return [(x, y) for x, y in self._anywhere() if abs(x - tile[0]) + abs(y - tile[1]) > 15]
+
     def path_beside(self, start, thing):
         """Tiles to walk to the nearest place from which a thing can be used."""
         came_from = {start: None}
@@ -294,6 +307,11 @@ class Player:
     blocked: bool = False  # Held up at a teleblocked door
     emote: str | None = None  # What they are acting out, if anything
     emote_at: int = 0  # The tick they started it
+    skills: list = field(default_factory=progress.none)  # Tasks ever finished, by skill
+    skilled: bool = False  # Those have changed since they were last sent
+    visitor: object = None  # Their random event, from events.py
+    visitor_tile: tuple = (0, 0)
+    energised: int = 0  # Ticks left of running without tiring
     at_table: bool = False  # Looking at the map table
     kill_wait: int = 0
     trapdoor_wait: int = 0
@@ -371,6 +389,8 @@ class Lobby:
         self.sabotage_wait = 0
         self.teleblock = None  # The place that is shut
         self.teleblock_left = 0
+        self.event_wait = 0  # Until the next visitor
+        self.earned = []  # News of capes, for when the game ends
         self.bodies = []
         self.votes = {}  # Voter id: the id they voted for, or None to skip
         self.meeting = None
@@ -387,12 +407,15 @@ class Lobby:
         here = [p.id for p in self.players.values() if p.away is None and not p.watching]
         return min(here or self.players, default=None)
 
-    def join(self, name, outfit=None):
+    def join(self, name, outfit=None, skills=None):
         """Add a player, in the outfit they asked for if it is free.
 
         Anyone who comes during a game watches it as a ghost, and plays in the next.
         """
         name = clean_name(name)
+        skills = skills or progress.none()
+        if type(outfit) is list and is_outfit(outfit) and not progress.may_wear(skills, outfit[-1]):
+            outfit = outfit[:-1] + [0]
         if len(self.players) >= MAX_PLAYERS:
             raise GameError("That lobby is full.")
         if any(p.name.lower() == name.lower() for p in self.players.values()):
@@ -404,7 +427,7 @@ class Lobby:
         seat = next(i for i in range(MAX_PLAYERS) if i not in seats)
         x, y = self.map.spawns[seat]
         late = self.phase != "lobby"
-        player = Player(self._next_id, name, outfit, seat, x, y, alive=not late, known_dead=late, watching=late)
+        player = Player(self._next_id, name, outfit, seat, x, y, alive=not late, known_dead=late, watching=late, skills=skills)
         self._next_id += 1
         self.players[player.id] = player
         self._announce(f"{name} is watching, and will play in the next game." if late else f"{name} has joined.")
@@ -456,6 +479,8 @@ class Lobby:
             return
         if any(p.outfit == outfit for p in self.players.values()):
             raise GameError("Someone else is wearing that.")
+        if type(outfit) is list and not progress.may_wear(player.skills, outfit[-1]):
+            raise GameError("You have not earned that cape yet.")
         player.outfit = outfit
         player.emote = None  # It may have been for a cape they took off.
 
@@ -527,6 +552,7 @@ class Lobby:
         self.bell_wait = ticks(self.settings["bellWait"])
         self._end_sabotage()
         self._end_teleblock()
+        self._plan_event()
         # New places each time, so nobody reads anything into who stands where.
         seats = random.sample(range(len(self.players)), len(self.players))
         for p, seat in zip(self.players.values(), seats):
@@ -574,7 +600,11 @@ class Lobby:
         self._end_sabotage()
         self._end_teleblock()
         for p in self.players.values():
+            p.visitor = None
             self._stand_still(p)
+        for text in self.earned:
+            self._announce(text)
+        self.earned = []
 
     # ----- Player actions -----
 
@@ -686,6 +716,7 @@ class Lobby:
         if victim is None or player.kill_wait > 0:
             return
         victim.alive = False
+        victim.visitor = None
         self._stand_still(victim)
         self.bodies.append(Body(victim.id, victim.name, *victim.tile))
         player.stats["kills"] += 1
@@ -819,9 +850,55 @@ class Lobby:
         """Start the task here, or the wanted one if it is here."""
         kinds = self.stations_at(player)
         kind = wanted if wanted in kinds else next(iter(kinds), None)
+        if kind and player.visitor:
+            raise GameError("Deal with your visitor first.")
         if kind and player.task is None:
             self._stand_still(player)
             player.task = ACTIVITIES[kind]["make"]()
+
+    # ----- Random events -----
+
+    def _plan_event(self):
+        self.event_wait = round(ticks(self.settings["events"]) * random.uniform(0.7, 1.3))
+
+    def _send_visitor(self):
+        """Someone turns up for a player with nothing on, whichever side they are on."""
+        idle = [p for p in self._living() if p.away is None and not p.task and not p.at_table and not p.visitor]
+        if not idle:
+            return
+        player = random.choice(idle)
+        beside = [
+            (player.x + dx, player.y + dy) for dx, dy in DIRECTIONS if self.map.can_step(player.x, player.y, dx, dy)
+        ]
+        player.visitor = random.choice(EVENTS)()
+        player.visitor_tile = random.choice(beside or [player.tile])
+        self._plan_event()
+
+    def answer_visitor(self, player, choice):
+        if self._can_act(player) and player.visitor:
+            player.visitor.click(choice)
+
+    def _entertain(self, player):
+        """One tick of a player's visitor, who acts on the answer as they leave."""
+        visitor = player.visitor
+        visitor.tick()
+        if visitor.won is None:
+            return
+        if not visitor.leaving:
+            visitor.leaving = True
+            visitor.left = LAST_WORDS
+        if visitor.left > 0:
+            return
+        player.visitor = None
+        if visitor.won:
+            player.energy = MAX_ENERGY
+            player.energised = ENERGISED
+            player.stats["events"] += 1
+        else:
+            self._stand_still(player)
+            player.energy = 0
+            player.running = False
+            player.x, player.y = random.choice(self.map.far_from(player.tile))
 
     def close_task(self, player):
         player.task = None
@@ -840,6 +917,15 @@ class Lobby:
                 player.inbox.append({"name": None, "text": text, "ghost": False})
                 return
             player.parts_done[TASK_OF[kind]] += 1
+            skill, capes = progress.add(player.skills, kind)
+            player.skilled = True
+            count = player.skills[progress.SKILLS.index(skill)]
+            player.inbox.append({"name": None, "text": f"{skill.capitalize()} tasks: {count}", "ghost": False})
+            for cape in capes:
+                text = f"You have earned the {cape.capitalize()} cape! Wear it with Custom outfit."
+                player.inbox.append({"name": None, "text": text, "ghost": False})
+                # Everyone else hears later, since only skillers can earn one.
+                self.earned.append(f"{player.name} has earned the {cape.capitalize()} cape!")
             self._check_winner()
 
     def body_in_reach(self, player):
@@ -882,6 +968,7 @@ class Lobby:
             self._open_vote()
         for p in self.players.values():
             p.known_dead = not p.alive
+            p.visitor = None
             self._stand_still(p)
         self._announce(reason)
 
@@ -985,7 +1072,15 @@ class Lobby:
                         self._resume()
             return
         for player in self.players.values():
+            before = player.tile
             self._move(player)
+            if player.visitor:
+                if player.steps:  # They keep one step behind you.
+                    player.visitor_tile = tuple(player.steps[-2]) if len(player.steps) > 1 else before
+                elif max(abs(player.visitor_tile[0] - player.x), abs(player.visitor_tile[1] - player.y)) > 1:
+                    player.visitor_tile = player.tile  # You took a trapdoor.
+                self._entertain(player)
+            player.energised = max(0, player.energised - 1)
             player.trapdoor_wait = max(0, player.trapdoor_wait - 1)
             if player.task is not None:
                 player.task.tick()
@@ -998,8 +1093,12 @@ class Lobby:
             for player in self.players.values():
                 player.stats["tiles"] += len(player.steps)
                 # Neither walking nor working. Nobody expects it of the dead.
-                player.stats["wasted"] += player.alive and not player.steps and player.task is None and not player.at_table
+                busy = player.steps or player.task or player.at_table or player.visitor
+                player.stats["wasted"] += player.alive and not busy
             self.bell_wait = max(0, self.bell_wait - 1)
+            self.event_wait -= 1
+            if self.settings["events"] and self.event_wait <= 0 and not self.sabotage:
+                self._send_visitor()
             if self.teleblock:
                 self.teleblock_left -= 1
                 if self.teleblock_left <= 0:
@@ -1039,7 +1138,7 @@ class Lobby:
         if player.steps or self.tick_count - player.emote_at >= EMOTE_LENGTH:
             player.emote = None
         if len(player.steps) == 2:
-            player.energy = max(0, player.energy - RUN_COST)
+            player.energy = max(0, player.energy - (0 if player.energised else RUN_COST))
             if player.energy < RUN_COST:
                 player.running = False
         else:
@@ -1108,6 +1207,11 @@ class Lobby:
                 for b in self.bodies
                 if sees_all or (b.x, b.y) in sight
             ],
+            "visitors": [
+                {"id": p.id, "kind": p.visitor.view()["kind"], "x": p.visitor_tile[0], "y": p.visitor_tile[1]}
+                for p in self.players.values()
+                if p.visitor and (p is player or sees_all or p.visitor_tile in sight)
+            ],
             "sabotage": {
                 "kind": self.sabotage,
                 "seconds": None if self.sabotage_left is None else seconds(self.sabotage_left),
@@ -1151,6 +1255,10 @@ class Lobby:
                 else [],
                 "station": station,
                 "task": player.task.view() if player.task else None,
+                "visitor": {**player.visitor.view(), "won": player.visitor.won, "seconds": seconds(player.visitor.left)}
+                if player.visitor
+                else None,
+                "energised": player.energised > 0,
                 "canChat": self.can_chat(player),
                 "voted": player.id in self.votes,
                 "watching": player.watching,
@@ -1162,7 +1270,7 @@ class Lobby:
 
     def _summary(self):
         """How everyone's game went. Only for when it is over, as it gives roles away."""
-        names = ("tiles", "wasted", "kills", "repairs", "reports", "votes", "rightVotes")
+        names = ("tiles", "wasted", "kills", "repairs", "reports", "votes", "rightVotes", "events")
         return {
             "seconds": round(self.play_ticks * TICK_SECONDS),
             "players": [

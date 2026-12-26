@@ -251,14 +251,14 @@ input {
   letter-spacing: 6px;
 }
 #create,
-#designer-confirm,
+#designer-confirm:not(:disabled),
 #start:not(:disabled) {
   background: linear-gradient(#5c9a45, #3a6c2b);
   border-color: #93cf79 #1d3a14 #1d3a14 #93cf79;
   color: #fff;
 }
 #create:hover,
-#designer-confirm:hover,
+#designer-confirm:hover:not(:disabled),
 #start:hover:not(:disabled) {
   background: linear-gradient(#6bae52, #457d34);
 }
@@ -1187,4 +1187,129 @@ select {
   .part {
     width: 160px;
   }
+}
+
+/* Random events: along the top, so that you can still see who is coming */
+#visitor {
+  top: 12px;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: min(430px, calc(100vw - 20px));
+  padding: 10px 12px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  z-index: 2;
+}
+#visitor[hidden] {
+  display: none;
+}
+#visitor > div {
+  flex: 1;
+  min-width: 0;
+}
+#visitor-face {
+  width: 80px;
+  height: 112px;
+  image-rendering: pixelated;
+}
+#visitor-says {
+  min-height: 2.4em;
+}
+#visitor-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+#visitor-board button {
+  display: grid;
+  justify-items: center;
+  padding: 5px 2px;
+  touch-action: manipulation;
+}
+#visitor-board canvas {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+}
+#visitor-board span:empty {
+  display: none;
+}
+#visitor-time,
+#skill-list .bar {
+  height: 6px;
+  background: #1b1712;
+  border: 1px solid #000;
+}
+#visitor-time i,
+#skill-list .bar i {
+  display: block;
+  height: 100%;
+  background: #ffd23f;
+}
+#run.energised {
+  background: linear-gradient(#5c9a45, #3a6c2b);
+}
+
+/* Skill progress */
+#skills {
+  margin: auto;
+  padding: 14px;
+  color: inherit;
+  width: min(760px, calc(100vw - 16px));
+  text-align: center;
+}
+#skills::backdrop {
+  background: #000a;
+}
+#skill-list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 6px;
+  margin: 12px 0;
+  padding: 0;
+  text-align: left;
+}
+#skill-list li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px;
+  background: #0003;
+}
+#skill-list li > div {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.1;
+}
+#skill-list canvas {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+#skill-list .earned canvas {
+  filter: none;
+  opacity: 1;
+}
+#skill-list small {
+  display: block;
+  font-size: 16px;
+  color: #ffd98a;
+}
+#skill-list .earned small {
+  color: #a5ee85;
+}
+#skill-list .earned .bar i {
+  background: #5fd13a;
+}
+#designer-note {
+  min-height: 1.4em;
+  margin-bottom: 6px;
+  text-align: center;
+  color: #ffb0a0;
 }

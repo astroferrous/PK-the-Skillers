@@ -10,6 +10,9 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: python server.py
     healthCheckPath: /
+    envVars:
+      - key: PROGRESS_KEY # Signs everyone's skill progress. Changing it wipes that out.
+        generateValue: true
     autoDeployTrigger: commit
     buildFilter:
       ignoredPaths: # Nothing the game runs on, so not worth closing lobbies for

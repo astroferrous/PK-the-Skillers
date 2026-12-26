@@ -9,6 +9,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 import game
+import progress
+from events import EVENTS, PATIENCE
 from game import SETTINGS, TICK_SECONDS, GameError, Lobby, ticks
 from test_rules import MAP, OPEN, put, started
 
@@ -230,6 +232,7 @@ def test_the_page_has_every_outfit():
 def test_custom_outfits():
     lobby, (a, b, *_) = waiting(4)
     look = [size - 1 for size in game.LOOK_SIZES]
+    a.skills = b.skills = [100] * 24
     lobby.wear(b, look)
     assert lobby.state_for(a)["roster"][1]["outfit"] == look
     with pytest.raises(GameError, match="wearing"):
@@ -237,7 +240,7 @@ def test_custom_outfits():
     for bad in (look[:-1], look + [0], [-1] + look[1:], game.LOOK_SIZES, [True] + look[1:], ["1"] + look[1:], [look], {}, tuple(look)):
         lobby.wear(a, bad)
     assert a.outfit == 0
-    assert lobby.join("Same", list(look)).outfit == 1  # Taken, so they get a ready-made one.
+    assert lobby.join("Same", list(look), [100] * 24).outfit == 1  # Taken, so they get a ready-made one.
     own = [0] * len(look)
     assert lobby.join("Own", own).outfit == own
     assert type(lobby.join("Bad", ["x"]).outfit) is int
@@ -295,6 +298,7 @@ def test_only_a_skill_cape_has_the_cape_emote():
     lobby.wear(b, plain)
     lobby.do_emote(b, "cape")
     assert not a.emote and not b.emote
+    b.skills[23] = 100
     lobby.wear(b, plain[:-1] + [24])
     lobby.do_emote(b, "cape")
     assert b.emote == "cape"
@@ -311,3 +315,152 @@ def test_the_page_has_every_emote_and_cape():
     assert all(len(icon) == 55 and set(icon) <= set("X.|") for _, icon in capes)
     look = re.search(r'key: "cape".*?(\[.*?\])', (static / "characters.js").read_text(encoding="utf-8"))[1]
     assert json.loads(look) == ["None", *(name for name, _ in capes)]
+    assert [name.lower() for name in json.loads(look)[1:]] == [*progress.SKILLS, "max"]
+
+
+def test_capes_are_earned_by_finishing_real_tasks():
+    lobby, players = waiting(4)
+    a = players[0]
+    a.skills[progress.SKILLS.index("farming")] = 98
+    cape = [0] * (len(game.LOOK_SIZES) - 1) + [progress.SKILLS.index("farming") + 1]
+
+    def finish(p, kind):
+        p.task = type("Done", (), {"finished": True, "view": lambda self: {"kind": kind}})()
+        lobby._finish_task_if_done(p)
+
+    finish(a, "herbs")  # Practice in the lobby
+    assert a.skills[progress.SKILLS.index("farming")] == 98 and not a.skilled
+    lobby.start(a)
+    finish(a, "herbs")
+    assert a.skills[progress.SKILLS.index("farming")] == 99 and a.skilled
+    lobby._to_lobby()
+    with pytest.raises(GameError, match="earned"):
+        lobby.wear(a, cape)
+    lobby.phase = "play"
+    for p in players:
+        p.inbox.clear()
+    finish(a, "herbs")
+    told = lambda p: any("cape" in line["text"] for line in p.inbox)
+    assert told(a) and not any(map(told, players[1:]))  # It would prove they are a skiller.
+    lobby._finish("adventurers", "Test")
+    assert all(map(told, players))
+    lobby._to_lobby()
+    lobby.wear(a, cape)
+    assert a.outfit == cape
+
+
+def test_the_max_cape_needs_every_skill():
+    counts = [100] * 24
+    assert progress.may_wear(counts, progress.MAX_CAPE)
+    assert not progress.may_wear([99] + counts[1:], progress.MAX_CAPE)
+    counts[3] = 99
+    assert progress.add(counts, "ranged") == ("ranged", ["ranged", "max"])
+    assert {progress.SKILL_OF.get(kind, kind) for kind in game.ACTIVITIES} == set(progress.SKILLS)
+
+
+def test_progress_cannot_be_made_up():
+    counts = [3] * 24
+    token = progress.sign(counts)
+    assert progress.read(token) == counts
+    text, signature = token.split(":")
+    for bad in (None, 5, [], {}, "", ":", text, token[:-1], "9" + token, text.replace("3", "100") + ":" + signature, "x" * 9999, "\ud800:é"):
+        assert progress.read(bad) == [0] * 24
+    lobby, _ = waiting(4)
+    cape = [0] * (len(game.LOOK_SIZES) - 1) + [1]
+    assert lobby.join("Cheat", cape, progress.read("100.100:abc")).outfit == [0] * len(game.LOOK_SIZES)
+    assert lobby.join("Fair", cape, [100] + [0] * 23).outfit == cape
+
+
+def visited(kind):
+    lobby, players = waiting(4)
+    lobby.change_setting(players[0], "events", 30)
+    lobby.start(players[0])
+    p = players[1]
+    p.visitor, p.visitor_tile = kind(), p.tile
+    return lobby, p
+
+
+@pytest.mark.parametrize("kind", EVENTS)
+def test_each_visitor_can_be_won_and_lost(kind):
+    for seed in range(20):
+        random.seed(seed)
+        lobby, p = visited(kind)
+        p.energy = 20
+        for bad in (None, "0", -1, 99, True, [0], 1.0):
+            lobby.answer_visitor(p, bad)
+        assert p.visitor.won is None
+        right = [i for i, _ in enumerate(p.visitor.choices) if _rightly(p.visitor, i)]
+        for _ in range(3):
+            lobby.answer_visitor(p, right[0])
+        assert p.visitor.won is True
+        for _ in range(game.LAST_WORDS + 1):
+            assert p.visitor
+            lobby.tick()
+        assert not p.visitor
+        assert p.energy == 100 and p.energised and p.stats["events"] == 1
+
+        lobby, p = visited(kind)
+        before = p.tile
+        for _ in range(PATIENCE + game.LAST_WORDS + 1):
+            lobby.tick()
+            if not p.visitor:
+                break
+        assert abs(p.x - before[0]) + abs(p.y - before[1]) > 15 and p.energy < 5
+        assert MAP.is_open(*p.tile)
+
+
+def _rightly(visitor, i):
+    answer = getattr(visitor, "offer", None) or getattr(visitor, "wants", None) or getattr(visitor, "odd", None)
+    return visitor.choices[i] == (answer or ("royal frog" if "royal frog" in visitor.choices else "lamp"))
+
+
+def test_visitors_come_to_anyone_with_nothing_on_and_leave_for_meetings():
+    lobby, players = waiting(4)
+    lobby.start(players[0])
+    players[0].alive = False
+    players[1].task = game.ACTIVITIES["mining"]["make"]()
+    seen = set()
+    for _ in range(200):
+        for p in players:
+            p.visitor = None
+        lobby._send_visitor()
+        seen |= {p.id for p in players if p.visitor}
+    assert seen == {players[2].id, players[3].id}
+    players[2].visitor = EVENTS[0]()
+    with pytest.raises(GameError, match="visitor"):
+        spot = next((x, y) for x in range(MAP.width) for y in range(MAP.height) if MAP.is_open(x, y) and lobby.stations_at(dataclasses.replace(players[2], x=x, y=y)))
+        players[2].x, players[2].y = spot
+        lobby.open_task(players[2])
+    lobby._call_meeting("Test")
+    assert not any(p.visitor for p in players)
+
+
+def test_visitors_can_be_turned_off_and_stay_away_in_the_lobby():
+    lobby, players = waiting(4)
+    for _ in range(300):
+        lobby.tick()
+    lobby.change_setting(players[0], "events", 0)
+    lobby.start(players[0])
+    for _ in range(300):
+        lobby.tick()
+    assert not any(p.visitor or p.stats["events"] for p in players)
+
+
+def test_only_those_who_can_see_a_visitor_are_told():
+    lobby, p = visited(EVENTS[2])
+    other = next(q for q in lobby.players.values() if q is not p)
+    assert [v["id"] for v in lobby.state_for(p)["visitors"]] == [p.id]
+    p.visitor_tile = next((x, y) for x in range(MAP.width) for y in range(MAP.height) if MAP.is_open(x, y) and not lobby.can_see(other, dataclasses.replace(p, x=x, y=y)))
+    assert lobby.state_for(other)["visitors"] == [] and lobby.state_for(other)["you"]["visitor"] is None
+
+
+def test_the_page_can_draw_every_visitor():
+    static = Path(__file__).parents[1] / "static"
+    art = (static / "visitors.js").read_text(encoding="utf-8")
+    pictures = art + (static / "pictures.js").read_text(encoding="utf-8")
+    for kind in EVENTS:
+        for _ in range(30):
+            view = kind().view()
+            assert f"\n  {view['kind']}: {{" in art
+            for name in view["choices"]:
+                assert re.search(rf'^  "?{name}"?[(:]', pictures, re.M), name

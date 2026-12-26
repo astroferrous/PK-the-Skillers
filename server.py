@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 
+import progress
 from game import SETTINGS, TICK_SECONDS, GameError, GameMap, Lobbies
 
 STATIC = Path(__file__).with_name("static")
@@ -85,6 +86,8 @@ class Client:
         if self.sending is None or self.sending.done():
             state = self.lobby.state_for(self.player)
             state["chat"], self.player.inbox = self.player.inbox, []
+            if self.player.skilled:
+                state["progress"], self.player.skilled = progress.sign(self.player.skills), False
             self.sending = asyncio.create_task(self._send(state))
 
     async def _send(self, message):
@@ -103,13 +106,13 @@ async def handle(client, app, message):
         if kind == "create":
             lobby = lobbies.create()
             try:
-                player = lobby.join(message.get("name"), message.get("outfit"))
+                player = lobby.join(message.get("name"), message.get("outfit"), progress.read(message.get("progress")))
             except GameError:
                 del lobbies.by_code[lobby.code]
                 raise
         elif kind == "join":
             lobby = lobbies.find(message.get("code"))
-            player = lobby.join(message.get("name"), message.get("outfit"))
+            player = lobby.join(message.get("name"), message.get("outfit"), progress.read(message.get("progress")))
         elif kind == "rejoin":
             lobby = lobbies.find(message.get("code"))
             player = lobby.come_back(message.get("key"))
@@ -134,6 +137,9 @@ async def handle(client, app, message):
                 "buildings": lobby.map.buildings,
                 "doors": lobby.map.doors,
                 "settings": SETTINGS,
+                "progress": progress.sign(player.skills),
+                "progressKept": progress.KEPT,
+                "tasksForCape": progress.TASKS_FOR_CAPE,
                 "state": lobby.state_for(player),
             }
         )
@@ -182,6 +188,8 @@ async def handle(client, app, message):
         lobby.close_task(player)
     elif kind == "pick":
         lobby.click_task(player, message.get("choice"))
+    elif kind == "visitor":
+        lobby.answer_visitor(player, message.get("choice"))
     elif kind == "vote":
         lobby.vote(player, message.get("id"))
     elif kind == "chat":
