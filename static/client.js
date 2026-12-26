@@ -609,14 +609,14 @@ function nameTag(entry) {
   swatch.style.background = colorOf(entry.outfit);
   const name = document.createElement("span");
   name.textContent =
-    entry.name + (entry.id === game.id ? " (you)" : entry.away ? " (reconnecting)" : entry.watching ? " (watching)" : "");
+    entry.name + (entry.id === game.id ? " (you)" : entry.away ? " (reconnecting)" : entry.bot ? " (bot)" : entry.watching ? " (watching)" : "");
   if (entry.imposter) name.className = "imposter";
   return [swatch, name];
 }
 
 function showLobby(state) {
   const { phase, host, needed } = state;
-  const people = state.roster.map(({ id, name, outfit, out, imposter, away, watching }) => ({ id, name, outfit, out: out && !watching, imposter, away, watching }));
+  const people = state.roster.map(({ id, name, outfit, out, imposter, away, watching, bot }) => ({ id, name, outfit, out: out && !watching, imposter, away, watching, bot }));
   when("lobby", { phase, host, needed, people }, () => {
     $("count").textContent = people.length + (people.length === 1 ? " player" : " players");
     $("players").replaceChildren(
@@ -630,10 +630,13 @@ function showLobby(state) {
     const waiting = phase === "lobby";
     const hosting = host === game.id;
     $("start").hidden = !waiting || !hosting;
+    $("bots").hidden = !waiting || !hosting;
+    $("add-bot").disabled = people.length >= OUTFITS.length;
+    $("remove-bot").disabled = !people.some((p) => p.bot);
     $("start").disabled = needed > 0;
     $("waiting").hidden = !waiting;
     $("waiting").textContent = needed
-      ? "Need " + needed + " more to start"
+      ? "Need " + needed + " more to start" + (hosting ? ", or add bots" : "")
       : hosting
         ? ""
         : "Waiting for the host to start";
@@ -660,12 +663,12 @@ function showWardrobe({ phase, roster }) {
   if (phase !== "lobby" && $("designer").open) $("designer").close();
   if (phase !== game.lastPhase && $("skills").open) $("skills").close(); // Something is starting.
   game.lastPhase = phase;
-  when("wardrobe", roster.map((r) => [r.id, r.outfit]), () => {
+  when("wardrobe", roster.map((r) => [r.id, r.outfit, r.bot]), () => {
     $("design").setAttribute("aria-pressed", String(Array.isArray(roster.find((r) => r.id === game.id).outfit)));
     [...$("outfits").children].forEach((button, outfit) => {
       const wearer = roster.find((r) => r.outfit === outfit);
       button.setAttribute("aria-pressed", String(wearer?.id === game.id));
-      button.disabled = Boolean(wearer) && wearer.id !== game.id;
+      button.disabled = Boolean(wearer) && wearer.id !== game.id && !wearer.bot; // Bots give theirs up.
     });
   });
 }
@@ -2166,6 +2169,8 @@ addEventListener("keydown", (event) => {
   if (game && !document.querySelector("dialog[open]") && !["INPUT", "SELECT"].includes(event.target.tagName)) act();
 });
 $("start").addEventListener("click", () => send({ type: "start" }));
+$("add-bot").addEventListener("click", () => send({ type: "bot", add: true }));
+$("remove-bot").addEventListener("click", () => send({ type: "bot", add: false }));
 $("again").addEventListener("click", () => send({ type: "again" }));
 $("skip").addEventListener("click", () => choose(null));
 $("confirm").addEventListener("click", () => {

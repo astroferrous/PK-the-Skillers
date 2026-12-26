@@ -457,6 +457,15 @@ button.fold {
   align-items: center;
   gap: 6px;
 }
+#bots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 8px;
+}
+#bots[hidden] {
+  display: none;
+}
 #wardrobe {
   margin-top: 8px;
 }

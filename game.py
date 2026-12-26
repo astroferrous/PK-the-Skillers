@@ -10,6 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import progress
+from bots import NAMES, Bot, Crew
 from events import EVENTS
 from tasks import ACTIVITIES, PARTS_EACH, TASK_OF, TASKS, deal_lists
 
@@ -80,6 +81,7 @@ MOST_DOORS = 8  # Places with more ways in than this cannot be teleblocked
 AWAY_IN_GAME = ticks(60)
 AWAY_IN_LOBBY = ticks(15)
 EMOTE_LENGTH = ticks(6)
+BOTS_ALONE = ticks(12)  # Discussion time once only bots are left
 LAST_WORDS = 4  # Ticks a visitor stays once you have dealt with them
 ENERGISED = ticks(24)  # How long you run without tiring, if you did well
 MAX_INBOX = 100
@@ -326,6 +328,7 @@ class Player:
     task: object = None  # The task window that is open
     stats: Counter = field(default_factory=Counter)  # For the summary at the end
     inbox: list = field(default_factory=list)  # Chat to send with the next state
+    bot: object = None  # Their mind, from bots.py, if nobody is playing them
 
     @property
     def tile(self):
@@ -380,6 +383,7 @@ class Lobby:
         self.empty_ticks = 0
         self._next_id = 1
         self.settings = {name: setting["default"] for name, setting in SETTINGS.items()}
+        self.crew = Crew(self)
         self._to_lobby()
 
     def _to_lobby(self):
@@ -399,6 +403,7 @@ class Lobby:
         self.bodies = []
         self.votes = {}  # Voter id: the id they voted for, or None to skip
         self.meeting = None
+        self.found = None  # Who found which body, if that is what the meeting is about
         self.result = None
         self.scene = None  # Who everyone is watching being thrown out
         self.winner = None
@@ -408,9 +413,10 @@ class Lobby:
 
     @property
     def host(self):
-        """Whoever has been here longest, out of those who are here now."""
-        here = [p.id for p in self.players.values() if p.away is None and not p.watching]
-        return min(here or self.players, default=None)
+        """Whoever has been here longest, out of the people who are here now."""
+        people = [p for p in self.players.values() if not p.bot]
+        here = [p.id for p in people if p.away is None and not p.watching]
+        return min(here or [p.id for p in people], default=None)
 
     def join(self, name, outfit=None, skills=None):
         """Add a player, in the outfit they asked for if it is free.
@@ -421,10 +427,13 @@ class Lobby:
         skills = skills or progress.none()
         if type(outfit) is list and is_outfit(outfit) and not progress.may_wear(skills, outfit[-1]):
             outfit = outfit[:-1] + [0]
-        if len(self.players) >= MAX_PLAYERS:
+        bots = [p for p in self.players.values() if p.bot]
+        if len(self.players) >= MAX_PLAYERS and not (bots and self.phase == "lobby"):
             raise GameError("That lobby is full.")
         if any(p.name.lower() == name.lower() for p in self.players.values()):
             raise GameError("Someone in that lobby already has that name.")
+        if len(self.players) >= MAX_PLAYERS:
+            self.leave(bots[-1])  # They make room for people.
         outfits = [p.outfit for p in self.players.values()]
         if not is_outfit(outfit) or outfit in outfits:
             outfit = next(i for i in range(OUTFITS) if i not in outfits)
@@ -437,6 +446,28 @@ class Lobby:
         self.players[player.id] = player
         self._announce(f"{name} is watching, and will play in the next game." if late else f"{name} has joined.")
         return player
+
+    def add_bot(self, player):
+        if self.phase != "lobby":
+            return
+        if player.id != self.host:
+            raise GameError("Only the host can add bots.")
+        if len(self.players) >= MAX_PLAYERS:
+            raise GameError("The lobby is full.")
+        taken = {p.name.lower() for p in self.players.values()}
+        worn = [p.outfit for p in self.players.values()]
+        name = random.choice([n for n in NAMES if n.lower() not in taken])
+        bot = self.join(name, random.choice([i for i in range(OUTFITS) if i not in worn]))
+        bot.bot = Bot(self.crew, bot)
+
+    def remove_bot(self, player):
+        if self.phase != "lobby":
+            return
+        if player.id != self.host:
+            raise GameError("Only the host can remove bots.")
+        bots = [p for p in self.players.values() if p.bot]
+        if bots:
+            self.leave(bots[-1])
 
     def drop(self, player):
         """They lost connection. Their character stands still, in case they come back."""
@@ -466,7 +497,8 @@ class Lobby:
             # The task bar shrinks when an adventurer goes, which would give it away.
             role = "was a PKer" if player.imposter else "was not a PKer"
             self._announce(f"{player.name} has left. {player.name} {role}.")
-        if not self.players:
+        if all(p.bot for p in self.players.values()):
+            self.players.clear()  # Bots do not stay without anyone to play with.
             self._to_lobby()
             return
         self.votes = {v: t for v, t in self.votes.items() if player.id not in (v, t)}
@@ -482,11 +514,15 @@ class Lobby:
             return
         if outfit == player.outfit:
             return
-        if any(p.outfit == outfit for p in self.players.values()):
+        wearer = next((p for p in self.players.values() if p.outfit == outfit), None)
+        if wearer and not wearer.bot:
             raise GameError("Someone else is wearing that.")
         if type(outfit) is list and not progress.may_wear(player.skills, outfit[-1]):
             raise GameError("You have not earned that cape yet.")
         player.outfit = outfit
+        if wearer:  # Bots put on something else.
+            worn = [p.outfit for p in self.players.values()]
+            wearer.outfit = next(i for i in range(OUTFITS) if i not in worn)
         player.emote = None  # It may have been for a cape they took off.
 
     def change_setting(self, player, name, value):
@@ -612,7 +648,9 @@ class Lobby:
         for p in self.players.values():
             p.visitor = None
             self._stand_still(p)
-            if winner == "imposters" and p.imposter:
+            # Beating nothing but bots would make the cape too easy.
+            people = [q for q in self.players.values() if not q.bot and not q.watching and q is not p]
+            if winner == "imposters" and p.imposter and not p.bot and people:
                 earned = progress.add_win(p.skills)
                 p.skilled = True
                 p.inbox.append({"name": None, "text": f"PKer wins: {p.skills[-1]}", "ghost": False})
@@ -933,6 +971,9 @@ class Lobby:
                 player.inbox.append({"name": None, "text": text, "ghost": False})
                 return
             player.parts_done[TASK_OF[kind]] += 1
+            if player.bot:
+                self._check_winner()
+                return
             skill, capes = progress.add(player.skills, kind)
             player.skilled = True
             count = player.skills[progress.SKILLS.index(skill)]
@@ -958,6 +999,7 @@ class Lobby:
         body = self.body_in_reach(player)
         if body:
             player.stats["reports"] += 1
+            self.found = (player.id, body)
             self._call_meeting(f"{player.name} found the body of {body.name}!")
 
     def at_bell(self, player):
@@ -971,6 +1013,7 @@ class Lobby:
     def ring_bell(self, player):
         if self.at_bell(player) and self.bell_wait == 0 and not self.sabotage:
             player.bell_used = True
+            self.found = None
             self._call_meeting(f"{player.name} rang the bell!")
 
     def _call_meeting(self, reason):
@@ -1038,6 +1081,7 @@ class Lobby:
         """The big reveal. Their role is a secret until now."""
         out = self.thrown_out
         verdict = f"{out.name} {'was' if out.imposter else 'was not'} a PKer."
+        self.crew.verdict(out)
         self.scene = {"name": out.name, "outfit": out.outfit, "verdict": verdict}
         self.result["text"] = f"{out.name} was thrown out. {verdict}"
         self._announce(self.result["text"])
@@ -1050,7 +1094,7 @@ class Lobby:
     def chat(self, player, text):
         if not isinstance(text, str) or not self.can_chat(player):
             return
-        text = " ".join("".join(c for c in text if c.isprintable()).split())[:MAX_CHAT]
+        text = " ".join("".join(c for c in text if c.isprintable()).split())[: MAX_CHAT * 2 if player.bot else MAX_CHAT]
         if not text:
             return
         # The dead can only talk to each other until the game is over.
@@ -1058,6 +1102,8 @@ class Lobby:
         for p in self.players.values():
             if not ghost or not p.alive:
                 p.inbox.append({"id": player.id, "name": player.name, "text": text, "ghost": ghost})
+        if not player.bot and not ghost:
+            self.crew.heard(player, text)
 
     def _announce(self, text):
         for p in self.players.values():
@@ -1074,8 +1120,11 @@ class Lobby:
                 player.away -= 1
                 if player.away <= 0:
                     self.leave(player)
+        self.crew.tick()
         if self.phase in ("meeting", "result"):
             self.timer -= 1
+            if self.phase == "meeting" and not self.voting and all(p.bot for p in self._living()):
+                self.timer = min(self.timer, BOTS_ALONE)  # Nobody else has anything to say.
             if self.phase == "result" and self.thrown_out and self.timer == SCENE_LENGTH:
                 self._show_ejection()
             if self.timer <= 0:
@@ -1205,6 +1254,7 @@ class Lobby:
                     "imposter": p.imposter if role_known(p) else None,
                     "voted": p.id in self.votes,
                     "away": p.away is not None,
+                    "bot": p.bot is not None,
                     "watching": p.watching,
                 }
                 for p in self.players.values()
