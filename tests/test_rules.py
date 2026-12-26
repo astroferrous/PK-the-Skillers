@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
+import boss
 import game
 import progress
 from game import TASKS, GameError, GameMap, Lobby, apart
@@ -1289,8 +1290,9 @@ def test_the_magic_ball_knows_who_was_voted_out():
     assert [v["known"] for v in lobby.vitals() if not v["alive"]] == [True]
 
 
-def with_dragon(count=5, imposters=(0,), at=(41, 37)):
+def with_dragon(count=5, imposters=(0,), at=(41, 37), kind="kbd"):
     lobby, players = started(count, imposters)
+    lobby.boss_kind = kind
     lobby.map = GameMap({**MAP.data, "lairs": [at]})
     for p, tile in zip(players, [(24, 25), (6, 7), (8, 27), (20, 7), (12, 18), (24, 18), (24, 28)]):
         put(p, *tile)
@@ -1544,3 +1546,137 @@ def test_claw_hits_look_like_the_real_ones():
         hits = game.claw_hits()
         assert len(hits) == 4 and all(type(hit) is int and 0 <= hit <= 60 for hit in hits)
         assert sum(hits) > 0
+
+
+def with_jad(*fighters, count=6):
+    lobby, players = with_dragon(count, kind="jad")
+    for i, n in enumerate(fighters):
+        put(players[n], 38 + i, 39)
+        lobby.attack(players[n])
+        assert players[n].fighting
+    return lobby, players
+
+
+def jad_attacks(lobby, kind, before=lambda: None):
+    """One attack, from him starting it to it landing"""
+    lobby.boss.health = lobby.boss.full
+    lobby.boss.attack, lobby.boss.rest = None, 1
+    lobby.tick()
+    assert lobby.boss.attack["ticks"] == boss.WIND_UP
+    lobby.boss.attack["kind"] = kind
+    before()
+    for _ in range(boss.WIND_UP):
+        assert lobby.boss.attack["ticks"] > 0
+        lobby.tick()
+
+
+def test_the_bosses_take_turns():
+    lobby = Lobby("TEST", MAP)
+    players = [lobby.join(f"P{i}") for i in range(5)]
+    kinds = []
+    for _ in range(4):
+        lobby.start(players[0])
+        kinds.append(lobby.boss_kind)
+        lobby._finish("adventurers", "x")
+        lobby.play_again(players[0])
+    assert kinds[0] != kinds[1] and kinds[:2] == kinds[2:] and set(kinds) == set(boss.NAMES)
+
+
+def test_three_hits_off_prayer_kill_and_everyone_hears():
+    lobby, (imp, a, b, c, *_) = with_jad(1, 2)
+    for hits in (1, 2):
+        jad_attacks(lobby, "magic", lambda: setattr(b, "prayer", "magic"))
+        assert a.alive and a.jad_hits == hits and b.jad_hits == 0
+        assert {x["id"]: x["blocked"] for x in lobby.state_for(a)["boss"]["attack"]["on"]} == {a.id: False, b.id: True}
+    a.inbox.clear()
+    jad_attacks(lobby, "ranged", lambda: lobby.pray(a, "ranged"))
+    assert a.jad_hits == 2 and b.jad_hits == 1  # The wrong prayer is no better than none.
+    jad_attacks(lobby, "magic")
+    assert not a.alive and a.known_dead and b.alive
+    assert any(line["text"] == f"{a.name} was killed by TzTok-Jad!" for line in c.inbox)
+    # Nobody can report it, and the magic ball still has it as this round's.
+    put(b, *a.tile)
+    assert lobby.body_in_reach(b) is None
+    lobby.report(b)
+    assert lobby.phase == "play"
+    assert {"id": a.id, "alive": False, "known": False} in lobby.vitals()
+    lobby.pray(a, "magic")
+    assert a.prayer is None
+
+
+def test_jads_attack_follows_those_he_started_it_on():
+    lobby, (imp, a, b, *_) = with_jad(1)
+    put(b, 39, 39)
+
+    def run():
+        lobby.walk(a, 30, 39)
+        lobby.attack(b)  # Too late to be in it
+
+    jad_attacks(lobby, "ranged", run)
+    assert a.jad_hits == 1 and b.jad_hits == 0
+    for _ in range(4):
+        lobby.tick()
+    assert not a.fighting
+    b.fighting = False
+    lobby.boss.attack, lobby.boss.rest = None, 1
+    for _ in range(9):
+        lobby.tick()
+    assert lobby.boss.attack is None  # He leaves those who only pass by alone.
+
+
+def test_prayers_are_only_for_jad():
+    lobby, (imp, a, far, *_) = with_jad(1)
+    for bad in (None, "melee", 5, [], {}):
+        lobby.pray(a, bad)
+        assert a.prayer is None
+    lobby.pray(far, "magic")
+    assert far.prayer is None
+    lobby.pray(a, "magic")
+    assert lobby.state_for(a)["you"]["prayer"] == "magic"
+    assert {p["id"]: p["prayer"] for p in lobby.state_for(a)["players"]}[a.id] == "magic"
+    lobby.pray(a, "ranged")
+    assert a.prayer == "ranged"
+    lobby.pray(a, "ranged")
+    assert a.prayer is None
+    lobby.pray(a, "magic")
+    lobby.boss.health = 1
+    a.swing_wait = 0
+    for _ in range(60):
+        lobby.tick()
+        if lobby.boss_slain:
+            break
+    lobby.tick()
+    assert a.prayer is None and not lobby.state_for(a)["you"]["canPray"]
+    dragon, (_, a, *_) = with_dragon()
+    put(a, 38, 39)
+    dragon.pray(a, "magic")
+    assert a.prayer is None
+
+
+def test_jad_hits_pkers_too_and_that_can_end_the_game():
+    lobby, (imp, *_) = with_jad(0)
+    imp.jad_hits = 2
+    jad_attacks(lobby, "magic")
+    assert not imp.alive and lobby.phase == "over" and lobby.winner == "adventurers"
+
+
+def test_a_meeting_calls_off_jads_attack():
+    lobby, (_, a, b, *_) = with_jad(1)
+    a.jad_hits = 2
+    lobby.boss.rest = 1
+    lobby.tick()
+    assert lobby.boss.attack
+    lobby._call_meeting("x")
+    lobby._resume()
+    assert lobby.boss.attack is None
+    for _ in range(10):
+        lobby.tick()
+    assert a.alive
+
+
+def test_jads_attack_is_only_seen_from_near_him():
+    lobby, (_, a, far, *_) = with_jad(1)
+    lobby.boss.rest = 1
+    lobby.tick()
+    assert lobby.state_for(a)["boss"]["attack"]["on"] == [{"id": a.id, "blocked": None}]
+    assert lobby.state_for(far)["boss"]["attack"] is None

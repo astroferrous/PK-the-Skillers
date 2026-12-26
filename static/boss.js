@@ -1,7 +1,7 @@
 "use strict";
-// The King Black Dragon: how he looks, breathes, gets hit and dies.
+// The bosses: how the King Black Dragon and TzTok-Jad look, attack, get hit and die.
 
-const KBD_NAME = "King Black Dragon";
+const BOSS_NAMES = { kbd: "King Black Dragon", jad: "TzTok-Jad" };
 // left and floor are where his three tiles start and end, and over is room for his wings to beat.
 const KBD = { width: 200, height: 150, left: 58, floor: 140, over: 20 };
 const KBD_LANDS = 1.1; // Seconds he takes to come down
@@ -103,12 +103,116 @@ function drawKbd({ box, oval, line, poly }, { sway = 0, flap = 0, glow = null, a
   });
 }
 
+// Where the end of Jad's nose is with his head down and up
+const JAD_MOUTH = [[22, 76], [20, 48]];
+
+// Jad faces left too. rear lifts his front half off the ground, from 0 to 1,
+// and roar does his head, with his mouth open and glow in it.
+function drawJad({ box, line, poly }, { sway = 0, rear = 0, roar = 0, glow = null }) {
+  const [deep, dark, hide, mid, light] = ["#2e0812", "#4e0d1b", "#701424", "#8c1c2a", "#b03036"];
+  const [spike, spikeLight, tooth] = ["#33202f", "#6b4a5c", "#efe6d0"];
+  const floor = KBD.floor;
+  // His front half turns about his hips.
+  const turn = rear * 0.36;
+  const lift = ([x, y]) => {
+    const [dx, dy] = [x - 142, y - 112];
+    return [142 + dx * Math.cos(turn) - dy * Math.sin(turn), 112 + dx * Math.sin(turn) + dy * Math.cos(turn) + sway * 0.5];
+  };
+  const body = (color, ...points) => poly(color, ...points.map(lift));
+  const horn = (base, tip, wide = 7) => {
+    const [[x, y], [a, b]] = [lift(base), lift(tip)];
+    const long = Math.hypot(a - x, b - y);
+    const [nx, ny] = [(-(b - y) / long) * wide, ((a - x) / long) * wide];
+    poly(spike, [x + nx, y + ny], [a, b], [x - nx, y - ny]);
+    poly(spikeLight, [x + nx * 0.7, y + ny * 0.7], [a, b], [x, y]);
+  };
+  const claws = (x, y, wide, count) => {
+    for (let i = 0; i < count; i++) {
+      const at = x + (i * wide) / (count - 1);
+      poly(spike, [at - 5, y - 9], [at + 4, y - 9], [at - 4, y + 2]);
+      line(spikeLight, at - 3, y - 7, at - 4, y - 1, 1);
+    }
+  };
+  // Hind legs, which stay on the ground
+  const hind = (dx, dy, main, edge) => {
+    poly(edge, [128 + dx, 88], [160 + dx, 84], [172 + dx, 108], [166 + dx, 122], [174 + dx, floor - 2 + dy], [134 + dx, floor - 2 + dy], [140 + dx, 122]);
+    poly(main, [131 + dx, 90], [156 + dx, 88], [165 + dx, 108], [156 + dx, 121], [164 + dx, floor - 5 + dy], [138 + dx, floor - 5 + dy], [143 + dx, 121]);
+    claws(138 + dx, floor + dy, 28, 4);
+  };
+  hind(-16, -9, dark, deep);
+  // Front legs like tree trunks, wider at the wrist. swing is how far one is raised.
+  const front = (dx, dy, main, edge, shine) => {
+    const [sx, sy] = lift([88 + dx, 62]);
+    const swing = rear * 0.75;
+    const at = ([x, y]) => {
+      const [a, b] = [x - 88, y - 62];
+      return [sx + a * Math.cos(swing) - b * Math.sin(swing) * 0.8, sy + dy + a * Math.sin(swing) * 0.5 + b * (1 - rear * 0.3)];
+    };
+    const leg = (color, ...points) => poly(color, ...points.map(at));
+    const end = floor;
+    leg(edge, [68, 54], [104, 50], [114, 74], [108, 98], [120, 104], [122, end - 2], [74, end - 2], [70, 106], [80, 98], [72, 78]);
+    leg(main, [72, 57], [100, 54], [109, 75], [102, 99], [115, 107], [117, end - 5], [79, end - 5], [75, 108], [85, 99], [77, 78]);
+    leg(shine, [76, 58], [90, 56], [88, 78], [91, 98], [84, 98], [79, 78]);
+    leg(shine, [78, 109], [92, 107], [94, end - 8], [83, end - 8]);
+    leg(edge, [74, 104], [118, 102], [116, 107], [76, 110]);
+    const [px, py] = at([112, 103]);
+    poly(spike, [px - 9, py + 2], [px + 7, py + 3], [px + 6, py - 16]);
+    poly(spikeLight, [px - 5, py + 1], [px + 1, py + 2], [px + 6, py - 16]);
+    const [cx, cy] = at([80, end]);
+    claws(cx, cy, 33, 4);
+  };
+  front(-42, -8, dark, deep, hide);
+  // A humped back
+  body(deep, [44, 62], [54, 40], [78, 24], [108, 20], [136, 32], [158, 54], [172, 84], [170, 108], [146, 116], [104, 108], [66, 98]);
+  body(dark, [47, 62], [57, 43], [80, 27], [108, 23], [134, 35], [155, 56], [168, 85], [166, 104], [144, 112], [104, 104], [68, 95]);
+  body(hide, [50, 60], [60, 44], [82, 30], [107, 26], [130, 38], [150, 58], [160, 82], [140, 92], [104, 88], [70, 84]);
+  body(mid, [62, 46], [83, 32], [106, 29], [124, 38], [112, 50], [84, 54], [66, 62]);
+  body(light, [84, 34], [104, 31], [114, 37], [96, 42]);
+  for (const [a, b, c, d] of [[92, 58, 118, 62], [118, 62, 132, 80], [132, 80, 156, 84], [84, 78, 112, 88], [118, 62, 136, 46]]) line(dark, ...lift([a, b]), ...lift([c, d]), 1);
+  for (const [base, tip] of [[[66, 38], [60, 18]], [[86, 28], [84, 4]], [[108, 25], [114, 0]], [[130, 34], [142, 12]], [[148, 50], [165, 33]], [[162, 72], [181, 62]]]) horn(base, tip);
+  hind(4, 0, hide, deep);
+  front(14, 0, hide, deep, mid);
+  body(mid, [84, 48], [104, 42], [116, 52], [112, 66], [92, 70], [82, 60]);
+  horn([112, 52], [124, 34], 6);
+  // His head, with a horn on the nose. It tips back as he roars.
+  const [neckX, neckY] = lift([64, 62]);
+  const back = roar * 0.5;
+  const head = ([x, y]) => {
+    const [a, b] = [x - 64, y - 62];
+    return [neckX + a * Math.cos(back) - b * Math.sin(back), neckY + a * Math.sin(back) + b * Math.cos(back) - roar * 6 + sway];
+  };
+  const face = (color, ...points) => poly(color, ...points.map(head));
+  const jaw = roar * 14 + (glow ? 0 : 1);
+  face(deep, [20, 77], [58, 80], [72, 78], [70, 94 + jaw * 0.6], [44, 98 + jaw], [24, 90 + jaw]);
+  face(hide, [24, 84 + jaw], [58, 84 + jaw * 0.5], [68, 82], [67, 91 + jaw * 0.6], [44, 95 + jaw], [27, 88 + jaw]);
+  face("#1c0407", [21, 74], [60, 74], [60, 82 + jaw * 0.5], [25, 84 + jaw]);
+  if (glow) {
+    face(glow[0], [24, 75], [56, 76], [54, 82 + jaw * 0.4], [27, 82 + jaw]);
+    face(glow[1], [28, 77], [48, 78], [46, 81 + jaw * 0.3], [30, 80 + jaw * 0.8]);
+  }
+  for (const x of [25, 33, 41, 49]) face(tooth, [x, 85 + jaw * (1 - (x - 25) / 60)], [x + 5, 85 + jaw * (1 - (x - 25) / 60)], [x + 2, 78 + jaw * (1 - (x - 25) / 60)]);
+  face(deep, [16, 62], [28, 50], [48, 40], [70, 40], [80, 56], [74, 78], [56, 77], [18, 77]);
+  face(hide, [19, 63], [30, 53], [49, 43], [68, 43], [76, 57], [71, 74], [56, 73], [21, 73]);
+  face(mid, [21, 63], [31, 54], [49, 45], [62, 46], [54, 58], [34, 64], [22, 69]);
+  face(light, [33, 54], [48, 46], [57, 47], [46, 53]);
+  for (const x of [20, 29, 38, 47]) face(tooth, [x, 74], [x + 6, 74], [x + 2, 82]);
+  face(spike, [22, 62], [34, 54], [22, 34]);
+  face(spikeLight, [23, 60], [28, 57], [22, 34]);
+  face(deep, [40, 54], [58, 52], [56, 62], [44, 61]);
+  face("#ff8a1a", [42, 57], [56, 54], [53, 60], [45, 60]);
+  const [ex, ey] = head([48, 58]);
+  box("#ffe04a", ex - 1, ey - 2, 4, 3);
+  const [nx, ny] = head([20, 67]);
+  box(deep, nx, ny, 3, 2);
+}
+
 const kbdFrames = new Map();
-function kbdFrame(pose) {
-  const key = JSON.stringify(pose);
+function kbdFrame(pose, draw = drawKbd) {
+  const key = draw.name + JSON.stringify(pose);
   if (!kbdFrames.has(key)) {
+    if (kbdFrames.size > 300) kbdFrames.clear();
     const canvas = newCanvas(KBD.width, KBD.height + KBD.over);
-    drawKbd(pen(canvas.getContext("2d"), 0, KBD.over), pose);
+    draw(pen(canvas.getContext("2d"), 0, KBD.over), pose);
     outline(canvas);
     kbdFrames.set(key, canvas);
   }
@@ -117,12 +221,12 @@ function kbdFrame(pose) {
 
 // Draws him on his tiles. x and y are where they start on the canvas, and unit
 // how big one of a picture's pixels is there. age and ending are in seconds.
-function drawBoss(c, { x, y, unit, seconds, age, flip, breathing, leaving, ending }) {
+function drawBoss(c, { kind, x, y, unit, seconds, age, flip, breathing, attack, leaving, ending }) {
   const landing = Math.min(1, age / KBD_LANDS);
   const gone = leaving === "gone" ? Math.min(1, ending / 2.4) : 0;
   const aloft = landing < 1 || gone > 0;
   const beat = Math.sin(seconds * (aloft ? 14 : 2.2));
-  const pose = { sway: Math.round(beat * (aloft ? 1 : 2)), flap: Math.round(beat * (aloft ? 7 : 1)), glow: breathing ? BREATH_COLORS[breathing] : null, aloft };
+  const pose = kind === "jad" ? jadPose(beat, attack) : { sway: Math.round(beat * (aloft ? 1 : 2)), flap: Math.round(beat * (aloft ? 7 : 1)), glow: breathing ? BREATH_COLORS[breathing] : null, aloft };
   const up = (1 - landing) ** 2 * 260 + gone ** 2 * 420;
   const fall = leaving === "slain" ? Math.min(1, ending / 0.9) : 0;
   c.save();
@@ -135,9 +239,94 @@ function drawBoss(c, { x, y, unit, seconds, age, flip, breathing, leaving, endin
     c.fillRect(-half * unit, (row - 6) * unit, 2 * half * unit, unit);
   }
   c.scale(flip ? -1 : 1, 1 - fall * 0.62); // He sinks down as he dies.
-  const frame = kbdFrame(pose);
+  const frame = kbdFrame(pose, kind === "jad" ? drawJad : drawKbd);
   c.drawImage(frame, (-48 - KBD.left) * unit, (-KBD.floor - KBD.over - 2 - Math.round(up)) * unit, KBD.width * unit, (KBD.height + KBD.over) * unit);
   c.restore();
+}
+
+// How Jad stands. attack: what it is, and seconds until it lands, less than 0 after.
+const JAD_FIRE = ["#ff6a1a", "#ffe04a", "#fff6c8"];
+const JAD_THROW = 0.6; // Seconds before it lands that it leaves him
+function jadPose(beat, attack) {
+  const pose = { sway: Math.round(beat), rear: 0, roar: 0, glow: null };
+  if (!attack) return pose;
+  const { kind, left } = attack;
+  const near = (from, to) => Math.round(Math.max(0, Math.min(1, (left - from) / (to - from))) * 5) / 5; // In steps
+  if (kind === "magic") {
+    // Head back, with fire welling up in his mouth
+    pose.roar = left > 0 ? near(2.4, 1.9) : near(-0.5, 0);
+    if (left > 0.2 && left < 2.1) pose.glow = JAD_FIRE;
+  } else {
+    // Up on his hind legs, then down with a slam
+    pose.rear = left > JAD_THROW + 0.15 ? near(2.4, 1.8) : near(JAD_THROW, JAD_THROW + 0.15);
+  }
+  return pose;
+}
+
+// Dust from under his feet as he slams them down. age is in seconds.
+function drawSlam(c, { x, y, unit, flip }, age) {
+  if (age < 0 || age > 0.7) return;
+  const { box } = pen(c);
+  const see = c.globalAlpha;
+  c.globalAlpha = see * (1 - age / 0.7);
+  const middle = x + (48 + (flip ? 1 : -1) * 38) * unit;
+  for (let i = 0; i < 22; i++) {
+    const out = Math.sin(i * 2.4) * (24 + age * 70);
+    box(i % 3 ? "#a08a68" : "#6d5a40", middle + out * unit, y + (92 - Math.sin(Math.min(1, age / 0.7) * Math.PI) * (8 + (i % 5) * 5)) * unit, 5 * unit, 4 * unit);
+  }
+  c.globalAlpha = see;
+}
+
+// What Jad sends at someone whose middle is at tx, ty: a ball of fire from his
+// mouth, or a boulder from above. left: seconds until it lands, less than 0 after.
+function drawJadShot(c, kind, jad, tx, ty, left) {
+  const { unit, x, y, flip } = jad;
+  const { oval, box } = pen(c);
+  const t = 1 - left / JAD_THROW;
+  const see = c.globalAlpha;
+  const ball = (color, px, py, r) => oval(color, px - r * unit, py - r * unit, 2 * r * unit, 2 * r * unit);
+  if (t >= 0 && t < 1) {
+    if (kind === "magic") {
+      const [mx, my] = JAD_MOUTH[1];
+      const from = [x + (48 + (flip ? -1 : 1) * (mx - 48 - KBD.left)) * unit, y + (94 + my - KBD.floor) * unit];
+      for (let i = 5; i >= 0; i--) {
+        const at = Math.max(0, t - i * 0.05);
+        c.globalAlpha = see * (1 - i * 0.15);
+        const [px, py] = [from[0] + (tx - from[0]) * at, from[1] + (ty - from[1]) * at - Math.sin(at * Math.PI) * 14 * unit];
+        ball(JAD_FIRE[0], px, py, 9 - i);
+        if (i < 3) ball(JAD_FIRE[1], px, py, 6 - i);
+        if (!i) ball(JAD_FIRE[2], px, py, 3);
+      }
+    } else {
+      c.globalAlpha = see * 0.35 * t;
+      oval("#000", tx - 11 * unit, ty + 14 * unit, 22 * unit, 8 * unit);
+      c.globalAlpha = see;
+      const py = ty - (1 - t * t) * 190 * unit;
+      ball("#2a1c18", tx, py, 11);
+      ball("#6b4a3a", tx - unit, py - unit, 9);
+      ball("#94694e", tx - 3 * unit, py - 4 * unit, 4);
+      for (const [a, b, w, h] of [[-5, 2, 6, 2], [2, -3, 2, 6], [3, 4, 4, 2]]) box("#ff7a1a", tx + a * unit, py + b * unit, w * unit, h * unit);
+    }
+  } else if (left <= 0 && left > -0.5) {
+    const age = -left / 0.5;
+    c.globalAlpha = see * (1 - age);
+    const colors = kind === "magic" ? JAD_FIRE : ["#6b4a3a", "#94694e", "#ff7a1a"];
+    for (let i = 0; i < 16; i++) {
+      const way = (i / 16) * 2 * Math.PI;
+      const out = 6 + age * (18 + (i % 3) * 5);
+      box(colors[i % 3], tx + Math.cos(way) * out * unit, ty + (Math.sin(way) * out * 0.8 - (kind === "magic" ? 0 : Math.sin(age * Math.PI) * 10)) * unit, 4 * unit, 4 * unit);
+    }
+  }
+  c.globalAlpha = see;
+}
+
+// The protection prayer over someone's head, with its middle at x, y
+function drawOverhead(c, prayer, x, y, unit) {
+  const { oval } = pen(c);
+  const disc = (color, r) => oval(color, x - r * unit, y - r * unit, 2 * r * unit, 2 * r * unit);
+  disc("#4a3d1e", 11);
+  disc("#f3ead0", 10);
+  c.drawImage(picture(prayer), Math.round(x - 7 * unit), Math.round(y - 7 * unit), Math.round(14 * unit), Math.round(14 * unit));
 }
 
 // The end of each nose on the canvas, the same way

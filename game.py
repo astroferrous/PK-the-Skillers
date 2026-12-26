@@ -12,7 +12,7 @@ from pathlib import Path
 
 import boss
 import progress
-from boss import Boss
+from boss import Boss, Jad
 from bots import NAMES, Bot, Crew
 from events import EVENTS
 from tasks import ACTIVITIES, PARTS_EACH, TASK_OF, TASKS, deal_lists
@@ -369,6 +369,8 @@ class Player:
     freeze_used: bool = False  # Once a round
     frozen: int = 0  # Ticks until they can move again
     fighting: bool = False  # Hitting the King Black Dragon whenever they can
+    prayer: str | None = None  # Against Jad, one of boss.STYLES
+    jad_hits: int = 0  # Times he has hit them off prayer
     swing_wait: int = 0  # Ticks until their next blow
     swung: int = -99  # The tick of their last one
     iced: int = 0  # Ticks left of looking frozen, for fun in the lobby
@@ -427,6 +429,7 @@ class Body:
     x: int
     y: int
     killer: int | None = None  # Never sent to anyone
+    boss: bool = False  # Killed by Jad, which everyone knows, so there is nothing to report
 
 
 def apart(a, b):
@@ -468,6 +471,7 @@ class Lobby:
     """
 
     def __init__(self, code, game_map):
+        self.boss_kind = random.choice(list(boss.NAMES))  # The last one to come
         self.code = code
         self.map = game_map
         self.players = {}
@@ -491,7 +495,7 @@ class Lobby:
         self.teleblock = None  # The place that is shut
         self.teleblock_left = 0
         self.earned = {}  # Player's name: what they have unlocked, for when the game ends
-        self.boss = None  # The King Black Dragon, while it is here
+        self.boss = None  # From boss.py, while it is here
         self.boss_came = False
         self.boss_slain = False
         self.bodies = []
@@ -698,8 +702,10 @@ class Lobby:
             p.pool_wait = POOL_WAIT
             p.parts_done = Counter()
             p.stats = Counter()
+            p.prayer, p.jad_hits = None, 0
         self.play_ticks = 0
         self.boss = None
+        self.boss_kind = "jad" if self.boss_kind == "kbd" else "kbd"  # They take turns.
         self.boss_came = self.boss_slain = False
         self._resume(min(FIRST_WAIT, ticks(self.settings["killWait"])))
 
@@ -736,7 +742,7 @@ class Lobby:
         self._end_sabotage()
         self._end_teleblock()
         if self.boss:
-            self.boss.breath = None  # It waits for everyone to come back.
+            self.boss.wait()
         # New places each time, so nobody reads anything into who stands where.
         seats = random.sample(range(len(self.players)), len(self.players))
         for p, seat in zip(self.players.values(), seats):
@@ -1119,7 +1125,8 @@ class Lobby:
             player.at_orb = True
 
     def vitals(self):
-        return [{"id": p.id, "alive": p.alive, "known": p.known_dead} for p in self.players.values() if not p.watching]
+        fresh = {b.id for b in self.bodies}  # Jad's too, though everyone knows about those
+        return [{"id": p.id, "alive": p.alive, "known": p.known_dead and p.id not in fresh} for p in self.players.values() if not p.watching]
 
     def at_pool(self, player):
         """Whether they are beside an energy pool. Ghosts never need one."""
@@ -1273,7 +1280,7 @@ class Lobby:
             return
         tile = random.choice(clear)
         believed = sum(not p.known_dead for p in self.players.values())  # Nobody learns who is dead from its health.
-        self.boss = Boss(tile, self.map.place_near(*tile), max(60, boss.HEALTH_EACH * believed - boss.HEALTH_OFF), self.tick_count)
+        self.boss = {"kbd": Boss, "jad": Jad}[self.boss_kind](tile, self.map.place_near(*tile), max(60, boss.HEALTH_EACH * believed - boss.HEALTH_OFF), self.tick_count)
         self.boss_came = True
         for p in self.players.values():
             if p.tile in self.boss.tiles:  # Out of its way
@@ -1282,7 +1289,42 @@ class Lobby:
                 p.errand = None
             elif p.path:  # The way there may be round it now.
                 p.goal = p.errand[1] if p.errand else p.path[-1]
-        self._announce(f"The King Black Dragon has landed near the {self.boss.place}!")
+        for p in self.players.values():
+            p.prayer, p.jad_hits = None, 0
+        self._announce(f"{boss.NAMES[self.boss_kind]} has landed near the {self.boss.place}!")
+
+    def pray(self, player, kind):
+        """Turn on a prayer against Jad, or off if it already is."""
+        if self.can_pray(player) and type(kind) is str and kind in boss.STYLES:
+            player.prayer = None if player.prayer == kind else kind
+
+    def can_pray(self, player):
+        it = self.boss
+        return bool(self._can_act(player) and it and it.kind == "jad" and not it.ending and (player.fighting or it.apart(player.tile) <= boss.GIVE_UP))
+
+    def _land_attack(self):
+        """Jad's attack reaches everyone he started it on, unless they are praying against it."""
+        attack = self.boss.attack
+        for p in self.players.values():
+            if p.id not in attack["on"] or not p.alive:
+                continue
+            blocked = attack["on"][p.id] = p.prayer == attack["kind"]
+            if blocked:
+                continue
+            p.jad_hits += 1
+            left = boss.DEADLY - p.jad_hits
+            if left > 0:
+                style = "Magic" if attack["kind"] == "magic" else "Missiles"
+                p.inbox.append({"name": None, "text": f"Jad hit you! You needed Protect from {style}. {left} more and you die.", "ghost": False})
+                continue
+            p.alive = False
+            p.known_dead = True
+            p.frozen = 0
+            p.visitor = p.prayer = None
+            self._stand_still(p)
+            self.bodies.append(Body(p.id, p.name, *p.tile, boss=True))
+            self._announce(f"{p.name} was killed by TzTok-Jad!")
+        self._check_winner()
 
     def boss_in_reach(self, player):
         return bool(self._can_act(player) and self.boss and not self.boss.ending and self.boss.apart(player.tile) <= boss.REACH)
@@ -1322,21 +1364,27 @@ class Lobby:
             if it.health <= 0:
                 it.end("slain")
                 self.boss_slain = True
-                self._announce("The King Black Dragon is dead! Your task bar leaps ahead.")
+                self._announce(f"{boss.NAMES[it.kind]} is dead! Your task bar leaps ahead.")
                 self._check_winner()
         if self.phase != "play":
             return
         near = [p for p in self._living() if it.apart(p.tile) <= boss.REACH + 1]
         ending = it.ending
-        if it.tick([p.tile for p in near]):
+        if it.kind == "jad":
+            if it.tick([p.id for p in self._living() if p.fighting and not p.task and not p.visitor]):
+                self._land_attack()
+                if self.phase != "play":
+                    return
+        elif it.tick([p.tile for p in near]):
             for p in near:
                 if it.in_breath(p.tile):
                     self._breathe_on(p, it.breath["kind"])
         if it.ending == "gone" and not ending:
-            self._announce("The King Black Dragon got bored and flew off.")
+            self._announce(f"{boss.NAMES[it.kind]} got bored and left.")
         if it.ending:
             for p in self.players.values():
                 p.fighting = False
+                p.prayer = None
             if it.left <= 0:
                 self.boss = None
 
@@ -1397,7 +1445,7 @@ class Lobby:
             return None
         sight = self.sight(player)
         return next(
-            (b for b in self.bodies if apart((b.x, b.y), player.tile) <= REPORT_REACH and (b.x, b.y) in sight),
+            (b for b in self.bodies if not b.boss and apart((b.x, b.y), player.tile) <= REPORT_REACH and (b.x, b.y) in sight),
             None,
         )
 
@@ -1737,6 +1785,7 @@ class Lobby:
                     "steps": [t for t in p.steps if p is player or sees_all or t in sight],
                     "ghost": sees_all and not p.alive,
                     "emote": {"kind": p.emote, "ticks": self.tick_count - p.emote_at} if p.emote else None,
+                    "prayer": p.prayer,
                     "facing": p.facing if p.emote == "claws" else None,
                     "frozen": p.frozen > 0 or p.iced > 0,
                     "swung": p.swung == self.tick_count and self.boss is not None,
@@ -1745,7 +1794,7 @@ class Lobby:
                 if self.can_see(player, p)
             ],
             "bodies": [
-                {"id": b.id, "name": b.name, "x": b.x, "y": b.y}
+                {"id": b.id, "name": b.name, "x": b.x, "y": b.y, "boss": b.boss}
                 for b in self.bodies
                 if sees_all or (b.x, b.y) in sight
             ],
@@ -1760,7 +1809,7 @@ class Lobby:
                 for p in self.players.values()
                 if p.visitor and (p is player or sees_all or p.visitor_tile in sight)
             ],
-            "boss": self._boss_view(sight),
+            "boss": self._boss_view(player, sight),
             "sabotage": {
                 "kind": self.sabotage,
                 "seconds": None if self.sabotage_left is None else seconds(self.sabotage_left),
@@ -1798,6 +1847,9 @@ class Lobby:
                 "frozen": seconds(player.frozen),
                 "canFight": self.boss_in_reach(player) and not player.fighting,
                 "fighting": player.fighting,
+                "canPray": self.can_pray(player),
+                "prayer": player.prayer,
+                "jadHits": player.jad_hits,
                 "trapdoor": self.map.room_at(*way_out) if way_out else None,
                 "canSabotage": self._can_act(player) and player.imposter and not self.sabotage,
                 "sabotageWait": seconds(self.sabotage_wait) if player.imposter else 0,
@@ -1834,13 +1886,14 @@ class Lobby:
             },
         }
 
-    def _boss_view(self, sight):
+    def _boss_view(self, player, sight):
         """Everyone hears where it is and how it is doing, but only sees the fight from near it."""
         it = self.boss
         if not it:
             return None
         seen = sight is None or not it.tiles.isdisjoint(sight)
         return {
+            "kind": it.kind,
             "x": it.tile[0],
             "y": it.tile[1],
             "place": it.place,
@@ -1848,6 +1901,13 @@ class Lobby:
             "seconds": -(-it.left * 6 // 10),
             "ending": it.ending,
             "breath": dict(it.breath) if it.breath and seen else None,
+            # Whom it is aimed at, and once it lands, whether they blocked it
+            "attack": {
+                **it.attack,
+                "on": [{"id": n, "blocked": b} for n, b in it.attack["on"].items() if n in self.players and self.can_see(player, self.players[n])],
+            }
+            if it.attack and seen
+            else None,
             "hits": [{"id": hit["id"], "amount": hit["amount"]} for hit in it.hits] if seen else [],
         }
 
@@ -1856,7 +1916,7 @@ class Lobby:
         names = ("tiles", "wasted", "kills", "repairs", "reports", "votes", "rightVotes", "events", "boss")
         return {
             "seconds": round(self.play_ticks * TICK_SECONDS),
-            "boss": self.boss_came,
+            "boss": self.boss_kind if self.boss_came else None,
             "players": [
                 {"id": p.id, "done": p.parts_done.total(), "parts": PARTS_EACH, **{name: p.stats[name] for name in names}}
                 for p in self.players.values()

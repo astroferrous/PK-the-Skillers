@@ -108,9 +108,9 @@ class Bot:
         self.duty = None  # What they are off to repair, and for which sabotage
         self.ignoring = None  # The sabotage they leave to others
         self.answer_in = None
-        self.joining = None  # Whether they have gone to fight the King Black Dragon
+        self.joining = None  # Whether they have gone to fight the boss
         self.fought = False
-        self.dodged = None  # The breath they have made up their mind about
+        self.dodged = None  # The breath or attack they have made up their mind about
 
     # ----- On the map -----
 
@@ -165,7 +165,7 @@ class Bot:
                 self.freezer = caster.id
         # Someone in sight a moment ago is now a body. Who is standing over it?
         for body in lobby.bodies:
-            if body.id in before and (body.x, body.y) in sight and self.witnessed is None:
+            if body.id in before and not body.boss and (body.x, body.y) in sight and self.witnessed is None:
                 close = [p for p in others if apart(p.tile, (body.x, body.y)) <= lobby.settings["killReach"] + 1]
                 for p in close:
                     self.suspicion[p.id] += 10 if len(close) == 1 else 2
@@ -175,7 +175,7 @@ class Bot:
     def handle_body(self):
         lobby, me = self.crew.lobby, self.me
         sight = lobby.sight(me)
-        body = next((b for b in lobby.bodies if (b.x, b.y) in sight), None)
+        body = next((b for b in lobby.bodies if not b.boss and (b.x, b.y) in sight), None)
         if body is None or (me.imposter and self.reacting is None):
             return False  # PKers only report when they have made up their mind to.
         if self.reacting is None:
@@ -231,13 +231,19 @@ class Bot:
         return True
 
     def fight(self):
-        """Join in against the King Black Dragon. Most skillers do, and PKers may, to blend in."""
+        """Join in against the boss. Most skillers do, and PKers may, to blend in."""
         lobby, me, it = self.crew.lobby, self.me, self.crew.lobby.boss
         if not it or it.ending:
             self.joining = None
             return False
         if self.joining is None:
             self.joining = random.random() < (0.5 if me.imposter else 0.75)
+        if it.attack and it.attack["ticks"] <= 3 and self.dodged is not it.attack:
+            self.dodged = it.attack
+            if me.prayer != it.attack["kind"] and random.random() < 0.8:
+                lobby.pray(me, it.attack["kind"])
+            if me.jad_hits == 2 and random.random() < 0.6:
+                self.joining = me.fighting = False  # Too close for comfort
         if not self.joining or me.task:
             return False  # They finish what they are doing first.
         if it.in_breath(me.tile) and it.breath["ticks"] > 0 and self.dodged is not it.breath and not me.frozen:

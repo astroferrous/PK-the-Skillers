@@ -236,6 +236,25 @@ const SOUNDS = {
     noise("lowpass", 500, 2400, 0, 0.9, 0.7, 0.1);
     noise("bandpass", 1500, 800, 0.05, 0.8, 0.25, 0.1);
   },
+  // Jad drawing breath, rearing up, and either of them landing on someone
+  jadMagic({ noise, tone }) {
+    tone("sawtooth", 70, 190, 0, 1.2, 0.16, 0.5);
+    noise("bandpass", 400, 2600, 0.1, 1.2, 0.3, 0.7);
+  },
+  jadRanged({ noise, tone }) {
+    tone("square", 120, 60, 0, 0.35, 0.1, 0.02);
+    tone("square", 120, 55, 0.4, 0.35, 0.1, 0.02);
+    noise("lowpass", 300, 60, 1.8, 0.5, 1);
+    tone("sine", 80, 30, 1.8, 0.5, 0.5);
+  },
+  jadBlocked({ tone }) {
+    tone("sine", 880, 880, 0, 0.25, 0.12);
+    tone("sine", 1318, 1318, 0.05, 0.3, 0.09);
+  },
+  jadHit({ noise, tone }) {
+    noise("lowpass", 1400, 200, 0, 0.3, 0.7);
+    tone("triangle", 160, 50, 0, 0.3, 0.4);
+  },
   slain(tools) {
     SOUNDS.roar(tools);
     tools.tone("triangle", 90, 35, 0.9, 0.5, 0.5);
@@ -438,6 +457,14 @@ function soundsFor(before, state, id) {
     if (boss && !before.boss) heard.push("roar");
     if (boss?.ending && !before.boss?.ending) heard.push(boss.ending === "slain" ? "slain" : "roar");
     if (boss?.breath?.ticks === 0) from({ fire: "flames", ice: "barrage", shock: "teleblock" }[boss.breath.kind], "breath", [[boss.breath.x, boss.breath.y]]);
+    const { attack } = boss ?? {};
+    if (attack && before.boss?.attack?.id !== attack.id) from(attack.kind === "magic" ? "jadMagic" : "jadRanged", "breath", [[boss.x, boss.y]]);
+    if (attack?.ticks === 0) {
+      for (const blocked of [true, false]) {
+        const at = attack.on.filter((o) => o.blocked === blocked).flatMap(({ id: who }) => [...state.players, ...state.bodies].filter((p) => p.id === who));
+        if (at.length) from(blocked ? "jadBlocked" : "jadHit", "breath", at.map((p) => [p.x, p.y]));
+      }
+    }
     const swung = state.players.filter((p) => p.swung);
     if (swung.length) from("attack", "blow", swung.map((p) => [p.x, p.y]));
   }

@@ -1398,6 +1398,31 @@ select {
 #boss:not([hidden]) ~ #alarm {
   top: 130px;
 }
+#prayers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+#actions #prayers[hidden] {
+  display: none;
+}
+#actions #prayers button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 10px;
+}
+#prayers canvas {
+  width: 32px;
+  height: 32px;
+}
+#actions #prayers button[aria-pressed="true"] {
+  color: #1c1610;
+  background: linear-gradient(#fff0b0, #e8c04a);
+  border-color: #fff;
+}
 #attack {
   color: #fff;
   background: linear-gradient(#5c9a45, #3a6c2b);

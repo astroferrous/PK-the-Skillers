@@ -720,12 +720,12 @@ function receive(state) {
     if (!player || Math.hypot(position(player, now).x - data.x, position(player, now).y - data.y) > 5) {
       player = { id: data.id, route: [[data.x, data.y]], start: now, dir: "down" };
       game.players.set(data.id, player);
-      Object.assign(player, { outfit, name, imposter, ghost: data.ghost });
+      Object.assign(player, { outfit, name, imposter, ghost: data.ghost, prayer: data.prayer });
       player.frozenAt = data.frozen ? now : null;
       startEmote(player, data.emote, now);
       continue;
     }
-    Object.assign(player, { outfit, name, imposter, ghost: data.ghost });
+    Object.assign(player, { outfit, name, imposter, ghost: data.ghost, prayer: data.prayer });
     player.frozenAt = data.frozen ? (player.frozenAt ?? now) : null;
     startEmote(player, data.emote, now);
     if (data.facing) player.dir = data.facing[0] ? (data.facing[0] > 0 ? "right" : "left") : data.facing[1] < 0 ? "up" : "down";
@@ -807,7 +807,7 @@ function followBoss({ boss, players }, before, now) {
   }
   const same = before.boss && game.boss;
   // Coming back after losing connection, he has long landed.
-  const it = same ? game.boss : { landed: before.boss ? -Infinity : now, flip: false, breath: null, hits: [], endedAt: null };
+  const it = same ? game.boss : { landed: before.boss ? -Infinity : now, flip: false, breath: null, hits: [], endedAt: null, attack: null, strikes: [] };
   if (boss.ending) it.endedAt ??= now;
   const { breath } = boss;
   if (breath) {
@@ -818,6 +818,21 @@ function followBoss({ boss, players }, before, now) {
     it.breath.ticks = breath.ticks;
     if (breath.ticks <= 0) it.breath.burstAt ??= now;
   } else if (it.breath && (it.breath.burstAt === null || now - it.breath.burstAt > 1300)) it.breath = null;
+  // Jad's attack stays a moment after it has landed.
+  const { attack } = boss;
+  if (attack) {
+    if (it.attack?.id !== attack.id) {
+      it.attack = { id: attack.id, kind: attack.kind, landsAt: now + attack.ticks * game.tickMs, landed: false };
+      const first = players.find((p) => attack.on.some(({ id }) => id === p.id) && p.x !== boss.x);
+      if (first) it.flip = first.x > boss.x;
+    }
+    it.attack.on = attack.on.map(({ id }) => id);
+    if (attack.ticks <= 0 && !it.attack.landed) {
+      it.attack.landed = true;
+      for (const { id, blocked } of attack.on) it.strikes.push({ id, blocked, at: now });
+    }
+  } else if (it.attack && !(it.attack.landed && now - it.attack.landsAt < 600)) it.attack = null;
+  it.strikes = it.strikes.filter(({ at }) => now - at < 1200);
   for (const { id, amount } of boss.hits) {
     if (it.hits.some((h) => h.id === id)) continue;
     it.hits.push({ id, amount, at: now, dx: ((id * 37) % 60) - 30, dy: ((id * 23) % 34) - 17 });
@@ -1587,11 +1602,15 @@ function freezeForFun() {
 function showBossBar({ phase, boss, you }) {
   $("boss").hidden = !boss || phase !== "play";
   if (!boss) return;
+  const jad = boss.kind === "jad";
+  $("boss-name").textContent = BOSS_NAMES[boss.kind];
   $("boss-health").style.width = boss.health + "%";
   $("boss-bar").setAttribute("aria-label", "Health: " + boss.health + "%");
   $("boss-note").textContent =
     boss.ending === "slain" ? "Slain! The task bar leaps ahead."
     : boss.ending ? "He got away."
+    : jad && you.fighting ? "Fire in his mouth: pray Magic. Up on his hind legs: pray Missiles. Hits taken: " + you.jadHits + " of 3."
+    : jad && boss.seconds > 52 ? "He has landed near the " + boss.place + "! Kill him together and the task bar leaps ahead, but 3 hits without the right prayer kill you."
     : boss.seconds > 52 ? "He has landed near the " + boss.place + "! Kill him together and the task bar leaps ahead."
     : "Near the " + boss.place + ". Leaves in " + boss.seconds + "s" + (you.fighting ? ". You're fighting!" : "");
 }
@@ -1620,6 +1639,12 @@ function showActions({ phase, you, sabotage, teleblock }) {
           : "Nobody to ice barrage";
   }
   $("attack").hidden = !you.canFight;
+  $("attack").textContent = "Attack " + (game.state.boss?.kind === "jad" ? "Jad" : "the dragon") + " (A)";
+  $("prayers").hidden = !you.canPray;
+  for (const kind of ["magic", "ranged"]) {
+    if (you.canPray) drawPicture($("pray-" + kind).firstElementChild, kind);
+    $("pray-" + kind).setAttribute("aria-pressed", String(you.prayer === kind));
+  }
   $("use").hidden = !you.station || Boolean(you.task);
   if (you.station) $("use").textContent = ACTIVITY_NAMES[you.station] + " (E)";
   $("sabotages").hidden = !you.canSabotage;
@@ -1812,7 +1837,7 @@ function showSummary({ seconds, players, boss }, roster) {
     ["Sabotages fixed", (p) => p.repairs, (p) => p.repairs],
     ["Random events", (p) => p.events, (p) => p.events],
     ["Right votes", (p) => (p.votes ? p.rightVotes + "/" + p.votes : "-"), (p) => p.rightVotes],
-    ...(boss ? [["Damage to KBD", (p) => p.boss, (p) => p.boss]] : []),
+    ...(boss ? [["Damage to " + (boss === "jad" ? "Jad" : "KBD"), (p) => p.boss, (p) => p.boss]] : []),
   ];
   const cell = (kind, text, name) => {
     const box = document.createElement(kind);
@@ -2301,6 +2326,12 @@ function wrap(text) {
 }
 const SAID_FOR = 5000;
 
+// Where someone is, or where they fell just now
+function spotOf(id, now) {
+  const player = game.players.get(id);
+  return player ? position(player, now) : game.state.bodies.find((b) => b.id === id);
+}
+
 // Where to draw a player: along this tick's route, spread over one tick.
 function position(player, now) {
   const legs = player.route.length - 1;
@@ -2425,6 +2456,8 @@ function draw(now) {
   const { boss } = game.state;
   const kbd = boss && game.boss && { x: sx((boss.x - 1) * TILE), y: sy((boss.y - 1) * TILE), unit: scale / FINE, flip: game.boss.flip };
   const breath = kbd && game.boss.breath;
+  const jadAttack = kbd && game.boss.attack;
+  const jadLeft = jadAttack && (still ? (jadAttack.landed ? -9 : 1.2) : (jadAttack.landsAt - now) / 1000); // Seconds until it lands
   const breathAt = breath && [sx((breath.x - 1) * TILE), sy((breath.y - 1) * TILE), 3 * TILE * scale];
   if (breath && breath.burstAt === null) drawBreathWarning(c, breath.kind, ...breathAt, still ? 0 : now / 1000);
   // Back to front, so nearer things cover farther ones.
@@ -2460,6 +2493,8 @@ function draw(now) {
     if (dragon) {
       drawBoss(c, {
         ...dragon,
+        kind: boss.kind,
+        attack: jadAttack && { kind: jadAttack.kind, left: jadLeft },
         seconds: still ? 0 : now / 1000,
         age: still ? 9 : (now - game.boss.landed) / 1000,
         breathing: breath?.kind,
@@ -2512,6 +2547,17 @@ function draw(now) {
   if (breath && breath.burstAt !== null) {
     const [bx, by, size] = breathAt;
     drawBreath(c, breath.kind, kbdMouths(kbd), bx + size / 2, by + size / 2, size, kbd.unit, still ? 0.9 : (now - breath.burstAt) / 1000);
+  }
+  if (jadAttack && !still) {
+    if (jadAttack.kind === "ranged") drawSlam(c, kbd, JAD_THROW - jadLeft);
+    for (const id of jadAttack.on) {
+      const at = spotOf(id, now);
+      if (at) drawJadShot(c, jadAttack.kind, kbd, sx((at.x + 0.5) * TILE), sy(at.y * TILE + 2), jadLeft);
+    }
+  }
+  for (const { id, blocked, at } of (kbd && game.boss.strikes) || []) {
+    const spot = spotOf(id, now);
+    if (spot) drawHit(c, blocked ? 0 : 33, sx((spot.x + 0.5) * TILE), sy(spot.y * TILE + 4), kbd.unit * 0.9, (now - at) / 1000);
   }
   if (kbd) for (const { amount, at, dx, dy } of game.boss.hits) drawHit(c, amount, kbd.x + (48 + dx) * kbd.unit, kbd.y + (34 + dy) * kbd.unit, kbd.unit, (now - at) / 1000);
 
@@ -2611,6 +2657,10 @@ function draw(now) {
     c.fillText(player.name, tx + ratio, ty + ratio);
     c.fillStyle = "#ffff00";
     c.fillText(player.name, tx, ty);
+    if (player.prayer) {
+      const talk = player.said && now - player.said.at <= SAID_FOR ? player.said.lines.length * 19 * ratio : 0;
+      drawOverhead(c, player.prayer, tx, ty - 26 * ratio - talk, 1.1 * ratio);
+    }
     if (!player.said || now - player.said.at > SAID_FOR) continue;
     // What they last said, in yellow over their name
     c.font = Math.round(20 * ratio) + "px Bold, sans-serif";
@@ -2710,11 +2760,11 @@ function drawMarks(c, tile, unit, { marked, broken, pools = game.pools, me, now,
       box((x + 0.5) * tile - (size / 2) * unit, (y + 0.5) * tile - (size / 2) * unit, size * unit, size * unit);
     }
   }
-  // The King Black Dragon: a horned head with red eyes
+  // The boss: a horned head with red eyes
   const { boss } = game.state;
   if (boss && game.state.phase === "play") {
     const [x, y] = [(boss.x + 0.5) * tile, (boss.y + 0.5) * tile];
-    for (const [color, grow] of [[Math.floor(now / 400) % 2 && !still ? "#ffd23f" : "#ff4a3a", 2], ["#14160f", 0]]) {
+    for (const [color, grow] of [[Math.floor(now / 400) % 2 && !still ? "#ffd23f" : "#ff4a3a", 2], [boss.kind === "jad" ? "#701424" : "#14160f", 0]]) {
       c.fillStyle = color;
       for (const [dx, dy, w, h] of [[-6, -4, 12, 10], [-6, -10, 3, 7], [3, -10, 3, 7]]) box(x + (dx - grow) * unit, y + (dy - grow) * unit, (w + 2 * grow) * unit, (h + 2 * grow) * unit);
     }
@@ -2752,11 +2802,11 @@ function thingAt({ x, y }) {
   const needed = activitiesLeft();
   const { boss } = state;
   if (boss && !boss.ending && you.alive && Math.abs(column - boss.x) <= 1 && Math.abs(Math.floor(y) - boss.y) <= 1) {
-    return { action: "boss", verb: "Attack", name: KBD_NAME, x: boss.x, y: boss.y, wide: 1 };
+    return { action: "boss", verb: "Attack", name: BOSS_NAMES[boss.kind], x: boss.x, y: boss.y, wide: 1 };
   }
   for (const row of below.reverse()) {
     const thing = (action, verb, name) => ({ action, verb, name, x: column, y: row });
-    const body = state.bodies.find((b) => b.x === column && b.y === row);
+    const body = state.bodies.find((b) => !b.boss && b.x === column && b.y === row);
     if (body && playing && you.alive && !roofOver(column, row)) return thing("report", "Report", body.name + "'s body");
     const broken = state.sabotage?.left.some(([bx, by]) => bx === column && by === row);
     if (broken && you.alive) {
@@ -2962,6 +3012,21 @@ for (const [id, key, type = id] of [
   addEventListener("keydown", (event) => {
     if (!game || document.querySelector("dialog[open]") || event.key.toLowerCase() !== key || event.ctrlKey || event.metaKey || event.altKey) return;
     if (["INPUT", "SELECT"].includes(event.target.tagName) || $(id).hidden || $(id).disabled || $(id).parentElement.hidden) return;
+    act();
+  });
+}
+// The prayers against Jad. Which is on only changes with the next tick, so show it at once.
+for (const [kind, key] of [["magic", "s"], ["ranged", "d"]]) {
+  const button = $("pray-" + kind);
+  const act = () => {
+    const on = button.getAttribute("aria-pressed") !== "true";
+    for (const other of ["magic", "ranged"]) $("pray-" + other).setAttribute("aria-pressed", String(on && other === kind));
+    send({ type: "pray", prayer: kind });
+  };
+  button.addEventListener("click", act);
+  addEventListener("keydown", (event) => {
+    if (!game || event.repeat || document.querySelector("dialog[open]") || event.key.toLowerCase() !== key || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (["INPUT", "SELECT"].includes(event.target.tagName) || $("prayers").hidden) return;
     act();
   });
 }
