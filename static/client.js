@@ -1239,15 +1239,23 @@ function showSummary({ seconds, players }, roster) {
 const VICTORY_LENGTH = 8000;
 function showScene({ scene, phase, winner, winReason, roster }, before) {
   const now = performance.now();
-  if (phase === "over" && before.phase !== "over" && winner === "adventurers") {
+  if (phase === "over" && before.phase !== "over") {
     const outfits = (imposter) => roster.filter((r) => !r.watching && Boolean(r.imposter) === imposter).map((r) => r.outfit);
-    game.victory = { start: now, skillers: outfits(false), pkers: outfits(true), text: "The skillers win! " + winReason };
+    const pk = winner === "imposters";
+    game.victory = {
+      start: now,
+      pk,
+      burning: pk && winReason.includes("dragon"),
+      skillers: outfits(false),
+      pkers: outfits(true),
+      text: (pk ? "The PKers win! " : "The skillers win! ") + winReason,
+    };
   } else if (phase !== "over" || now - game.victory?.start > VICTORY_LENGTH) game.victory = null;
   const open = Boolean(scene || game.victory);
   $("scene-hint").hidden = !game.victory;
   if (open !== $("scene").hidden) return;
   $("scene").hidden = !open;
-  if (open) sound.scene(scene ? "fire" : "victory");
+  if (open) sound.scene(scene ? "fire" : game.victory.pk ? "pkVictory" : "victory");
   $("scene-text").textContent = "";
   game.sceneStart = performance.now();
 }
@@ -1259,7 +1267,7 @@ function skipVictory() {
   sound.hush();
 }
 
-// Called every frame while someone is being thrown out, or the skillers
+// Called every frame while someone is being thrown out, or the winners
 // celebrate.
 function playScene(now) {
   const { scene } = game.state;
@@ -1269,8 +1277,10 @@ function playScene(now) {
   canvas.height = Math.round(innerHeight * ratio);
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!scene) {
-    const { start, skillers, pkers, text } = game.victory;
-    drawVictory(canvas, skillers, pkers, still ? 3 : Math.max(0, now - start) / 1000);
+    const { start, pk, burning, skillers, pkers, text } = game.victory;
+    const t = still ? 3 : Math.max(0, now - start) / 1000;
+    if (pk) drawPkVictory(canvas, skillers, pkers, t, burning);
+    else drawVictory(canvas, skillers, pkers, t);
     if ($("scene-text").textContent !== text) $("scene-text").textContent = text;
     return;
   }

@@ -232,9 +232,15 @@ const SOUNDS = {
       noise("lowpass", 1800, 200, 0.7 + i * 0.5, 0.35, 0.22); // One pop for each firework
     }
   },
-  defeat({ tone }) {
-    tune(tone, "sawtooth", [196, 185, 175, 131], 0.3, 0.11);
-    tone("triangle", 65, 62, 1.2, 1.4, 0.3, 0.05);
+  pkVictory({ tone, noise }) {
+    // A grim march over drums, then the graves come up
+    tune(tone, "sawtooth", [147, 147, 0, 147, 175, 0, 165, 147, 0, 131, 139, 147, 0, 220, 208, 147], 0.2, 0.1);
+    tune(tone, "triangle", [73, 0, 0, 73, 87, 0, 82, 73, 0, 65, 69, 73, 0, 110, 104, 73], 0.2, 0.3);
+    for (let i = 0; i < 9; i++) {
+      tone("sine", 95, 42, i * 0.4, 0.22, 0.4);
+      noise("lowpass", 500, 150, 0.5 + i * 0.18, 0.12, 0.3); // One thud for each grave
+    }
+    for (let i = 0; i < 10; i++) tone("sine", 2100 + (i % 4) * 260, 2000 + (i % 4) * 260, 3.4 + i * 0.13, 0.12, 0.04); // Loot
   },
 };
 
@@ -358,7 +364,6 @@ function soundsFor(before, state, id) {
     if (votes(state) > votes(before)) heard.push("vote");
     if (state.voting && !you.voted && you.alive && state.seconds <= 5 && state.seconds < before.seconds) heard.push("hurry");
   }
-  if (phase === "over" && before.phase !== "over" && state.winner === "imposters") heard.push("defeat");
   if (phase === "play" && before.phase === "play") {
     if (was.alive && !you.alive) heard.push("death");
     else if (state.bodies.some((b) => before.players.some((p) => p.id === b.id && !p.ghost) && !before.bodies.some((o) => o.id === b.id))) heard.push("kill");

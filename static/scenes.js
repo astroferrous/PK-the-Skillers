@@ -383,6 +383,147 @@ function drawVictory(canvas, skillers, pkers, t) {
   c.setTransform(1, 0, 0, 1, 0, 0);
 }
 
+// The skull over a PKer who is drawn at x, y
+function drawSkull({ box, oval }, x, y) {
+  oval(OUTLINE, x + 8, y - 22, 17, 14);
+  box(OUTLINE, x + 11, y - 11, 11, 6);
+  oval("#f4f0e4", x + 9, y - 21, 15, 12);
+  box("#f4f0e4", x + 12, y - 11, 9, 5);
+  for (const dx of [12, 18]) oval(OUTLINE, x + dx, y - 17, 4, 5);
+  for (const dx of [14, 17]) box(OUTLINE, x + dx, y - 9, 1, 3);
+  box(OUTLINE, x + 16, y - 12, 1, 2);
+}
+
+// The PKers have won: they dance on a heap of loot outside the bank, while the
+// skillers' graves come up in front and their ghosts drift off. The bank is on
+// fire if it was the dragon that did it.
+function drawPkVictory(canvas, skillers, pkers, t, burning) {
+  const { c, width, height, box, oval, poly } = stage(canvas, 340);
+  const ground = Math.round(height * 0.56);
+  const middle = Math.round(width / 2);
+  const bank = Math.min(300, width - 32);
+  const left = middle - Math.round(bank / 2);
+
+  ["#1a0a14", "#2a0f1a", "#40141d", "#5c1c1f", "#7d2a20"].forEach((color, i) => box(color, 0, (ground * i) / 5, width, ground));
+  drawStars({ box }, width, Math.round(ground * 0.5), 60, t, "#a8707c", 5);
+
+  backdrop(c, "pkvictory", width, height, (p) => {
+    const moon = Math.round(width * 0.8);
+    p.oval("#6b1f22", moon - 27, ground * 0.12 - 5, 54, 54);
+    p.oval("#c9503a", moon - 20, ground * 0.12 + 2, 40, 40);
+    p.oval("#e87b55", moon - 20, ground * 0.12 + 2, 36, 36);
+    for (const [x, y, s] of [[-10, 12, 8], [4, 22, 10], [5, 8, 5]]) p.oval("#c9503a", moon + x, ground * 0.12 + y, s, s);
+    drawBlocks(p, left, ground - 88, bank, 88, "#4a3f45", 4);
+    // Smashed windows and doorway
+    for (const x of [left + 32, left + bank - 60]) {
+      p.slab("#2f282d", x - 3, ground - 67, 34, 38);
+      p.box("#120c10", x, ground - 64, 28, 32);
+      p.poly("#6d7f8c", [x, ground - 64], [x + 9, ground - 64], [x, ground - 50]);
+      p.poly("#6d7f8c", [x + 28, ground - 32], [x + 28, ground - 45], [x + 16, ground - 32]);
+    }
+    p.round("#1a1014", middle - 25, ground - 60, 50, 61, 6);
+    p.round("#0c070a", middle - 21, ground - 56, 42, 57, 5);
+    drawMeadow(p, width, height, ground, ["#3a2a26", "#523a30", "#2a1d1c"], 7);
+    // Bare trees
+    for (const [x, lean] of [[Math.round(width * 0.06), 1], [Math.round(width * 0.95), -1]]) {
+      const foot = ground + 14;
+      p.line("#150d10", x, foot, x + lean * 3, foot - 74, 5);
+      for (const [up, reach, rise, thick] of [[34, 22, 20, 3], [48, -16, 18, 3], [62, 15, 20, 2], [72, -11, 16, 2]]) {
+        p.line("#150d10", x + lean * 2, foot - up, x + lean * reach, foot - up - rise, thick);
+        p.line("#150d10", x + lean * reach * 0.6, foot - up - rise * 0.6, x + lean * (reach * 0.6 + 7), foot - up - rise * 0.6 - 11, 1);
+      }
+    }
+  });
+
+  if (burning) {
+    // Flames along the top of the bank, and out of its windows
+    const flame = (x, y, size) => {
+      const lick = Math.sin(t * 9 + x * 1.7);
+      const tall = size * (1.5 + lick * 0.25);
+      for (const [color, part] of [["#c93412", 1], ["#ff9c2e", 0.68], ["#fff0a0", 0.34]]) {
+        poly(color, [x - size * 0.5 * part, y], [x - size * 0.42 * part, y - tall * 0.5 * part], [x + lick * 3 * part, y - tall * part], [x + size * 0.45 * part, y - tall * 0.4 * part], [x + size * 0.5 * part, y]);
+      }
+    };
+    c.globalAlpha = 0.1;
+    for (const s of [360, 280, 200]) oval("#ff8a2b", middle - s / 2, ground - 90 - s / 3, s, s * 0.7);
+    c.globalAlpha = 1;
+    for (let i = 0; i * 19 < bank - 12; i++) flame(left + 14 + i * 19, ground - 86, 17 + ((i * 7) % 4) * 3);
+    for (const x of [left + 46, left + bank - 46]) flame(x, ground - 33, 22);
+    // Smoke
+    for (let i = 0; i < 14; i++) {
+      const age = (t * 0.35 + i / 14) % 1;
+      const s = 14 + age * 34;
+      c.globalAlpha = 0.35 * (1 - age);
+      oval("#1a1216", left + ((i * 67) % bank) + Math.sin(t + i) * 6 - s / 2, ground - 110 - age * 110, s, s * 0.8);
+    }
+    c.globalAlpha = 1;
+  }
+
+  // The loot, everything the skillers were carrying
+  const heap = Math.min(width - 20, 110 + pkers.length * 40);
+  const top = ground - 4;
+  oval("#00000060", middle - heap / 2 - 8, top + 26, heap + 16, 18);
+  for (const [color, wide, y, high] of [["#7a5a12", 1, 0, 40], ["#c9982a", 0.96, 2, 35], ["#e0b83a", 0.84, 3, 25]]) oval(color, middle - (heap * wide) / 2, top + y, heap * wide, high);
+  const random = numbers(11);
+  for (let i = 0; i < heap * 0.9; i++) {
+    const angle = random(628) / 100;
+    const far = Math.sqrt(random(100) / 100);
+    const x = Math.round(middle + Math.cos(angle) * far * heap * 0.46);
+    const y = Math.round(top + 19 + Math.sin(angle) * far * 16);
+    box("#97761a", x, y + 1, 5, 2);
+    box(Math.sin(t * 3 + i * 1.3) > 0.96 ? "#ffffff" : random(3) ? "#ffd23f" : "#ffe98a", x, y, 5, 2);
+  }
+  // Runes, a gem or two and a cooked fish in among it
+  const loot = ["law rune", "nature rune", "fire rune", "cooked"];
+  loot.forEach((name, i) => c.drawImage(picture(name), Math.round(middle + (i - 1.5) * heap * 0.24 - 10), top + 16 + (i % 2) * 5, 20, 20));
+
+  // The PKers on top
+  pkers.forEach((outfit, i) => {
+    const x = Math.round(middle + (i - (pkers.length - 1) / 2) * 46 - 16);
+    const jump = Math.abs(Math.sin(t * 4.2 + i * 1.1)) * 14;
+    const y = Math.round(top - 28 - jump);
+    oval("#00000050", x + 5 + jump / 6, top + 14, 22 - jump / 3, 6);
+    drawPerson(c, spriteOf(outfit, "down", jump > 5 ? (i % 2 ? 0.5 : 1.5) : null, true), x, y);
+    drawSkull({ box, oval }, x, y);
+  });
+
+  // A grave for each skiller, one after another, and then their ghosts
+  const each = 40;
+  const perRow = Math.max(1, Math.min(8, Math.floor((width - 16) / each)));
+  const rows = Math.ceil(skillers.length / perRow);
+  skillers.forEach((outfit, i) => {
+    const row = Math.floor(i / perRow);
+    const inRow = row === rows - 1 ? skillers.length - row * perRow : perRow;
+    const x = Math.round(middle - (inRow * each) / 2 + (i % perRow) * each + 4);
+    const y = ground + 40 + row * 44;
+    const up = Math.max(0, Math.min(1, (t - 0.5 - i * 0.18) / 0.35));
+    if (up <= 0) return;
+    c.save();
+    c.beginPath();
+    c.rect(x, y, 32, 48);
+    c.clip();
+    c.drawImage(tallSprites.grave, x, y + Math.round((1 - up) * 48));
+    c.restore();
+  });
+  skillers.forEach((outfit, i) => {
+    const row = Math.floor(i / perRow);
+    const inRow = row === rows - 1 ? skillers.length - row * perRow : perRow;
+    const age = (t - 2 - i * 0.3) / 4;
+    if (age <= 0 || age >= 1) return;
+    const x = middle - (inRow * each) / 2 + (i % perRow) * each + 4 + Math.sin(t * 2 + i) * 4;
+    c.globalAlpha = 0.6 * Math.min(1, age * 5, (1 - age) * 3);
+    drawPerson(c, spriteOf(outfit), Math.round(x), Math.round(ground + 40 + row * 44 - age * 90));
+    c.globalAlpha = 1;
+  });
+
+  // Embers drifting up
+  for (let i = 0; i < 36; i++) {
+    const age = (t * (0.12 + (i % 5) * 0.03) + i * 0.137) % 1;
+    box(i % 3 ? "#ff8a2b" : "#ffd23f", ((i * 71) % width) + Math.sin(t * 2 + i) * 8, height * (1 - age), age > 0.7 ? 1 : 2);
+  }
+  c.setTransform(1, 0, 0, 1, 0, 0);
+}
+
 // The title screen: outside the bank at night, where a PKer chases some
 // skillers past, and then has to run back the other way.
 function drawTitle(canvas, t) {
@@ -474,13 +615,7 @@ function drawTitle(canvas, t) {
     drawPerson(c, spriteOf(outfit, dir, t * 3.4 + ahead / 40, true), x, y);
     if (!ahead) {
       // Skulled
-      oval(OUTLINE, x + 8, y - 22, 17, 14);
-      box(OUTLINE, x + 11, y - 11, 11, 6);
-      oval("#f4f0e4", x + 9, y - 21, 15, 12);
-      box("#f4f0e4", x + 12, y - 11, 9, 5);
-      for (const dx of [12, 18]) oval(OUTLINE, x + dx, y - 17, 4, 5);
-      for (const dx of [14, 17]) box(OUTLINE, x + dx, y - 9, 1, 3);
-      box(OUTLINE, x + 16, y - 12, 1, 2);
+      drawSkull({ box, oval }, x, y);
     }
   }
   c.setTransform(1, 0, 0, 1, 0, 0);
