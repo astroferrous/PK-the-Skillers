@@ -459,7 +459,8 @@ class Lobby:
         self._announce(f"{name} is watching, and will play in the next game." if late else f"{name} has joined.")
         return player
 
-    def add_bot(self, player):
+    def add_bot(self, player, who=None):
+        """Add a bot: the one with that place in NAMES, or any."""
         if self.phase != "lobby":
             return
         if player.id != self.host:
@@ -467,7 +468,11 @@ class Lobby:
         if len(self.players) >= MAX_PLAYERS:
             raise GameError("The lobby is full.")
         here = [p.outfit for p in self.players.values() if p.bot]
-        who = random.choice([i for i in range(len(NAMES)) if OUTFITS + i not in here])
+        free = [i for i in range(len(NAMES)) if OUTFITS + i not in here]
+        if who is None:
+            who = random.choice(free)
+        elif type(who) is not int or who not in free:
+            return
         bot = self.join(self._free_name(NAMES[who]))
         bot.outfit = OUTFITS + who  # They always look like themselves.
         bot.bot = Bot(self.crew, bot)
@@ -477,12 +482,13 @@ class Lobby:
         taken = {p.name.lower() for p in self.players.values()}
         return next(n for n in [name, *(f"{name} {i}" for i in range(2, 99))] if n.lower() not in taken)
 
-    def remove_bot(self, player):
+    def remove_bot(self, player, who=None):
+        """Take out a bot: the one with that place in NAMES, or the newest."""
         if self.phase != "lobby":
             return
         if player.id != self.host:
             raise GameError("Only the host can remove bots.")
-        bots = [p for p in self.players.values() if p.bot]
+        bots = [p for p in self.players.values() if p.bot and (who is None or p.outfit == OUTFITS + who)]
         if bots:
             self.leave(bots[-1])
 

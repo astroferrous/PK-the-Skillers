@@ -169,7 +169,9 @@ async def handle(client, app, message):
     elif kind == "wear":
         lobby.wear(player, message.get("outfit"))
     elif kind == "bot":
-        (lobby.add_bot if message.get("add") is True else lobby.remove_bot)(player)
+        who = message.get("who")
+        if who is None or type(who) is int:
+            (lobby.add_bot if message.get("add") is True else lobby.remove_bot)(player, who)
     elif kind == "start":
         lobby.start(player)
     elif kind == "again":

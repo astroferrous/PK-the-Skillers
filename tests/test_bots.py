@@ -76,6 +76,17 @@ def test_every_bot_always_looks_like_themselves():
         assert me.outfit == 0
 
 
+def test_choosing_which_bots():
+    lobby, me = with_bots(1, start=False)
+    wom, konar = NAMES.index("WOM"), NAMES.index("Konar")
+    for who in (wom, konar, wom, -1, 9):  # Nobody twice, or who does not exist
+        lobby.add_bot(me, who)
+    assert [p.name for p in bots_of(lobby)] == ["WOM", "Konar"]
+    lobby.remove_bot(me, 0)  # Not here
+    lobby.remove_bot(me, wom)
+    assert [p.name for p in bots_of(lobby)] == ["Konar"]
+
+
 def test_people_can_have_a_bots_name():
     random.seed(1)
     lobby = Lobby("TEST", game.MAPS[0])

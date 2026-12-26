@@ -396,6 +396,12 @@ footer {
   left: 10px;
   padding: 10px;
 }
+/* With a list open it can be taller than the room above the chat, so it goes in front and scrolls. */
+#lobby:has(details[open]) {
+  z-index: 3;
+  max-height: calc(100vh - 20px);
+  overflow-y: auto;
+}
 #lobby-code {
   color: #fff;
   letter-spacing: 2px;
@@ -527,41 +533,61 @@ button.fold {
 }
 #bots {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   margin-top: 8px;
 }
 #bots[hidden] {
   display: none;
 }
+#bot-choice {
+  grid-column: 1 / -1;
+}
+#bot-list {
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+}
+#bots > button {
+  min-width: 0;
+  padding: 4px;
+}
+#bot-list button[aria-pressed="true"] {
+  color: #1b1712;
+  text-shadow: none;
+}
+#bot-list button {
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1;
+}
 #wardrobe {
   margin-top: 8px;
 }
-#wardrobe summary {
+#lobby summary {
   color: #ffff00;
   cursor: pointer;
   min-height: 28px;
 }
-#wardrobe summary:focus-visible {
+#lobby summary:focus-visible {
   outline: 3px solid #fff;
 }
-#outfits {
+.looks {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 3px;
   width: 184px;
+  max-width: 100%;
 }
-#outfits button {
+.looks button {
   min-height: 0;
   padding: 3px 0;
 }
-#outfits button[aria-pressed="true"] {
+.looks button[aria-pressed="true"] {
   background: #d9a93f;
 }
-#outfits button:disabled {
+.looks button:disabled {
   opacity: 0.35;
 }
-#outfits canvas {
+.looks canvas {
   display: block;
   width: 30px;
   height: 42px;
@@ -1221,7 +1247,7 @@ select {
   #settings {
     width: 144px;
   }
-  #outfits {
+  .looks {
     width: 144px;
     grid-template-columns: repeat(4, 1fr);
   }

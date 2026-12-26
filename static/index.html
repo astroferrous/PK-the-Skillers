@@ -111,10 +111,14 @@
         <div id="bots" hidden>
           <button id="add-bot" type="button">Add bot</button>
           <button id="remove-bot" type="button">Remove bot</button>
+          <details id="bot-choice" name="lobby-choice">
+            <summary>Choose bots</summary>
+            <div id="bot-list" class="looks"></div>
+          </details>
         </div>
-        <details id="wardrobe" hidden>
+        <details id="wardrobe" name="lobby-choice" hidden>
           <summary>Change outfit</summary>
-          <div id="outfits"></div>
+          <div id="outfits" class="looks"></div>
           <button id="design" type="button">Custom outfit</button>
         </details>
         <div id="tasks" hidden>

@@ -760,6 +760,11 @@ function showLobby(state) {
     $("bots").hidden = !waiting || !hosting;
     $("add-bot").disabled = people.length >= 10; // MAX_PLAYERS in game.py
     $("remove-bot").disabled = !people.some((p) => p.bot);
+    [...$("bot-list").children].forEach((button, i) => {
+      const here = people.some((p) => p.outfit === OUTFITS.length + i);
+      button.setAttribute("aria-pressed", String(here));
+      button.disabled = !here && $("add-bot").disabled;
+    });
     $("start").disabled = needed > 0;
     $("waiting").hidden = !waiting;
     $("waiting").textContent = needed
@@ -769,6 +774,19 @@ function showLobby(state) {
         : "Waiting for the host to start";
   });
 }
+
+// The host can choose who to add. Choosing them again takes them out.
+$("bot-list").append(
+  ...BOTS.map(({ bot }, who) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    const canvas = newCanvas(40, 56);
+    paint(canvas, OUTFITS.length + who);
+    button.append(canvas, bot);
+    button.addEventListener("click", () => send({ type: "bot", add: button.getAttribute("aria-pressed") !== "true", who }));
+    return button;
+  }),
+);
 
 // Everyone picks their own look, from the outfits nobody else has on.
 $("outfits").append(
