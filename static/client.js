@@ -2079,10 +2079,10 @@ function showVitals({ you, roster }) {
   }
   when("vitals", [you.vitals, roster.map((r) => [r.name, r.outfit, r.away])], () => {
     $("vitals-list").replaceChildren(
-      ...you.vitals.map(({ id, alive }) => {
+      ...you.vitals.map(({ id, alive, known }) => {
         const entry = roster.find((r) => r.id === id);
         const row = document.createElement("li");
-        row.className = alive ? "alive" : "dead";
+        row.className = alive ? "alive" : known ? "dead known" : "dead"; // Red only for news
         const face = newCanvas(32, 24); // Head and shoulders
         drawPerson(face.getContext("2d"), spriteOf(entry.outfit), 0, 0);
         const text = document.createElement("div");
@@ -2509,7 +2509,7 @@ function draw(now) {
     const ty = sy(y * TILE - 14.5) - under * 18 * ratio;
     c.fillStyle = "#000";
     c.fillText(player.name, tx + ratio, ty + ratio);
-    c.fillStyle = player.imposter ? "#ff6a5a" : player.id === game.id ? "#ffff00" : "#fff";
+    c.fillStyle = "#ffff00";
     c.fillText(player.name, tx, ty);
     if (!player.said || now - player.said.at > SAID_FOR) continue;
     // What they last said, in yellow over their name

@@ -1048,7 +1048,7 @@ def test_the_magic_ball_shows_who_is_alive():
     assert len(dead) == 1
     seen = lobby.state_for(a)["you"]["vitals"]
     # Who, but nothing about where, or who did it
-    assert [v for v in seen if not v["alive"]] == [{"id": dead[0].id, "alive": False}]
+    assert [v for v in seen if not v["alive"]] == [{"id": dead[0].id, "alive": False, "known": False}]
     # Nobody else is told, and neither is the rest of the page.
     assert lobby.state_for(imp)["you"]["vitals"] is None
     assert not any(r["out"] or r["imposter"] for r in lobby.state_for(a)["roster"])
@@ -1253,3 +1253,35 @@ def test_ice_barrage_in_the_lobby_is_only_for_show(monkeypatch):
     lobby.join("P3")
     lobby.start(a)
     assert not b.iced and not lobby.casts and a.freeze_wait == game.ticks(15) and not a.freeze_used
+
+
+def test_the_magic_ball_tells_old_deaths_from_new():
+    lobby, (imp, a, b, c, d) = started(imposters=(0,))
+    lobby.settings["roofs"] = 1
+    for p in (b, c, d):
+        put(p, 6, 9)
+    put(imp, 24, 25)
+    put(b, 25, 25)
+    deaths = lambda: {v["id"]: v["known"] for v in lobby.vitals() if not v["alive"]}
+    lobby.kill(imp)
+    assert deaths() == {b.id: False}
+    lobby._call_meeting("Test")
+    lobby._open_vote()
+    for p in (imp, a, c, d):
+        lobby.vote(p, None)
+    while lobby.phase != "play":
+        lobby.tick()
+    assert deaths() == {b.id: True}
+    c.alive = False  # Another, this round
+    assert deaths() == {b.id: True, c.id: False}
+
+
+def test_the_magic_ball_knows_who_was_voted_out():
+    lobby, (imp, a, b, c, d, e, f) = started(7)
+    lobby._call_meeting("Test")
+    lobby._open_vote()
+    for p in (imp, a, b, c, d, e, f):
+        lobby.vote(p, f.id)
+    while lobby.phase != "play":
+        lobby.tick()
+    assert [v["known"] for v in lobby.vitals() if not v["alive"]] == [True]

@@ -1028,7 +1028,7 @@ class Lobby:
             player.at_orb = True
 
     def vitals(self):
-        return [{"id": p.id, "alive": p.alive} for p in self.players.values() if not p.watching]
+        return [{"id": p.id, "alive": p.alive, "known": p.known_dead} for p in self.players.values() if not p.watching]
 
     def at_pool(self, player):
         """Whether they are beside an energy pool. Ghosts never need one."""

@@ -676,6 +676,17 @@ button.fold {
 #vitals-list .dead small {
   color: #ff6a5a;
 }
+#vitals-list .known {
+  background: #26241f;
+  border-color: #5d5a52;
+}
+#vitals-list .known span,
+#vitals-list .known small {
+  color: #96928a;
+}
+#vitals-list .known .pulse {
+  background: #6d6a62;
+}
 .pulse {
   display: block;
   height: 14px;
