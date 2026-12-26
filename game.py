@@ -430,9 +430,12 @@ def best_hits(kind, hits):
         first = next(i for i, hit in enumerate(hits) if hit)
         top = hits[first] == (56 if first == 3 else 48)
         return [top and hit >= 10 for hit in hits]
-    return [hit == {"dds": 48, "voidwaker": 105, "godsword": 85}[kind] for hit in hits]
+    if kind == "scythe":
+        return [hit == most for hit, most in zip(hits, SCYTHE_HITS)]
+    return [hit == {"dds": 48, "voidwaker": 105, "godsword": 85, "shadow": 75, "twistedbow": 90}[kind] for hit in hits]
 
 
+SCYTHE_HITS = (50, 25, 12)  # Each half as hard as the one before
 # The weapons with a special attack for fun, and how hard each hits. How they
 # look is in static/emotes.js.
 SPECS = {
@@ -440,7 +443,12 @@ SPECS = {
     "dds": lambda: [random.randint(1, 48) if random.random() < 0.8 else 0 for _ in range(2)],
     "voidwaker": lambda: [random.randint(35, 105)],  # Which never misses
     "godsword": lambda: [random.randint(10, 85) if random.random() < 0.85 else 0],
+    # These only have their usual attack.
+    "scythe": lambda: [random.randint(1, most) if random.random() < 0.85 else 0 for most in SCYTHE_HITS],
+    "shadow": lambda: [random.randint(1, 75) if random.random() < 0.9 else 0],
+    "twistedbow": lambda: [random.randint(1, 90) if random.random() < 0.85 else 0],
 }
+SPEC_REACH = {"shadow": 8, "twistedbow": 10}  # In tiles. The others are for up close.
 
 
 @dataclass
@@ -949,12 +957,19 @@ class Lobby:
         player.at_table = player.at_orb = player.at_bank = False
 
     def spec(self, player, target_id):
-        """Run up to someone and use a special attack, in the lobby. It does nothing to them."""
+        """Run up to someone, or near enough, and use a special attack, in the lobby. It does nothing to them."""
         if self.phase != "lobby" or player.gear["weapon"] not in SPECS:
             return
         self.follow(player, target_id)
         if player.following is not None and player.following == target_id:
             player.specing = target_id
+            if self._in_spec_reach(player, self.players[target_id]):
+                player.following = None  # They can shoot from where they are.
+                player.path.clear()
+
+    def _in_spec_reach(self, player, target):
+        reach = SPEC_REACH.get(player.gear["weapon"])
+        return bool(reach) and target.tile in self.map.sight_from(*player.tile, reach)
 
     def _tick_specs(self):
         self.specs = [spec for spec in self.specs if self.tick_count - spec.at < SPEC_LENGTH]
@@ -967,7 +982,10 @@ class Lobby:
                 player.specing = None
                 continue
             if player.following is not None:
-                if player.tile != target.tile and [tuple(t) for t in self.map.find_path(player.tile, target.tile)] != [target.tile]:
+                if weapon in SPEC_REACH:
+                    if not self._in_spec_reach(player, target):
+                        continue
+                elif player.tile != target.tile and [tuple(t) for t in self.map.find_path(player.tile, target.tile)] != [target.tile]:
                     continue  # Still on the way
                 player.following = None
                 player.path.clear()
@@ -976,7 +994,7 @@ class Lobby:
             self._stand_still(player)
             dx, dy = target.x - player.x, target.y - player.y
             if dx or dy:
-                player.facing = ((dx > 0) - (dx < 0), 0) if dx else (0, (dy > 0) - (dy < 0))
+                player.facing = ((dx > 0) - (dx < 0), 0) if abs(dx) >= abs(dy) else (0, (dy > 0) - (dy < 0))
             player.emote, player.emote_at = weapon, self.tick_count
             self.specs.append(Spec(f"{self.tick_count}-{player.id}", player.id, target.id, weapon, SPECS[weapon](), self.tick_count))
 

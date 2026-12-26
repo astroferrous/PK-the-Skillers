@@ -213,6 +213,31 @@ const SOUNDS = {
       for (const off of [1, 1.006]) tone("sine", note * 0.94 * off, note * off, 0.44, 0.75, volume, 0.012);
     }
   },
+  scythe({ noise, tone }) {
+    // A heavy swoosh, then the blade biting
+    noise("bandpass", 300, 1900, 0.24, 0.3, 0.7, 0.18);
+    noise("highpass", 5200, 2600, 0.4, 0.22, 0.25, 0.04);
+    for (const at of [0.48, 0.53, 0.58]) noise("lowpass", 1100, 220, at, 0.1, 0.45);
+    for (const note of [1630, 2470]) tone("sine", note, note * 0.99, 0.46, 0.4, 0.03);
+  },
+  shadow({ noise, tone }) {
+    // A hum that gathers, a launch, and a deep burst
+    tone("sine", 90, 260, 0.05, 0.5, 0.3, 0.35);
+    tone("triangle", 180, 524, 0.05, 0.5, 0.1, 0.35);
+    noise("bandpass", 500, 1800, 0.48, 0.42, 0.35, 0.05);
+    tone("sine", 520, 200, 0.5, 0.4, 0.12);
+    noise("lowpass", 1300, 90, 0.91, 0.6, 0.9);
+    tone("sine", 150, 45, 0.91, 0.55, 0.4);
+    for (const note of [622, 932]) tone("sine", note, note, 0.93, 0.6, 0.05);
+  },
+  twistedbow({ noise, tone }) {
+    // The creak of the draw, the string, the arrow, and the thud
+    for (let i = 0; i < 6; i++) tone("sawtooth", 150 + i * 22, 165 + i * 22, 0.16 + i * 0.045, 0.035, 0.035);
+    tone("triangle", 330, 150, 0.5, 0.25, 0.35);
+    tone("sine", 660, 300, 0.5, 0.12, 0.12);
+    noise("bandpass", 2600, 5200, 0.51, 0.24, 0.35, 0.03);
+    noise("lowpass", 900, 150, 0.74, 0.16, 0.7);
+  },
   voidwaker({ noise, tone }) {
     tone("sawtooth", 90, 420, 0, 0.6, 0.08, 0.3);
     noise("highpass", 6000, 1200, 0.62, 0.18, 0.4);

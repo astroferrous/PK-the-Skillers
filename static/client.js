@@ -333,7 +333,12 @@ function unlocked({ progress: token, what }) {
     listSkills();
     $("unlock-code").value = "";
   }
-  $("unlock-message").textContent = token ? (what === "claws" ? "You have unlocked the Dragon claws! Put them on at the bank." : "Everything is unlocked! Put it on at the bank.") : "That is not the code.";
+  const won = {
+    claws: "You have unlocked the Dragon claws! Put them on at the bank.",
+    megas: "You have unlocked the Scythe of vitur, Tumeken's shadow and Twisted bow! Put one on at the bank.",
+    everything: "Everything is unlocked! Put it on at the bank.",
+  };
+  $("unlock-message").textContent = token ? won[what] : "That is not the code.";
 }
 
 function showSkills() {
@@ -2566,19 +2571,24 @@ function draw(now) {
   for (const { by, target, kind, hits, best, at } of game.specs) {
     const attacker = game.players.get(by);
     const age = (now - at) / 1000;
-    if (attacker?.emote?.kind === kind && kind !== "voidwaker" && !still) {
+    if (attacker?.emote?.kind === kind && !(kind in SHOT) && kind !== "voidwaker" && !still) {
       const { x, y } = position(attacker, now);
-      if (!roofOver(Math.round(x), Math.round(y))) ({ claws: drawClawing, dds: drawSwipes, godsword: drawJudgement })[kind](c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE, attacker.dir);
+      if (!roofOver(Math.round(x), Math.round(y))) ({ claws: drawClawing, dds: drawSwipes, godsword: drawJudgement, scythe: drawReap })[kind](c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE, attacker.dir);
     }
     const player = game.players.get(target);
     if (!player) continue;
     const { x, y } = position(player, now);
     if (roofOver(Math.round(x), Math.round(y))) continue;
+    if (kind in SHOT && attacker && !still) {
+      const from = position(attacker, now);
+      const spots = [from.x, from.y, x, y].map((n, i) => (i % 2 ? sy(n * TILE - 10) : sx(n * TILE)));
+      if (!roofOver(Math.round(from.x), Math.round(from.y))) ({ shadow: drawSun, twistedbow: drawTwistedArrow })[kind](c, age, ...spots, scale / FINE, attacker.dir);
+    }
     if (kind === "voidwaker" && !still) drawVoid(c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE);
     hits.forEach((hit, i) => {
       const since = age - SPEC_HITS[kind][i] * SPEC_SECONDS;
       if (since < 0 || since >= 1.2) return;
-      const [a, b] = hits.length === 1 ? [0, 0] : hits.length === 2 ? [[-5, -3], [5, 3]][i] : [[0, -7], [-7, 0], [7, 0], [0, 7]][i];
+      const [a, b] = hits.length === 1 ? [0, 0] : hits.length === 2 ? [[-5, -3], [5, 3]][i] : hits.length === 3 ? [[0, -6], [-7, 3], [7, 3]][i] : [[0, -7], [-7, 0], [7, 0], [0, 7]][i];
       drawHit(c, hit, sx(x * TILE + 8 + a), sy(y * TILE + 3 + b), (scale / FINE) * 0.75, since, best[i]);
     });
   }
@@ -2923,7 +2933,7 @@ $("game").addEventListener("contextmenu", (event) => {
     ...(thing ? [option(thing.verb, thing.name, () => goAndDo(thing, spot))] : []),
     ...(game.you.killWait ? [] : people.filter((p) => game.you.targets.some(({ id }) => id === p.id))).map(({ id, name }) => option("Attack", name, () => send({ type: "kill", id }))),
     ...(!game.you.barrage || game.you.barrage.used || game.you.barrage.seconds ? [] : people.filter((p) => game.you.barrage.targets.some(({ id }) => id === p.id))).map(({ id, name }) => option("Ice barrage", name, () => send({ type: "freeze", id }))),
-    ...(game.state.phase === "lobby" && myGear()?.weapon in SPEC_HITS ? people : []).map(({ id, name }) => option("Spec", name, () => send({ type: "spec", id }))),
+    ...(game.state.phase === "lobby" && myGear()?.weapon in SPEC_HITS ? people : []).map(({ id, name }) => option(JUST_ATTACKS.includes(myGear().weapon) ? "Attack" : "Spec", name, () => send({ type: "spec", id }))),
     ...people.map(({ id, name }) => option("Follow", name, () => send({ type: "follow", id }))),
     option("Walk here", "", () => walkTo(spot)),
     option("Cancel", "", () => {}),

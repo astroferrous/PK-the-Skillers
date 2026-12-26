@@ -26,8 +26,8 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Dragon dagger: kill a skiller from behind. Dragon scimitar and abyssal whip: kill a skiller. Armadyl godsword: kill 5.
   - Ancient staff: kill a skiller in a teleblocked place. Voidwaker: report your own kill.
   - Anti-dragon shield: get burned by the dragon as a skiller. Dragon defender: be alive when a game ends. Elysian spirit shield: do that 3 times.
-  - Dragon claws: enter a secret code under Skill progress.
-- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield and one cape. The godsword and the claws take both hands, so they rule out a shield.
+  - Dragon claws: enter a secret code under Skill progress. Scythe of vitur, Tumeken's shadow and twisted bow: enter another.
+- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield and one cape. The godsword, claws, scythe, shadow and twisted bow take both hands, so they rule out a shield.
 - All of that counts in games with bots. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress. An admin code, typed in under Skill progress, unlocks everything. Only hashes of the codes are kept, in `progress.py`.
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of. Two people who follow each other dance round and round, as in the real thing.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
@@ -58,7 +58,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - The world map (W) fills the screen, with every building named, your next steps and where you are. Click it to walk. It never shows anyone else. In a meeting it only shows the rooms, and where you were when it was called.
 - Sound can be muted (M) or turned down with the slider. The browser remembers both. Footsteps, emotes, kills, repairs and teleblocks get quieter with distance, and cannot be heard from far away. You only hear people you can see, so that sounds give nothing away. Alarms, the bell and the dragon reach everyone.
 
-In the lobby, everyone can pick an outfit that nobody else is wearing or design their own, do any of the tasks for fun, use the trapdoors and, with the ancient staff, cast ice barrage on each other (Z for the nearest, or right-click someone), which only looks real there. With the dragon claws, dragon dagger, voidwaker or Armadyl godsword, right-click someone and choose Spec to run up and use its special attack on them, also only for show. Those do not count towards the game.
+In the lobby, everyone can pick an outfit that nobody else is wearing or design their own, do any of the tasks for fun, use the trapdoors and, with the ancient staff, cast ice barrage on each other (Z for the nearest, or right-click someone), which only looks real there. With the dragon claws, dragon dagger, voidwaker or Armadyl godsword, right-click someone and choose Spec to run up and use its special attack on them, also only for show. The scythe of vitur, Tumeken's shadow and twisted bow have Attack there instead, and the last two shoot from a distance. Those do not count towards the game.
 
 ### Lobby settings
 

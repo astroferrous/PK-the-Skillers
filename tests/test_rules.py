@@ -1686,7 +1686,7 @@ def test_jads_attack_is_only_seen_from_near_him():
     assert lobby.state_for(far)["boss"]["attack"] is None
 
 
-@pytest.mark.parametrize("weapon, hits", [("claws", 4), ("dds", 2), ("voidwaker", 1), ("godsword", 1)])
+@pytest.mark.parametrize("weapon, hits", [("claws", 4), ("dds", 2), ("voidwaker", 1), ("godsword", 1), ("scythe", 3), ("shadow", 1), ("twistedbow", 1)])
 def test_each_weapon_has_a_spec_of_its_own(weapon, hits):
     lobby = Lobby("TEST", MAP)
     a, b = lobby.join("A"), lobby.join("B")
@@ -1719,6 +1719,9 @@ def test_only_the_hardest_hits_get_the_max_splat():
         ("voidwaker", [105], [True]),
         ("voidwaker", [104], [False]),
         ("godsword", [85], [True]),
+        ("scythe", [50, 24, 12], [True, False, True]),
+        ("shadow", [75], [True]),
+        ("twistedbow", [89], [False]),
     ):
         assert game.best_hits(kind, hits) == best
     # Those really are the most that each can do.
@@ -1727,3 +1730,35 @@ def test_only_the_hardest_hits_get_the_max_splat():
         rolls = [(hits := roll(), game.best_hits(kind, hits)) for _ in range(20000)]
         most = max(max(hits) for hits, _ in rolls)
         assert any(best[hits.index(most)] for hits, best in rolls if most in hits)
+
+
+@pytest.mark.parametrize("weapon, reach", [("shadow", 8), ("twistedbow", 10), ("scythe", 1)])
+def test_the_shadow_and_twisted_bow_shoot_from_a_distance(weapon, reach):
+    lobby = Lobby("TEST", MAP)
+    a, b = lobby.join("A"), lobby.join("B")
+    row = next(
+        [(x + i, y) for i in range(13)]
+        for y in range(lobby.map.height)
+        for x in range(lobby.map.width - 13)
+        if all(lobby.map.is_open(x + i, y) and (x + i, y) in lobby.map.sight_from(x, y, 12) for i in range(13)) and len(lobby.map.find_path((x, y), (x + 12, y))) == 12
+    )
+    put(a, *row[0])
+    put(b, *row[12])
+    a.gear = {"weapon": weapon, "shield": None, "cape": 0}
+    lobby.spec(a, b.id)
+    for _ in range(20):
+        lobby.tick()
+        if lobby.specs:
+            break
+    assert lobby.specs and 1 <= game.apart(a.tile, b.tile) <= reach
+    if reach > 1:
+        assert game.apart(a.tile, b.tile) >= reach - 2  # As soon as they can
+    assert a.facing == (1, 0)
+    if reach > 1:
+        # And from the spot if they are near enough already
+        for _ in range(game.SPEC_LENGTH + 1):
+            lobby.tick()
+        here = a.tile
+        lobby.spec(a, b.id)
+        lobby.tick()
+        assert a.tile == here and lobby.specs

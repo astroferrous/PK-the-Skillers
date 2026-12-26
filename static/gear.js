@@ -21,8 +21,9 @@ function dress(outfit, gear) {
 // lean: how far it tips outwards, in degrees, and leanSide the same seen from
 // the side. ahead: how far in front it is held then. size: of it in the hand.
 // icon: where the hand goes in its 32 by 32 picture, which way it points there,
-// and its size. Or picture draws that. bothHands: how far down the grip the
-// other hand goes. pair: one on each hand, pointing the way the arm does.
+// its size, and -1 to
+// mirror it. Or picture draws that. bothHands: how far down the grip the
+// other hand goes. pull: how far back a bow is drawn, up to 1. pair: one on each hand, pointing the way the arm does.
 const GEAR = {
   dds: {
     // Held upside down, with the blade down and behind
@@ -159,6 +160,81 @@ const GEAR = {
       line("#e8604a", [-1, -2], [2, -2], 1);
     },
   },
+  scythe: {
+    lean: 5,
+    leanSide: 9,
+    icon: [23, 21, 38, 0.6, -1],
+    draw({ shape, line }) {
+      // A crooked black pole with a red spur at the foot
+      const pole = [[-15, -1], [-6, 0], [4, 0], [11, -1.5], [18, -0.5], [25, -2], [30, -1]];
+      pole.slice(1).forEach((to, i) => line("#2b272c", pole[i], to, i < 2 ? 2 : 3));
+      pole.slice(1).forEach(([a, w], i) => line("#5d565f", [pole[i][0], pole[i][1] - 0.6], [a, w - 0.6], 1));
+      shape("#a3221c", [-15, -2], [-12, -1], [-12, 1], [-13, 5], [-16, 2]);
+      // The red eye, and spikes below the blade
+      shape("#4a434d", [8, -4], [15, -4], [16, 1], [12, 3], [7, 1]);
+      shape("#c02a22", [9.5, -2.6], [13.5, -2.6], [13.5, 0.6], [9.5, 0.6]);
+      for (const a of [18, 22]) shape("#a3221c", [a, 0], [a + 2.5, 0], [a - 0.5, 4.5]);
+      // The blade: one long curve, bright along the inside
+      shape("#5a5158", [25, -4], [31, -3], [34, 3], [34, 11], [31, 20], [24, 28], [15, 33], [22, 25], [26, 17], [27, 9], [25, 3]);
+      shape("#a89da3", [25, 0], [29, 2], [31, 9], [29.5, 18], [23.5, 26.5], [15, 33], [22, 25], [26, 17], [27, 9], [25, 3]);
+      shape("#e6dfe2", [26, 5], [28, 9], [27, 17], [22.5, 25.5], [15, 33], [22, 25], [26, 17], [27, 9]);
+    },
+  },
+  shadow: {
+    lean: 20,
+    leanSide: 18,
+    bothHands: 8,
+    icon: [12, 20, 45, 0.62],
+    draw({ shape, line }) {
+      // Black, banded in red and gold
+      line("#1d191b", [-17, 0], [21, 0], 3);
+      line("#4a4246", [-16, -0.8], [20, -0.8], 1);
+      for (const a of [-13, -2, 12]) line("#b3241a", [a, 0], [a + 2, 0], 3);
+      for (const a of [-17, -6, 8, 18]) shape("#e0a020", [a - 1, -2], [a + 1.5, -2], [a + 1.5, 2], [a - 1, 2]);
+      // Two wings of gold and red, one longer, cradling a black sun
+      shape("#b3241a", [18, 1], [21, 6], [27, 9.5], [36, 9], [29, 6], [24, 2]);
+      shape("#f0b428", [19, 1], [22, 4.5], [28, 7], [36, 9], [29, 5], [24, 1]);
+      shape("#b3241a", [18, -1], [21, -6], [26, -8.5], [31, -8], [27, -5], [23, -2]);
+      shape("#f0b428", [19, -1], [22, -4.5], [26, -6.5], [31, -8], [27, -4.5], [23, -1]);
+      for (let i = 0; i < 8; i++) {
+        const turn = (i * Math.PI) / 4;
+        line("#ffd23f", [27, 0], [27 + 5.5 * Math.cos(turn), 5.5 * Math.sin(turn)], 1);
+      }
+      const round = (r) => Array.from({ length: 8 }, (_, i) => [27 + r * Math.cos(((i + 0.5) * Math.PI) / 4), r * Math.sin(((i + 0.5) * Math.PI) / 4)]);
+      shape("#e0a020", ...round(4.4));
+      shape("#17110f", ...round(3.2));
+      // An ember floating over it
+      shape("#e8641a", [35, -1.8], [38.5, -1.8], [38.5, 1.8], [35, 1.8]);
+      shape("#ffc04a", [36, -1], [37.5, -1], [37.5, 0.6], [36, 0.6]);
+    },
+  },
+  twistedbow: {
+    lean: 54,
+    leanSide: 62,
+    icon: [17.5, 17.5, 45, 0.72],
+    draw({ shape, line, pull = 0 }) {
+      const nock = [0, -6 - 8 * pull];
+      const limb = [[0, 0], [4, 1.5], [8, 3.5], [12, 2.5], [15, -1], [18, -3.5], [21, -4]];
+      for (const way of [-1, 1]) {
+        const at = ([a, w]) => [a * way, w];
+        line("#93a51f", at([18, -5]), nock, 1);
+        // Two strands, dark and pale, wound round each other
+        limb.slice(1).forEach((to, i) => line("#2f2d33", at(limb[i]), at(to), 4));
+        limb.slice(1).forEach((to, i) => line(i % 2 ? "#6d6a73" : "#c9c6cd", at(limb[i]), at(to), 2));
+        // A curl at the end, and green shoots
+        line("#2f2d33", at([21, -4]), at([23.5, -1.5]), 2);
+        line("#6d6a73", at([23.5, -1.5]), at([21.5, 0.5]), 1);
+        shape("#8fd12a", at([16.5, -4]), at([20, -8.5]), at([19.5, -4]));
+        shape("#8fd12a", at([9, 4.5]), at([13, 7]), at([11.5, 3]));
+      }
+      shape("#1f1d22", [-3, -1.4], [3, -1.4], [3, 1.8], [-3, 1.8]);
+      if (pull) {
+        line("#8a5a2c", nock, [0, nock[1] + 18], 1);
+        shape("#c0281c", [-1.6, nock[1] + 17], [0, nock[1] + 22], [1.6, nock[1] + 17]);
+        shape("#8fd12a", [-1.6, nock[1]], [1.6, nock[1]], [0, nock[1] + 4]);
+      }
+    },
+  },
   antidragon: { shield: true, wide: 13, size: 1.4, icon: 1.55, draw({ block, scratch }) {
     block("#8b8b98", 0, 0, 13, 17);
     block("#e08a1c", 1, 1, 11, 15);
@@ -199,13 +275,14 @@ const GEAR = {
 };
 
 // A weapon in a hand at x, y. way: 1 with outwards to the right, -1 to the left.
-function drawWeapon({ poly, line }, key, x, y, way, lean = GEAR[key].lean, size = GEAR[key].size ?? 1) {
+function drawWeapon({ poly, line }, key, x, y, way, lean = GEAR[key].lean, size = GEAR[key].size ?? 1, pull = 0) {
   const turn = (lean * Math.PI) / 180;
   const at = ([a, w]) => [x + way * size * (a * Math.sin(turn) + w * Math.cos(turn)), y + size * (w * Math.sin(turn) - a * Math.cos(turn))];
   const stroke = (color, from, to, thick) => line(color, ...at(from), ...at(to), thick);
   GEAR[key].draw({
     shape: (color, ...points) => poly(color, ...points.map(at)),
     line: stroke,
+    pull,
     ring(color, a, w, r) {
       const round = Array.from({ length: 9 }, (_, i) => [a + r * Math.cos((i * Math.PI) / 4), w + r * Math.sin((i * Math.PI) / 4)]);
       round.slice(1).forEach((to, i) => stroke(color, round[i], to, 2));
@@ -231,7 +308,7 @@ function gearPicture(key) {
     gearPictures.set(key, drawing(32, 32, (p) => {
       if (picture) picture(p);
       else if (wide) drawShield(p, key, 16, 16, 1, icon);
-      else drawWeapon(p, key, icon[0], icon[1], 1, icon[2], icon[3]);
+      else drawWeapon(p, key, icon[0], icon[1], icon[4] ?? 1, icon[2], icon[3]);
     }));
   }
   return gearPictures.get(key);

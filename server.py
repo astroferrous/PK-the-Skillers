@@ -114,7 +114,7 @@ async def unlock(client, app, message):
     token = None
     if what:
         counts = client.player.skills if client.player else progress.read(message.get("progress"))
-        (progress.unlock_all if what == "everything" else progress.unlock_claws)(counts)
+        progress.unlock(counts, what)
         token = progress.sign(counts)
     await client.ws.send_json({"type": "unlocked", "progress": token, "what": what})
 
