@@ -1,0 +1,371 @@
+"use strict";
+// Every sound is made here in code. Each one is a function of a small set of
+// tools, so it can be played live or checked without speakers.
+
+// from and to are pitches in hertz, at and long are in seconds.
+function soundTools(audio, out, start) {
+  const shape = (at, long, volume, attack = 0.005) => {
+    const gain = audio.createGain();
+    gain.gain.setValueAtTime(0.0001, start + at);
+    gain.gain.exponentialRampToValueAtTime(volume, start + at + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + at + long);
+    gain.connect(out);
+    return gain;
+  };
+  return {
+    tone(type, from, to, at, long, volume = 0.2, attack) {
+      const wave = audio.createOscillator();
+      wave.type = type;
+      wave.frequency.setValueAtTime(from, start + at);
+      wave.frequency.exponentialRampToValueAtTime(to, start + at + long);
+      wave.connect(shape(at, long, volume, attack));
+      wave.start(start + at);
+      wave.stop(start + at + long);
+    },
+    // Hiss, muffled or thinned out by a filter
+    noise(filter, from, to, at, long, volume = 0.2, attack) {
+      const length = Math.ceil(audio.sampleRate * long);
+      const buffer = audio.createBuffer(1, length, audio.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+      const source = audio.createBufferSource();
+      source.buffer = buffer;
+      const pass = audio.createBiquadFilter();
+      pass.type = filter;
+      pass.frequency.setValueAtTime(from, start + at);
+      pass.frequency.exponentialRampToValueAtTime(to, start + at + long);
+      source.connect(pass);
+      pass.connect(shape(at, long, volume, attack));
+      source.start(start + at);
+    },
+  };
+}
+
+const tune = (tone, type, notes, each, volume) =>
+  notes.forEach((note, i) => note && tone(type, note, note, i * each, each * 1.8, volume));
+
+const SOUNDS = {
+  // Footsteps, by what is underfoot. No two in a row are quite alike.
+  stepGrass({ noise }) {
+    noise("bandpass", 2600 + Math.random() * 900, 1500, 0, 0.13, 0.32, 0.04);
+    noise("lowpass", 350, 180, 0.02, 0.07, 0.25);
+  },
+  stepDirt: ({ noise }) => noise("lowpass", 520 + Math.random() * 200, 180, 0, 0.09, 0.8),
+  stepSand({ noise }) {
+    noise("highpass", 3800 + Math.random() * 800, 5200, 0, 0.17, 0.1, 0.06);
+    noise("bandpass", 900, 500, 0, 0.12, 0.18, 0.03);
+  },
+  stepSoil({ noise, tone }) {
+    noise("lowpass", 420 + Math.random() * 80, 160, 0, 0.15, 0.7, 0.03);
+    noise("bandpass", 650, 1100, 0.07, 0.08, 0.3, 0.03); // A squelch as the foot comes up
+    tone("sine", 150, 70, 0, 0.1, 0.16, 0.02);
+  },
+  stepStone({ noise, tone }) {
+    noise("bandpass", 1700 + Math.random() * 400, 1100, 0, 0.04, 0.8);
+    tone("triangle", 240, 130, 0, 0.05, 0.1);
+  },
+  stepWood({ noise, tone }) {
+    tone("triangle", 175 + Math.random() * 35, 95, 0, 0.11, 0.24);
+    noise("bandpass", 700, 400, 0, 0.05, 0.25);
+  },
+  stepRock({ noise }) {
+    for (const at of [0, 0.035, 0.08]) noise("bandpass", 1300 + Math.random() * 1500, 900, at, 0.04, 0.3);
+  },
+  stepTile({ noise, tone }) {
+    noise("highpass", 3000, 2200, 0, 0.025, 0.25);
+    tone("sine", 900 + Math.random() * 120, 700, 0, 0.05, 0.09);
+    tone("sine", 900, 700, 0.09, 0.05, 0.025); // A little echo
+  },
+  // Activities
+  woodcutting({ noise, tone }) {
+    noise("bandpass", 1400, 500, 0, 0.09, 0.5);
+    tone("triangle", 190, 90, 0, 0.12, 0.3);
+  },
+  mining({ tone, noise }) {
+    tone("square", 1700, 1500, 0, 0.06, 0.08);
+    tone("triangle", 2600, 2400, 0, 0.16, 0.12);
+    noise("highpass", 3000, 2000, 0, 0.05, 0.2);
+  },
+  smithing({ tone }) {
+    tone("triangle", 1250, 1230, 0, 0.45, 0.2);
+    tone("sine", 3130, 3100, 0, 0.3, 0.1);
+    tone("square", 420, 200, 0, 0.05, 0.12);
+  },
+  heat: ({ noise }) => noise("lowpass", 300, 1400, 0, 0.3, 0.3, 0.12),
+  fishing({ noise, tone }) {
+    noise("bandpass", 700, 2200, 0, 0.25, 0.3);
+    tone("sine", 500, 1100, 0.05, 0.12, 0.12);
+  },
+  cooking: ({ noise }) => noise("highpass", 3500, 5500, 0, 0.35, 0.16, 0.03),
+  prayer: ({ tone }) => [523, 784].forEach((note, i) => tone("sine", note, note, i * 0.07, 0.4, 0.14)),
+  agility: ({ tone }) => tone("sine", 260, 620, 0, 0.16, 0.22),
+  firemaking({ noise }) {
+    noise("lowpass", 400, 1800, 0, 0.35, 0.35, 0.08);
+    noise("highpass", 4000, 3000, 0.1, 0.05, 0.12);
+  },
+  herbs: ({ noise }) => noise("highpass", 2500, 4500, 0, 0.12, 0.2, 0.03),
+  potion: ({ tone }) => [0, 0.08, 0.15].forEach((at, i) => tone("sine", 320 + i * 130, 620 + i * 160, at, 0.09, 0.18)),
+  attack({ noise, tone }) {
+    noise("bandpass", 2600, 900, 0, 0.1, 0.35);
+    tone("triangle", 1900, 1700, 0.07, 0.14, 0.12);
+  },
+  strength({ noise, tone }) {
+    tone("triangle", 120, 40, 0, 0.35, 0.5);
+    noise("lowpass", 1600, 200, 0.02, 0.4, 0.5);
+    for (const at of [0.16, 0.25, 0.31]) noise("bandpass", 900, 500, at, 0.06, 0.3);
+  },
+  // A blow landing on a shield, and one being shown
+  defence({ noise, tone }) {
+    noise("bandpass", 900, 400, 0, 0.08, 0.5);
+    tone("triangle", 620, 560, 0, 0.22, 0.2);
+  },
+  swing: ({ noise }) => noise("bandpass", 600, 2400, 0, 0.18, 0.4, 0.06),
+  hitpoints({ noise, tone }) {
+    for (const at of [0, 0.12]) noise("bandpass", 1300, 700, at, 0.07, 0.4);
+    tone("sine", 440, 660, 0.2, 0.2, 0.14);
+  },
+  ranged({ tone, noise }) {
+    tone("sawtooth", 240, 120, 0, 0.12, 0.14);
+    noise("highpass", 2500, 5000, 0.03, 0.15, 0.14);
+    tone("triangle", 210, 110, 0.2, 0.1, 0.4);
+  },
+  magic({ tone }) {
+    [660, 880, 1320].forEach((note, i) => tone("sine", note, note * 1.25, i * 0.05, 0.25, 0.1));
+  },
+  runecraft({ tone, noise }) {
+    tone("sine", 196, 392, 0, 0.5, 0.2, 0.08);
+    tone("sine", 587, 784, 0.1, 0.45, 0.12, 0.08);
+    noise("highpass", 4000, 7000, 0.1, 0.4, 0.06, 0.1);
+  },
+  // A stone being turned over
+  turn: ({ noise }) => noise("lowpass", 900, 400, 0, 0.1, 0.45, 0.02),
+  construction({ noise, tone }) {
+    for (const at of [0, 0.14]) {
+      noise("bandpass", 1100, 500, at, 0.06, 0.45);
+      tone("triangle", 330, 180, at, 0.08, 0.3);
+    }
+  },
+  thieving({ tone, noise }) {
+    noise("highpass", 3500, 2500, 0, 0.03, 0.3);
+    tone("square", 1400, 1100, 0.03, 0.04, 0.07);
+  },
+  crafting: ({ noise }) => [0, 0.09].forEach((at) => noise("bandpass", 2400, 3600, at, 0.07, 0.25, 0.03)),
+  fletching({ noise, tone }) {
+    noise("bandpass", 1800, 3200, 0, 0.16, 0.3, 0.05);
+    tone("triangle", 500, 420, 0.14, 0.06, 0.15);
+  },
+  slayer({ tone, noise }) {
+    noise("highpass", 4000, 1200, 0, 0.12, 0.25);
+    tone("sawtooth", 210, 60, 0.05, 0.4, 0.16);
+  },
+  hunter({ noise, tone }) {
+    noise("lowpass", 1500, 300, 0, 0.09, 0.6);
+    for (const at of [0.14, 0.24]) tone("sine", 1300, 1900, at, 0.08, 0.12);
+  },
+  rustle: ({ noise }) => noise("highpass", 2200, 3800, 0, 0.22, 0.14, 0.08),
+  sailing({ noise }) {
+    noise("lowpass", 400, 1200, 0, 0.3, 0.35, 0.12);
+    noise("lowpass", 1100, 300, 0.28, 0.35, 0.3, 0.05);
+  },
+  crash({ noise, tone }) {
+    noise("lowpass", 1400, 150, 0, 0.4, 0.7);
+    tone("triangle", 110, 50, 0, 0.3, 0.4);
+  },
+  wrong: ({ tone }) => tone("sawtooth", 170, 110, 0, 0.22, 0.13),
+  done: ({ tone }) => tune(tone, "triangle", [523, 659, 784, 1047], 0.09, 0.2),
+  // Game events
+  start: ({ tone }) => tune(tone, "triangle", [392, 392, 587, 784], 0.13, 0.2),
+  startPker({ tone }) {
+    tone("sawtooth", 98, 98, 0, 0.9, 0.12, 0.05);
+    tone("sawtooth", 104, 104, 0.25, 0.9, 0.12, 0.05);
+  },
+  kill({ noise, tone }) {
+    noise("highpass", 5000, 1500, 0, 0.12, 0.25);
+    tone("triangle", 150, 45, 0.06, 0.3, 0.4);
+  },
+  death: ({ tone }) => tune(tone, "triangle", [392, 370, 349, 262], 0.2, 0.22),
+  trapdoor({ tone, noise }) {
+    tone("sawtooth", 130, 210, 0, 0.25, 0.08, 0.05);
+    noise("lowpass", 700, 150, 0.25, 0.15, 0.6);
+  },
+  bell({ tone }) {
+    for (const at of [0, 0.55]) {
+      tone("sine", 880, 875, at, 1, 0.22);
+      tone("sine", 1760 * 1.2, 1760 * 1.19, at, 0.6, 0.1);
+    }
+  },
+  report: ({ tone }) => tune(tone, "square", [440, 330, 440, 330], 0.15, 0.09),
+  voting: ({ tone }) => tune(tone, "triangle", [587, 880], 0.14, 0.2),
+  vote({ noise, tone }) {
+    noise("lowpass", 1200, 300, 0, 0.06, 0.4);
+    tone("sine", 700, 700, 0.02, 0.09, 0.12);
+  },
+  hurry: ({ tone }) => tone("square", 990, 990, 0, 0.05, 0.05),
+  // Sabotage
+  lights({ tone, noise }) {
+    tone("sawtooth", 420, 40, 0, 1, 0.13);
+    noise("lowpass", 900, 80, 0, 0.9, 0.3);
+  },
+  roar({ tone, noise }) {
+    noise("lowpass", 250, 700, 0, 1.3, 0.9, 0.25);
+    tone("sawtooth", 95, 48, 0, 1.3, 0.25, 0.2);
+    tone("sawtooth", 70, 41, 0, 1.3, 0.2, 0.2);
+  },
+  teleblock({ tone, noise }) {
+    tone("sawtooth", 180, 900, 0, 0.18, 0.09, 0.03);
+    tone("sine", 1200, 240, 0.16, 0.5, 0.16);
+    noise("bandpass", 3000, 600, 0.12, 0.4, 0.12, 0.05);
+  },
+  alarm: ({ tone }) => tune(tone, "square", [620, 465], 0.18, 0.05),
+  safe: ({ tone }) => tune(tone, "sine", [440, 554, 659], 0.12, 0.2),
+  // Scenes, timed to match the drawings
+  fire(tools) {
+    SOUNDS.roar(tools);
+    tools.noise("lowpass", 500, 2200, 1.2, 1.9, 0.9, 0.2);
+    tools.noise("bandpass", 1500, 900, 1.3, 1.7, 0.3, 0.2);
+    tools.noise("highpass", 3500, 5000, 3.1, 1.2, 0.08, 0.1);
+  },
+  victory({ tone, noise }) {
+    tune(tone, "triangle", [523, 523, 523, 659, 0, 587, 659, 784, 0, 784, 880, 1047], 0.15, 0.2);
+    tune(tone, "sine", [262, 0, 0, 330, 0, 294, 330, 392, 0, 392, 440, 523], 0.15, 0.16);
+    for (let i = 0; i < 12; i++) {
+      noise("lowpass", 1800, 200, 0.7 + i * 0.5, 0.35, 0.22); // One pop for each firework
+    }
+  },
+  defeat({ tone }) {
+    tune(tone, "sawtooth", [196, 185, 175, 131], 0.3, 0.11);
+    tone("triangle", 65, 62, 1.2, 1.4, 0.3, 0.05);
+  },
+};
+
+// What each letter of the map's floor sounds like
+const SURFACES = {
+  Grass: "gl",
+  Dirt: "p",
+  Sand: "a",
+  Soil: "e",
+  Stone: "bqwsr",
+  Wood: "dk",
+  Rock: "mx",
+  Tile: "chyn",
+};
+function stepSound(map, [x, y]) {
+  if ("xyzuvw".includes(map.objects[y][x])) return "stepWood"; // A trapdoor
+  return "step" + Object.keys(SURFACES).find((name) => SURFACES[name].includes(map.floor[y][x]));
+}
+
+const sound = {
+  audio: null,
+  playing: null, // The scene being played, so that skipping it stops the sound
+  on: localStorage.getItem("sound") !== "off",
+  // Browsers only allow sound after a click or a key.
+  wake() {
+    if (!this.on) return;
+    this.audio ??= new AudioContext();
+    if (this.audio.state === "suspended") this.audio.resume();
+  },
+  play(name, volume = 1) {
+    if (!this.on || this.audio?.state !== "running") return null;
+    const out = this.audio.createGain();
+    out.gain.value = volume * 0.7;
+    out.connect(this.audio.destination);
+    SOUNDS[name](soundTools(this.audio, out, this.audio.currentTime + 0.01));
+    return out;
+  },
+  scene(name) {
+    this.hush();
+    this.playing = this.play(name);
+  },
+  hush() {
+    this.playing?.disconnect();
+    this.playing = null;
+  },
+  toggle() {
+    this.on = !this.on;
+    localStorage.setItem("sound", this.on ? "on" : "off");
+    if (this.on) this.wake();
+    else {
+      this.audio?.close();
+      this.audio = this.playing = null;
+    }
+  },
+};
+for (const event of ["pointerdown", "keydown"]) addEventListener(event, () => sound.wake());
+
+// How far along a task is, in whatever it counts
+const taskProgress = (t) =>
+  t.kind === "cooking"
+    ? t.fish.filter((f) => f === "taken").length
+    : t.kind === "potion"
+      ? t.made * 10 + t.added
+      : (t.chopped ?? t.mined ?? t.caught ?? t.jumped ?? t.blocked ?? t.done ?? t.hits ?? t.picked);
+const MISTAKES = ["broke", "wrong", "cold", "melted", "spoiled", "fell", "hit"]; // "hit" is good news for a smith
+
+// The newer tasks count their right and wrong moves.
+function drillSound(was, task) {
+  if (task.bad > was.bad) return task.kind === "sailing" ? "crash" : "wrong";
+  if (task.good > was.good) return task.kind;
+  if (task.kind === "defence" && task.move && !was.move) return "swing";
+  if (task.kind === "hunter" && task.swaps > was.swaps) return "rustle";
+  if (task.kind === "runecraft" && task.stones.filter(Boolean).length > was.stones.filter(Boolean).length) return "turn";
+  return null;
+}
+
+function taskSound(was, task) {
+  if (task.good !== undefined) return drillSound(was, task);
+  const change = taskProgress(task) - taskProgress(was);
+  const slip = MISTAKES.includes(task.last) && !(task.kind === "smithing" && task.last === "hit");
+  if (change > 0) return task.kind;
+  if (change < 0 || (slip && was.last !== task.last)) return "wrong";
+  if (task.kind === "cooking" && task.fish.some((f, i) => f === "burnt" && was.fish[i] !== "burnt")) return "wrong";
+  if (task.kind === "smithing" && task.heat > was.heat) return "heat";
+  if (task.kind === "fishing" && task.using && !was.using && task.using !== task.right) return "wrong";
+  return null;
+}
+
+// Compares two states in a row, and says what should be heard. It only knows
+// what the server lets this player see, so sounds give nothing away.
+function soundsFor(before, state, id) {
+  const heard = [];
+  const { you, phase } = state;
+  const was = before.you;
+  const at = (s) => s.players.find((p) => p.id === id);
+  if (phase === "play" && before.phase === "lobby") heard.push(you.imposter ? "startPker" : "start");
+  if (phase === "meeting" && before.phase === "play") heard.push(state.meeting.includes("bell") ? "bell" : "report");
+  if (state.voting && !before.voting) heard.push("voting");
+  if (phase === "meeting") {
+    const votes = (s) => s.roster.filter((r) => r.voted).length;
+    if (votes(state) > votes(before)) heard.push("vote");
+    if (state.voting && !you.voted && you.alive && state.seconds <= 5 && state.seconds < before.seconds) heard.push("hurry");
+  }
+  if (phase === "over" && before.phase !== "over" && state.winner === "imposters") heard.push("defeat");
+  if (phase === "play" && before.phase === "play") {
+    if (was.alive && !you.alive) heard.push("death");
+    else if (state.bodies.some((b) => before.players.some((p) => p.id === b.id && !p.ghost) && !before.bodies.some((o) => o.id === b.id))) heard.push("kill");
+    const [now, then] = [state.sabotage, before.sabotage];
+    if (now && !then) heard.push(now.kind === "dragon" ? "roar" : "lights");
+    else if (now && now.left.length < then.left.length) heard.push(now.kind === "dragon" ? "smithing" : "firemaking");
+    else if (now?.kind === "dragon" && state.tick % 3 === 0) heard.push("alarm");
+    if (then && !now) heard.push("safe");
+  }
+  if (phase === before.phase && you.trapdoorWait > was.trapdoorWait) heard.push("trapdoor");
+  const parts = (y) => y.tasks.reduce((sum, t) => sum + t.done, 0);
+  const forFun = state.chat.some((line) => !line.name && line.text.startsWith("Task finished"));
+  if ((phase === before.phase && parts(you) > parts(was)) || forFun) heard.push("done");
+  else if (you.task && was.task?.kind === you.task.kind) {
+    const name = taskSound(was.task, you.task);
+    if (name) heard.push(name);
+  }
+  if (state.teleblock && !before.teleblock) heard.push("teleblock");
+  return heard;
+}
+
+function playSounds(before, state) {
+  for (const name of soundsFor(before, state, game.id)) sound.play(name);
+  // Two steps in a tick when running
+  const { steps = [] } = state.players.find((p) => p.id === game.id) ?? {};
+  steps.forEach((tile, i) => {
+    const name = stepSound(game.map, tile);
+    setTimeout(() => sound.play(name, game?.you.alive ? 1 : 0.4), 300 * i);
+  });
+}

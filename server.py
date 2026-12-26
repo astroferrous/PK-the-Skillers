@@ -1,0 +1,267 @@
+"""Web server: serves the page and carries messages between players and lobbies.
+
+Run with: python server.py
+It only listens on this computer.
+"""
+
+import argparse
+import asyncio
+import json
+import time
+from collections import Counter
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from aiohttp import WSMsgType, web
+
+from game import SETTINGS, TICK_SECONDS, GameError, GameMap, Lobbies
+
+STATIC = Path(__file__).with_name("static")
+LOBBIES = web.AppKey("lobbies", Lobbies)
+CLIENTS = web.AppKey("clients", set)
+TRIES = web.AppKey("tries", dict)
+
+TAKEN_OVER = 4001  # Tells a page that its player has moved to another one
+MAX_CONNECTIONS = 500
+MAX_CONNECTIONS_EACH = 20  # Per address, so one household can still play together
+
+
+class Allowance:
+    """Allows a burst of actions, then a steady rate."""
+
+    def __init__(self, burst, per_second):
+        self.burst = self.left = burst
+        self.per_second = per_second
+        self.checked = time.monotonic()
+
+    def refill(self):
+        now = time.monotonic()
+        self.left = min(self.burst, self.left + (now - self.checked) * self.per_second)
+        self.checked = now
+        return self.left
+
+    def use(self):
+        if self.refill() < 1:
+            return False
+        self.left -= 1
+        return True
+
+
+def address_of(request):
+    # A Cloudflare Tunnel connects from this computer and names the real
+    # visitor in a header. Anyone else could fake that header, so ignore it.
+    if request.remote in ("127.0.0.1", "::1"):
+        return request.headers.get("CF-Connecting-IP", request.remote)
+    return request.remote
+
+
+def may_try(app, address):
+    """Limits creating and joining, which also stops guessing at codes."""
+    tries = app[TRIES]
+    if len(tries) > 1000:
+        for key in [k for k, a in tries.items() if a.refill() >= a.burst]:
+            del tries[key]
+    return tries.setdefault(address, Allowance(burst=20, per_second=1 / 3)).use()
+
+
+class Client:
+    def __init__(self, ws, address):
+        self.ws = ws
+        self.address = address
+        self.messages = Allowance(burst=30, per_second=10)
+        self.chats = Allowance(burst=4, per_second=0.5)
+        self.lobby = None
+        self.player = None
+        self.ready = False  # True once the welcome has been sent
+        self.sending = None
+        self.closing = None
+
+    def send_state(self):
+        # Skip a tick for a slow connection rather than hold up everyone else.
+        if self.sending is None or self.sending.done():
+            state = self.lobby.state_for(self.player)
+            state["chat"], self.player.inbox = self.player.inbox, []
+            self.sending = asyncio.create_task(self._send(state))
+
+    async def _send(self, message):
+        try:
+            await self.ws.send_json(message)
+        except ConnectionError:
+            pass  # The socket handler cleans up.
+
+
+async def handle(client, app, message):
+    lobbies = app[LOBBIES]
+    kind = message.get("type")
+    if client.player is None:
+        if kind in ("create", "join", "rejoin") and not may_try(app, client.address):
+            raise GameError("Too many tries. Wait a moment.")
+        if kind == "create":
+            lobby = lobbies.create()
+            try:
+                player = lobby.join(message.get("name"), message.get("outfit"))
+            except GameError:
+                del lobbies.by_code[lobby.code]
+                raise
+        elif kind == "join":
+            lobby = lobbies.find(message.get("code"))
+            player = lobby.join(message.get("name"), message.get("outfit"))
+        elif kind == "rejoin":
+            lobby = lobbies.find(message.get("code"))
+            player = lobby.come_back(message.get("key"))
+            # Their old connection may not have noticed yet that it is dead.
+            for old in app[CLIENTS]:
+                if old.player is player:
+                    old.lobby = old.player = None
+                    old.ready = False
+                    old.closing = asyncio.create_task(old.ws.close(code=TAKEN_OVER))
+        else:
+            return
+        # Set before sending, so a connection lost right now still leaves the lobby.
+        client.lobby, client.player = lobby, player
+        await client.ws.send_json(
+            {
+                "type": "welcome",
+                "code": lobby.code,
+                "id": player.id,
+                "key": player.key,  # For coming back after losing connection
+                "tickMs": int(TICK_SECONDS * 1000),
+                "map": lobby.map.data,
+                "buildings": lobby.map.buildings,
+                "doors": lobby.map.doors,
+                "settings": SETTINGS,
+                "state": lobby.state_for(player),
+            }
+        )
+        client.ready = client.player is player
+        return
+    lobby, player = client.lobby, client.player
+    if kind == "walk":
+        lobby.walk(player, message.get("x"), message.get("y"))
+    elif kind == "do":
+        lobby.go_and_do(player, message.get("action"), message.get("x"), message.get("y"))
+    elif kind == "follow":
+        lobby.follow(player, message.get("id"))
+    elif kind == "run":
+        lobby.set_running(player, message.get("on"))
+    elif kind == "setting":
+        lobby.change_setting(player, message.get("name"), message.get("value"))
+    elif kind == "wear":
+        lobby.wear(player, message.get("outfit"))
+    elif kind == "start":
+        lobby.start(player)
+    elif kind == "again":
+        lobby.play_again(player)
+    elif kind == "kill":
+        lobby.kill(player)
+    elif kind == "sabotage":
+        lobby.start_sabotage(player, message.get("kind"), message.get("place"))
+    elif kind == "table":
+        lobby.look_at_table(player, message.get("on") is True)
+    elif kind == "leave":
+        client.lobby = client.player = None
+        client.ready = False
+        lobby.leave(player)
+    elif kind == "repair":
+        lobby.repair(player)
+    elif kind == "trapdoor":
+        lobby.use_trapdoor(player)
+    elif kind == "report":
+        lobby.report(player)
+    elif kind == "bell":
+        lobby.ring_bell(player)
+    elif kind == "task":
+        lobby.open_task(player)
+    elif kind == "stop":
+        lobby.close_task(player)
+    elif kind == "pick":
+        lobby.click_task(player, message.get("choice"))
+    elif kind == "vote":
+        lobby.vote(player, message.get("id"))
+    elif kind == "chat":
+        if not client.chats.use():
+            raise GameError("You are chatting too fast.")
+        lobby.chat(player, message.get("text"))
+
+
+async def play(request):
+    origin = request.headers.get("Origin")
+    if origin and urlsplit(origin).netloc != request.host:
+        raise web.HTTPForbidden(text="Wrong origin")
+    address = address_of(request)
+    clients = request.app[CLIENTS]
+    if len(clients) >= MAX_CONNECTIONS or Counter(c.address for c in clients)[address] >= MAX_CONNECTIONS_EACH:
+        raise web.HTTPServiceUnavailable(text="Too many connections")
+    ws = web.WebSocketResponse(heartbeat=20, max_msg_size=1024)
+    await ws.prepare(request)
+    client = Client(ws, address)
+    clients.add(client)
+    try:
+        async for raw in ws:
+            if raw.type != WSMsgType.TEXT:
+                break
+            if not client.messages.use():
+                continue  # Far faster than anyone can click
+            try:
+                message = json.loads(raw.data)
+            except (ValueError, RecursionError):
+                continue
+            if not isinstance(message, dict):
+                continue
+            try:
+                await handle(client, request.app, message)
+            except GameError as error:
+                # "error" means you did not get in. "notice" is just news.
+                kind = "notice" if client.ready else "error"
+                await ws.send_json({"type": kind, "message": str(error)})
+    finally:
+        clients.discard(client)
+        if client.player:
+            client.lobby.drop(client.player)
+    return ws
+
+
+async def run_ticks(app):
+    loop = asyncio.get_running_loop()
+    next_tick = loop.time()
+    while True:
+        # Counting from the last due time keeps the pace from drifting.
+        next_tick = max(next_tick + TICK_SECONDS, loop.time())
+        await asyncio.sleep(next_tick - loop.time())
+        app[LOBBIES].tick()
+        for client in app[CLIENTS]:
+            if client.ready:
+                client.send_state()
+
+
+async def ticking(app):
+    task = asyncio.create_task(run_ticks(app))
+    yield
+    task.cancel()
+
+
+async def index(request):
+    return web.FileResponse(STATIC / "index.html")
+
+
+async def always_check_for_updates(request, response):
+    response.headers["Cache-Control"] = "no-cache"
+
+
+def make_app():
+    app = web.Application()
+    app[LOBBIES] = Lobbies(GameMap.load())
+    app[CLIENTS] = set()
+    app[TRIES] = {}
+    app.cleanup_ctx.append(ticking)
+    app.on_response_prepare.append(always_check_for_updates)
+    app.router.add_get("/", index)
+    app.router.add_get("/play", play)
+    app.router.add_static("/static", STATIC)
+    return app
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8780)
+    web.run_app(make_app(), host="127.0.0.1", port=parser.parse_args().port)

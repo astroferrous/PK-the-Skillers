@@ -1,0 +1,1989 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+// The things you do, and the tasks on your list, which take one or two of them.
+const ACTIVITY_NAMES = {
+  cooking: "Cook the fish",
+  mining: "Mine ore",
+  prayer: "Pray at the altar",
+  fishing: "Catch fish",
+  agility: "Cross the stones",
+  woodcutting: "Chop a tree",
+  firemaking: "Light the brazier",
+  smithing: "Hammer the sword",
+  herbs: "Pick herbs",
+  potion: "Mix the potions",
+  attack: "Spar with the dummy",
+  strength: "Smash the boulder",
+  defence: "Block the knight",
+  hitpoints: "Heal the patients",
+  ranged: "Shoot the target",
+  magic: "Cast the spells",
+  runecraft: "Match the runes",
+  construction: "Build the raft",
+  thieving: "Pick the lock",
+  crafting: "Stitch the cape",
+  fletching: "Fletch arrows",
+  slayer: "Slay monsters",
+  hunter: "Trap chinchompas",
+  sailing: "Sail the raft",
+};
+const TASK_NAMES = {
+  prayer: "Pray at the altar",
+  agility: "Cross the stones",
+  brazier: "Light the brazier",
+  supper: "Make a fish supper",
+  sword: "Forge a sword",
+  brew: "Brew potions",
+  defence: "Block the knight",
+  hitpoints: "Heal the patients",
+  thieving: "Pick the lock",
+  slayer: "Slay monsters",
+  guild: "Train at the guild",
+  arrows: "Archery practice",
+  spells: "Learn some magic",
+  cape: "Make a fur cape",
+  raft: "Launch a raft",
+};
+// Map letters
+const ACTIVITY_OBJECTS = {
+  R: "cooking",
+  O: "mining",
+  A: "prayer",
+  F: "fishing",
+  L: "agility",
+  W: "woodcutting",
+  Z: "firemaking",
+  V: "smithing",
+  H: "herbs",
+  M: "potion",
+  D: "attack",
+  S: "strength",
+  K: "defence",
+  "+": "hitpoints",
+  I: "ranged",
+  Y: "magic",
+  U: "runecraft",
+  J: "construction",
+  i: "thieving",
+  c: "crafting",
+  E: "fletching",
+  X: "slayer",
+  j: "hunter",
+  N: "sailing",
+};
+const MINI = 4; // Minimap pixels per tile
+
+// What clicking each thing does, as the text by the mouse puts it
+const ACTIVITY_VERBS = {
+  cooking: ["Cook-at", "Range"],
+  mining: ["Mine", "Rocks"],
+  prayer: ["Pray-at", "Altar"],
+  fishing: ["Fish", "Fishing spot"],
+  agility: ["Cross", "Stepping stones"],
+  woodcutting: ["Chop down", "Tree"],
+  firemaking: ["Light", "Brazier"],
+  smithing: ["Smith", "Anvil"],
+  herbs: ["Pick", "Herbs"],
+  potion: ["Mix potions", "Cauldron"],
+  attack: ["Attack", "Dummy"],
+  strength: ["Smash", "Boulder"],
+  defence: ["Spar-with", "Suit of armour"],
+  hitpoints: ["Heal", "Patient"],
+  ranged: ["Shoot-at", "Target"],
+  magic: ["Read", "Spell book"],
+  runecraft: ["Craft-rune", "Standing stone"],
+  construction: ["Build", "Saw bench"],
+  thieving: ["Steal-from", "Market stall"],
+  crafting: ["Stitch", "Crafting table"],
+  fletching: ["Fletch", "Fletching table"],
+  slayer: ["Slay", "Gargoyle"],
+  hunter: ["Set", "Box trap"],
+  sailing: ["Board", "Raft"],
+};
+const TRAPDOOR_LETTERS = "xyzuvw"; // On the map
+const BELL_LETTER = "G";
+const TABLE_LETTER = "a";
+const TAKEN_OVER = 4001; // As in server.py
+
+let socket = null;
+let game = null; // Set while in a lobby
+
+// ---------- Menu ----------
+
+function showMenu(message) {
+  game = null;
+  $("game").hidden = true;
+  $("menu").hidden = false;
+  $("menu-message").textContent = message;
+  if ($("designer").open) $("designer").close();
+  showMe();
+  startTitle();
+}
+
+// The key to your place in a lobby, for coming back after losing connection or
+// refreshing. It is kept per tab, so two tabs can be two players.
+function keepSeat(seat) {
+  if (seat) sessionStorage.setItem("seat", JSON.stringify(seat));
+  else sessionStorage.removeItem("seat");
+}
+function mySeat() {
+  try {
+    return JSON.parse(sessionStorage.getItem("seat"));
+  } catch {
+    return null;
+  }
+}
+
+const KEEP_TRYING = 60000; // As long as the server keeps your place
+let lostAt = null; // When the connection was lost, while trying to get it back
+function connect(request) {
+  if (socket) return;
+  if (!game) $("menu-message").textContent = request.type === "rejoin" ? "Getting you back in..." : "Connecting...";
+  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/play");
+  let refused = "";
+  socket = ws;
+  ws.addEventListener("open", () => ws.send(JSON.stringify(request)));
+  ws.addEventListener("message", (event) => {
+    if (socket !== ws) return;
+    const message = JSON.parse(event.data);
+    if (message.type === "welcome") enter(message);
+    else if (message.type === "state" && game) receive(message);
+    else if (message.type === "notice" && game) addChat({ name: null, text: message.message });
+    else if (message.type === "error") {
+      refused = message.message;
+      ws.close();
+    }
+  });
+  ws.addEventListener("close", (event) => {
+    if (socket !== ws) return; // Already left
+    socket = null;
+    if (event.code === TAKEN_OVER) refused = "You are playing in another tab now.";
+    if (refused) {
+      lostAt = null;
+      if (request.type === "rejoin" || game) keepSeat(null);
+      if (request.type === "rejoin" && refused.startsWith("No lobby")) refused = "That lobby has closed.";
+      showMenu(refused);
+      return;
+    }
+    if (game) {
+      lostAt ??= performance.now();
+      if (performance.now() - lostAt < KEEP_TRYING) {
+        $("lost").hidden = false;
+        setTimeout(() => {
+          if (lostAt !== null && mySeat()) connect({ type: "rejoin", ...mySeat() });
+        }, 1500);
+        return;
+      }
+    }
+    const was = game;
+    lostAt = null;
+    showMenu(was ? "You lost connection to the lobby." : "Could not reach the server.");
+  });
+}
+
+function send(message) {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+}
+
+function myName() {
+  const name = $("name").value;
+  sessionStorage.setItem("name", name); // Per tab, so two tabs can be two players
+  return name;
+}
+
+$("create").addEventListener("click", () => connect({ type: "create", name: myName(), outfit: saved("outfit") }));
+$("join-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if ($("code").value.trim()) connect({ type: "join", name: myName(), code: $("code").value, outfit: saved("outfit") });
+  else $("menu-message").textContent = "Enter a lobby code, or create a lobby.";
+});
+$("name").value = sessionStorage.getItem("name") || "";
+// Invite links end in ?lobby=CODE. Older ones ended in #CODE.
+const invited = (new URLSearchParams(location.search).get("lobby") ?? location.hash.slice(1)).slice(0, 4).toUpperCase();
+$("code").value = invited;
+// Outfits are remembered between visits. Not every browser allows it.
+function saved(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+function save(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // It still works for this visit.
+  }
+}
+
+function isLook(look) {
+  return Array.isArray(look) && look.length === LOOK.length && LOOK.every(({ options }, i) => options[look[i]] !== undefined);
+}
+
+function paint(canvas, outfit, dir = "down") {
+  const c = canvas.getContext("2d");
+  c.clearRect(0, 0, canvas.width, canvas.height);
+  c.drawImage(spriteOf(outfit, dir), 0, 0);
+}
+
+function showMe() {
+  const outfit = saved("outfit");
+  paint($("me-view"), isLook(outfit) || OUTFITS[outfit] ? outfit : 0);
+}
+
+let titleRunning = false;
+function startTitle() {
+  if (titleRunning) return;
+  titleRunning = true;
+  requestAnimationFrame(playTitle);
+}
+function playTitle(now) {
+  titleRunning = !$("menu").hidden;
+  if (!titleRunning) return;
+  const canvas = $("title-view");
+  const ratio = devicePixelRatio || 1;
+  canvas.width = Math.round(innerWidth * ratio);
+  canvas.height = Math.round(innerHeight * ratio);
+  drawTitle(canvas, matchMedia("(prefers-reduced-motion: reduce)").matches ? 5 : now / 1000);
+  requestAnimationFrame(playTitle);
+}
+showMe();
+startTitle();
+
+// ---------- Character design ----------
+
+const TURNS = ["down", "right", "up", "left"];
+const design = { look: null, turn: 0 };
+
+function wear(outfit) {
+  save("outfit", outfit);
+  if (game) send({ type: "wear", outfit });
+  else showMe();
+}
+
+function showDesign() {
+  paint($("model-view"), design.look, TURNS[design.turn]);
+  for (const row of document.querySelectorAll("#designer .part")) {
+    const i = Number(row.dataset.part);
+    const option = LOOK[i].options[design.look[i]];
+    if (option.startsWith("#")) row.querySelector("i").style.background = option;
+    else row.querySelector("small").textContent = option;
+  }
+}
+
+LOOK.forEach(({ label, options }, i) => {
+  const row = document.createElement("div");
+  row.className = "part";
+  row.dataset.part = i;
+  const isColor = options[0].startsWith("#");
+  const what = label + (isColor ? " colour" : "");
+  const arrow = (text, step, name) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.setAttribute("aria-label", name + " " + what.toLowerCase());
+    button.addEventListener("click", () => {
+      design.look[i] = (design.look[i] + step + options.length) % options.length;
+      showDesign();
+    });
+    return button;
+  };
+  const middle = document.createElement("div");
+  middle.append(label, document.createElement(isColor ? "i" : "small"));
+  row.append(arrow("<", -1, "Previous"), middle, arrow(">", 1, "Next"));
+  $(isColor ? "colors" : "styles").append(row);
+});
+
+function openDesigner() {
+  const last = saved("look");
+  design.look = isLook(last) ? [...last] : LOOK.map(() => 0);
+  design.turn = 0;
+  showDesign();
+  $("designer").showModal();
+}
+$("design").addEventListener("click", openDesigner);
+$("design-menu").addEventListener("click", openDesigner);
+$("turn-left").addEventListener("click", () => {
+  design.turn = (design.turn + 3) % 4;
+  showDesign();
+});
+$("turn-right").addEventListener("click", () => {
+  design.turn = (design.turn + 1) % 4;
+  showDesign();
+});
+$("shuffle").addEventListener("click", () => {
+  design.look = LOOK.map(({ options }) => Math.floor(Math.random() * options.length));
+  showDesign();
+});
+$("designer-cancel").addEventListener("click", () => $("designer").close());
+$("designer-confirm").addEventListener("click", () => {
+  save("look", design.look);
+  wear(design.look);
+  $("designer").close();
+});
+
+// ---------- Lobby ----------
+
+// The room a tile is in, or the closest one, as fish swim just off the dock.
+function nearestRoom(map, x, y) {
+  const away = (r) => Math.max(r.left - x, x - r.right, 0) + Math.max(r.top - y, y - r.bottom, 0);
+  return map.rooms.reduce((best, room) => (away(room) < away(best) ? room : best));
+}
+
+function enter({ code, id, key, tickMs, map, buildings, doors, settings, state }) {
+  const drawing = Boolean(game); // Back after losing connection
+  lostAt = null;
+  $("lost").hidden = true;
+  keepSeat({ code, key });
+  const tall = [];
+  const stations = [];
+  map.objects.forEach((row, y) =>
+    [...row].forEach((kind, x) => {
+      if (ACTIVITY_OBJECTS[kind]) stations.push({ x, y, high: Boolean(tallSprites[kind]), kind: ACTIVITY_OBJECTS[kind], room: nearestRoom(map, x, y) });
+      if (tallSprites[kind]) tall.push({ x, y, sprite: tallSprites[kind] });
+    }),
+  );
+  game = {
+    code,
+    id,
+    tickMs,
+    map,
+    buildings: buildings.map((b) => ({ ...b, roof: drawRoof(b, doors[b.name] ?? []), shown: 0 })),
+    doors, // The ways into each place that can be teleblocked
+    choosing: false, // Picking a place to teleblock
+    settings, // Every setting and its choices
+    tall,
+    stations,
+    width: map.floor[0].length,
+    height: map.floor.length,
+    ground: drawGround(map),
+    minimap: drawMinimap(map, MINI),
+    players: new Map(),
+    deaths: new Map(), // When you saw each player die, by id
+    you: state.you,
+    mark: null, // The last click: { x, y, at, color }
+    aim: null, // The tile last clicked, until the server answers
+    eye: null, // The tile the camera is over, which trails behind you
+    state,
+    shown: {}, // What the panels last showed, so they only change when needed
+  };
+  $("chat-log").replaceChildren();
+  history.replaceState(null, "", "/?lobby=" + code); // The address now invites others
+  $("lobby-code").textContent = code;
+  $("copy").textContent = "Copy invite link";
+  $("minimap").width = game.minimap.width;
+  $("minimap").height = game.minimap.height;
+  $("menu").hidden = true;
+  $("menu-message").textContent = "";
+  $("game").hidden = false;
+  receive({ ...state, chat: [] });
+  if (!drawing) requestAnimationFrame(draw);
+}
+
+function receive(state) {
+  const now = performance.now();
+  const seen = new Set();
+  const roster = new Map(state.roster.map((r) => [r.id, r]));
+  for (const data of state.players) {
+    seen.add(data.id);
+    let player = game.players.get(data.id);
+    const { outfit, name, imposter } = roster.get(data.id);
+    // Someone new, or sent back to the bank, appears in place.
+    if (!player || Math.hypot(position(player, now).x - data.x, position(player, now).y - data.y) > 5) {
+      player = { id: data.id, route: [[data.x, data.y]], start: now, dir: "down" };
+      game.players.set(data.id, player);
+      Object.assign(player, { outfit, name, imposter, ghost: data.ghost });
+      continue;
+    }
+    Object.assign(player, { outfit, name, imposter, ghost: data.ghost });
+    // Walk on from wherever the player is drawn right now, so an early or
+    // late tick never makes anyone jump.
+    const here = position(player, now);
+    const steps = data.steps.length ? data.steps : [[data.x, data.y]];
+    player.route = [[here.x, here.y], ...steps];
+    player.start = now;
+  }
+  for (const id of game.players.keys()) if (!seen.has(id)) game.players.delete(id);
+
+  const before = game.state;
+  // Only deaths you see happen are acted out. Bodies you come across later
+  // are gravestones already.
+  for (const { id } of state.bodies) {
+    const seenAlive = before.players.some((p) => p.id === id && !p.ghost);
+    if (seenAlive && !before.bodies.some((b) => b.id === id)) game.deaths.set(id, now);
+  }
+  if (!state.bodies.length) game.deaths.clear();
+  game.state = state;
+  game.you = state.you;
+  if (state.you.goal) game.aim = null;
+  $("run").setAttribute("aria-pressed", String(state.you.running));
+  $("run-label").textContent = (state.you.running ? "Running: " : "Walking: ") + state.you.energy + "%";
+  $("energy").style.width = state.you.energy + "%";
+  for (const line of state.chat) {
+    addChat(line);
+    // Shown over their head too, unless a meeting covers the map.
+    const speaker = game.players.get(line.id);
+    if (speaker && !["meeting", "result"].includes(state.phase)) speaker.said = { lines: wrap(line.text), at: now };
+  }
+  showLobby(state);
+  showWardrobe(state);
+  showSettings(state);
+  showTaskList(state);
+  showActions(state);
+  showTask(state);
+  showPlan(state);
+  showMeeting(state);
+  showBanner(state, before);
+  showScene(state, before);
+  showChat(state);
+  playSounds(before, state);
+}
+
+// ---------- Panels ----------
+
+// Runs the update only when the data behind a panel has changed. Rebuilding
+// buttons every tick would lose clicks and keyboard focus.
+function when(key, data, update) {
+  const text = JSON.stringify(data);
+  if (game.shown[key] === text) return;
+  game.shown[key] = text;
+  update();
+}
+
+function nameTag(entry) {
+  const swatch = document.createElement("i");
+  swatch.style.background = colorOf(entry.outfit);
+  const name = document.createElement("span");
+  name.textContent =
+    entry.name + (entry.id === game.id ? " (you)" : entry.away ? " (reconnecting)" : entry.watching ? " (watching)" : "");
+  if (entry.imposter) name.className = "imposter";
+  return [swatch, name];
+}
+
+function showLobby(state) {
+  const { phase, host, needed } = state;
+  const people = state.roster.map(({ id, name, outfit, out, imposter, away, watching }) => ({ id, name, outfit, out: out && !watching, imposter, away, watching }));
+  when("lobby", { phase, host, needed, people }, () => {
+    $("count").textContent = people.length + (people.length === 1 ? " player" : " players");
+    $("players").replaceChildren(
+      ...people.map((entry) => {
+        const row = document.createElement("li");
+        row.append(...nameTag(entry));
+        if (entry.out) row.className = "out";
+        return row;
+      }),
+    );
+    const waiting = phase === "lobby";
+    const hosting = host === game.id;
+    $("start").hidden = !waiting || !hosting;
+    $("start").disabled = needed > 0;
+    $("waiting").hidden = !waiting;
+    $("waiting").textContent = needed
+      ? "Need " + needed + " more to start"
+      : hosting
+        ? ""
+        : "Waiting for the host to start";
+  });
+}
+
+// Everyone picks their own look, from the outfits nobody else has on.
+$("outfits").append(
+  ...OUTFITS.map(({ name }, outfit) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.title = name;
+    button.setAttribute("aria-label", name);
+    const canvas = newCanvas(40, 56);
+    paint(canvas, outfit);
+    button.append(canvas);
+    button.addEventListener("click", () => wear(outfit));
+    return button;
+  }),
+);
+
+function showWardrobe({ phase, roster }) {
+  $("wardrobe").hidden = phase !== "lobby";
+  if (phase !== "lobby" && $("designer").open) $("designer").close();
+  when("wardrobe", roster.map((r) => [r.id, r.outfit]), () => {
+    $("design").setAttribute("aria-pressed", String(Array.isArray(roster.find((r) => r.id === game.id).outfit)));
+    [...$("outfits").children].forEach((button, outfit) => {
+      const wearer = roster.find((r) => r.outfit === outfit);
+      button.setAttribute("aria-pressed", String(wearer?.id === game.id));
+      button.disabled = Boolean(wearer) && wearer.id !== game.id;
+    });
+  });
+}
+
+function settingText(name, value) {
+  if (name === "imposters") return value ? String(value) : "Auto";
+  if (["vision", "imposterVision", "killReach"].includes(name)) return value + (value === 1 ? " tile" : " tiles");
+  return value ? value + "s" : "None";
+}
+
+// The host gets menus to choose from, and everyone else sees the values.
+function showSettings({ phase, host, settings }) {
+  $("settings").hidden = phase !== "lobby";
+  const hosting = host === game.id;
+  when("setting-list", hosting, () => {
+    delete game.shown.settings; // Fresh rows need filling in
+    $("setting-list").replaceChildren(
+      ...Object.entries(game.settings).map(([name, { label, choices }]) => {
+        const row = document.createElement("label");
+        const value = document.createElement(hosting ? "select" : "output");
+        value.dataset.name = name;
+        if (hosting) {
+          value.append(...choices.map((choice) => new Option(settingText(name, choice), choice)));
+          value.addEventListener("change", () => send({ type: "setting", name, value: Number(value.value) }));
+        }
+        row.append(label, value);
+        return row;
+      }),
+    );
+  });
+  when("settings", settings, () => {
+    for (const value of $("setting-list").querySelectorAll("[data-name]")) {
+      const { name } = value.dataset;
+      value.value = hosting ? settings[name] : settingText(name, settings[name]);
+    }
+  });
+}
+
+// What to point arrows at: the next part of each task, every part if you are
+// only pretending, and everything in the lobby, where it is all just for fun.
+function activitiesLeft() {
+  const { state, you } = game;
+  if (state.phase === "lobby") return Object.keys(ACTIVITY_NAMES);
+  return you.tasks.flatMap(({ done, parts }) => (you.imposter ? parts : parts.slice(done, done + 1)));
+}
+
+function showTaskList({ you, taskBar }) {
+  $("tasks").hidden = !taskBar;
+  if (!taskBar) return;
+  when("tasks", { taskBar, tasks: you.tasks, imposter: you.imposter }, () => {
+    const text = "Tasks: " + taskBar.done + " of " + taskBar.total;
+    $("tasks-title").textContent = text;
+    $("task-bar").setAttribute("aria-label", text);
+    $("task-bar").firstElementChild.style.width = (taskBar.total ? (100 * taskBar.done) / taskBar.total : 0) + "%";
+    $("task-list").replaceChildren(
+      ...you.tasks.map(({ task, done, parts }) => {
+        const row = document.createElement("li");
+        row.textContent = (you.imposter ? "Pretend: " : "") + TASK_NAMES[task];
+        if (!you.imposter && done >= parts.length) row.className = "done";
+        else if (parts.length > 1) {
+          const step = document.createElement("small");
+          step.textContent = you.imposter
+            ? parts.map((part) => ACTIVITY_NAMES[part]).join(", then ")
+            : "Step " + (done + 1) + " of " + parts.length + ": " + ACTIVITY_NAMES[parts[done]];
+          row.append(step);
+        }
+        return row;
+      }),
+    );
+  });
+}
+
+// ---------- Task windows ----------
+
+const TASK_HELP = {
+  cooking: "Take each fish off while it is cooked, before it burns.",
+  mining: "Click the rock with ore in it.",
+  prayer: "Turn on the matching prayer before each attack lands.",
+  fishing: "Pick the right tool for each fish. A wrong one scares it away.",
+  agility: "Jump while the next stone is above water. If you fall in, you go back one.",
+  woodcutting: "Chop until the tree falls, but stop while the ent is awake. It breaks your axe.",
+  firemaking: "Feed it if it needs logs, light it if it is out, and fix it if it is broken.",
+  smithing: "Heat the metal, then hammer it while it is hot. Too hot and it melts.",
+  herbs: "Pick the herb you are asked for.",
+  potion: "Add the ingredients in the order of the recipe.",
+  attack: "Strike wherever the shield is not. It keeps moving.",
+  strength: "Smash the boulder when the bar is full.",
+  defence: "Watch where the blows come from, then block them in the same order.",
+  hitpoints: "Heal exactly what is missing. Too much and the food is wasted.",
+  ranged: "The wind blows your arrow along, so aim to one side of the target.",
+  magic: "Put in as many of each rune as the spell needs, and no more.",
+  runecraft: "Turn over two stones at a time to find the matching runes.",
+  construction: "Pick the plank that fits the hole.",
+  thieving: "Find which way each pin turns. A wrong one drops them all, so remember.",
+  crafting: "Copy the pattern, one stitch at a time.",
+  fletching: "Pick the arrows from the shortest to the longest.",
+  slayer: "Every monster has something that beats it. Bring the right one.",
+  hunter: "Watch which bush the chinchompa hides in, and follow it as they move.",
+  sailing: "Steer between the rocks. Hitting them sets you back.",
+};
+const CURES = { feed: ["logs", "Feed"], light: ["flame", "Light"], fix: ["hammer", "Fix"] };
+// "eye of newt" becomes "Eye of newt"
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+
+function taskButton(choice, picture, label) {
+  const button = document.createElement("button");
+  button.type = "button";
+  const canvas = newCanvas(32, 32);
+  if (picture) drawPicture(canvas, picture);
+  const text = document.createElement("span");
+  text.textContent = label;
+  button.append(canvas, text);
+  button.addEventListener("click", () => send({ type: "pick", choice }));
+  return button;
+}
+
+// Pictures with a line of text under them.
+function taskDisplay(pictures) {
+  const display = document.createElement("div");
+  display.className = "show";
+  display.append(...Array.from({ length: pictures }, () => newCanvas(32, 32)), document.createElement("span"));
+  return display;
+}
+
+const labelled = (choices) => Object.entries(choices).map(([choice, [picture, label]]) => taskButton(choice, picture, label));
+// Buttons for places in a row or grid, sent by number
+const numbered = (count, picture) => Array.from({ length: count }, (_, i) => taskButton(i, picture, ""));
+const PLACES = { head: "High", body: "Middle", legs: "Low" };
+const BLOWS = { left: ["fromLeft", "Left"], above: ["fromAbove", "Above"], right: ["fromRight", "Right"] };
+const TURNS_OF_PICK = { left: ["left", "Left"], up: ["up2", "Up"], right: ["right", "Right"] };
+const RUNES = ["air", "water", "earth", "fire", "nature", "law"];
+const SLAYER_ITEMS = ["rock hammer", "bag of salt", "ice cooler", "earmuffs", "mirror shield", "facemask"];
+
+function bars(count) {
+  const heat = document.createElement("div");
+  heat.className = "heat";
+  heat.append(...Array.from({ length: count }, () => document.createElement("i")));
+  return heat;
+}
+
+// The newer tasks: how to set out the board, and how to fill it in. fill gets
+// the task, the parts of the board, and the task as it was the last time.
+const NEW_TASKS = {
+  attack: {
+    unit: "hits",
+    slip: "It hit the shield. ",
+    board: () => Object.entries(PLACES).map(([place, label]) => taskButton(place, "guard", label)),
+    fill(task, buttons) {
+      Object.keys(PLACES).forEach((place, i) => {
+        const open = place === task.open;
+        drawPicture(buttons[i].firstChild, open ? "melee" : "guard");
+        buttons[i].lastChild.textContent = PLACES[place] + (open ? ": open!" : ": guarded");
+        buttons[i].className = open ? "go" : "";
+      });
+    },
+  },
+  strength: {
+    unit: "smashes",
+    slip: "Not hard enough. ",
+    board(task) {
+      const display = taskDisplay(1);
+      display.append(bars(task.full));
+      return [display, taskButton("smash", null, "Smash")];
+    },
+    fill(task, [display, smash]) {
+      const full = task.power === task.full;
+      drawPicture(display.firstChild, full ? "smashing" : "boulder");
+      display.children[1].textContent = full ? "Full power. Smash it!" : "Building up power...";
+      [...display.lastChild.children].forEach((bar, i) => (bar.className = i >= task.power ? "" : full ? "hot" : "warm"));
+      smash.className = full ? "go" : "";
+    },
+  },
+  defence: {
+    unit: "rounds",
+    slip: "Wrong side! Watch again. ",
+    board: () => [taskDisplay(1), ...labelled(BLOWS)],
+    fill(task, [display, ...buttons]) {
+      drawPicture(display.firstChild, task.move ? BLOWS[task.move][0] : "knight");
+      const blow = "Blow " + task.blow + " of " + task.length;
+      display.lastChild.textContent = task.move
+        ? blow + ": from " + { left: "the left", above: "above", right: "the right" }[task.move] + "!"
+        : task.watching
+          ? task.blow
+            ? blow + "..."
+            : "Get ready. Watch for " + task.length + " blows..."
+          : "Now block them. " + task.blocked + " of " + task.length + " blocked";
+      display.classList.toggle("danger", Boolean(task.move));
+      for (const button of buttons) button.disabled = task.watching;
+    },
+  },
+  hitpoints: {
+    unit: "patients healed",
+    slip: "That would be wasted. Start again. ",
+    board(task) {
+      const display = taskDisplay(1);
+      const health = document.createElement("div");
+      health.className = "health";
+      health.append(document.createElement("i"));
+      display.append(health);
+      return [display, ...labelled(Object.fromEntries(Object.entries(task.foods).map(([food, heals]) => [food, [food, capital(food) + " +" + heals]])))];
+    },
+    fill(task, [display]) {
+      drawPicture(display.firstChild, "patient");
+      display.children[1].textContent = "Missing " + task.missing + " hitpoints";
+      display.lastChild.firstChild.style.width = 100 - (100 * task.missing) / task.health + "%";
+    },
+  },
+  ranged: {
+    unit: "hits",
+    slip: "Missed. ",
+    board: (task) => [taskDisplay(1), ...numbered(task.width, "turf")],
+    fill(task, [display, ...spots]) {
+      const way = task.wind < 0 ? "left" : "right";
+      const far = Math.abs(task.wind);
+      drawPicture(display.firstChild, way);
+      display.lastChild.textContent = "The wind blows " + far + (far === 1 ? " space" : " spaces") + " to the " + way;
+      spots.forEach((button, i) => {
+        const [target, landed] = [i === task.target, i === task.landed];
+        drawPicture(button.firstChild, target ? (landed ? "hit" : "target") : landed ? "missed" : "turf");
+        button.setAttribute("aria-label", "Space " + (i + 1) + (target ? ", target" : ""));
+        button.disabled = task.landed !== null;
+      });
+    },
+  },
+  magic: {
+    unit: "spells cast",
+    slip: "Wrong rune! Start this spell again. ",
+    board: () => [taskDisplay(1), ...RUNES.map((rune) => taskButton(rune, rune + " rune", ""))],
+    fill(task, [display, ...runes]) {
+      drawPicture(display.firstChild, "magic");
+      display.lastChild.textContent = task.spell + ": " + Object.entries(task.cost).map(([rune, n]) => n + " " + rune).join(", ");
+      runes.forEach((button, i) => (button.lastChild.textContent = capital(RUNES[i]) + (task.cast[RUNES[i]] ? ": " + task.cast[RUNES[i]] : "")));
+    },
+  },
+  runecraft: {
+    unit: "pairs",
+    board: (task) => numbered(task.stones.length, "stone"),
+    fill(task, stones) {
+      stones.forEach((button, i) => {
+        const rune = task.stones[i];
+        drawPicture(button.firstChild, rune ? rune + " rune" : "stone");
+        button.setAttribute("aria-label", "Stone " + (i + 1) + (rune ? ": " + rune : ""));
+        button.className = rune ? "go" : "";
+      });
+    },
+  },
+  construction: {
+    unit: "planks",
+    slip: "It doesn't fit. ",
+    board: (task) => [taskDisplay(1), ...numbered(task.planks.length, null)],
+    fill(task, [display, ...planks]) {
+      drawPlank(display.firstChild, task.hole, true);
+      display.lastChild.textContent = "Fill this hole";
+      planks.forEach((button, i) => {
+        drawPlank(button.firstChild, task.planks[i], false);
+        button.setAttribute("aria-label", "Plank with heights " + task.planks[i].map((n) => n + 1).join(", "));
+        button.disabled = task.busy;
+      });
+    },
+  },
+  thieving: {
+    unit: "pins",
+    slip: "The pins dropped! ",
+    board: (task) => [taskDisplay(task.needed), ...labelled(TURNS_OF_PICK)],
+    fill(task, [display]) {
+      [...display.querySelectorAll("canvas")].forEach((canvas, i) => drawPicture(canvas, i < task.done ? "pinSet" : "pinDown"));
+      display.lastChild.textContent = task.set.length ? "So far: " + task.set.join(", ") : "Which way does the first pin turn?";
+    },
+  },
+  crafting: {
+    unit: "patches",
+    slip: "No stitch goes there. ",
+    board: () => [taskDisplay(1), ...numbered(9, "cloth")],
+    fill(task, [display, ...cells]) {
+      drawPattern(display.firstChild, task.pattern);
+      display.lastChild.textContent = "Copy this pattern";
+      cells.forEach((button, i) => {
+        const sewn = task.sewn.includes(i);
+        drawPicture(button.firstChild, sewn ? "sewn" : "cloth");
+        button.setAttribute("aria-label", "Square " + (i + 1) + (sewn ? ", stitched" : task.pattern.includes(i) ? ", needs a stitch" : ""));
+      });
+    },
+  },
+  fletching: {
+    unit: "bundles",
+    slip: "There was a shorter one. ",
+    board: (task) => numbered(task.lengths.length, null),
+    fill(task, arrows) {
+      arrows.forEach((button, i) => {
+        const used = task.used.includes(i);
+        drawArrow(button.firstChild, task.lengths[i]);
+        button.setAttribute("aria-label", "Arrow of length " + task.lengths[i]);
+        button.lastChild.textContent = used ? String(task.used.indexOf(i) + 1) : "";
+        button.disabled = used;
+      });
+    },
+  },
+  slayer: {
+    unit: "slain",
+    board: () => [taskDisplay(1), ...SLAYER_ITEMS.map((item) => taskButton(item, item, capital(item)))],
+    fill(task, [display, ...items]) {
+      drawPicture(display.firstChild, task.monster);
+      display.lastChild.textContent = !task.using
+        ? capital(task.monster)
+        : task.using === task.right
+          ? "The " + task.monster + " is slain!"
+          : "It got you! Bring " + (task.right === "earmuffs" ? "" : "a ") + task.right + " for a " + task.monster + ".";
+      display.classList.toggle("danger", Boolean(task.using) && task.using !== task.right);
+      items.forEach((button, i) => {
+        button.disabled = Boolean(task.using);
+        button.setAttribute("aria-pressed", String(SLAYER_ITEMS[i] === task.using));
+      });
+    },
+  },
+  hunter: {
+    unit: "caught",
+    slip: "It got away. ",
+    board: () => [...numbered(3, "bush"), document.createElement("p")],
+    fill(task, parts, was) {
+      const text = parts.pop();
+      text.textContent = { look: "There it is! Keep watching...", swap: "The bushes are moving...", pick: "Which bush is it in?", show: task.last === "right" ? "Caught!" : "It was over here." }[task.stage];
+      parts.forEach((button, i) => {
+        drawPicture(button.firstChild, i !== task.at ? "bush" : task.stage === "show" && task.last === "right" ? "trapped" : "chinchompa");
+        button.setAttribute("aria-label", "Bush " + (i + 1) + (i === task.at ? ", with a chinchompa" : ""));
+        button.disabled = task.stage !== "pick";
+        button.setAttribute("aria-pressed", String(i === task.picked));
+      });
+      // Each bush slides in from where it was.
+      if (task.stage === "swap" && was?.swaps !== task.swaps) {
+        const [a, b] = task.swap.map((i) => parts[i]);
+        const gap = b.offsetLeft - a.offsetLeft;
+        for (const [button, from, up] of [[a, gap, -26], [b, -gap, 26]]) {
+          button.firstChild.animate(
+            [{ transform: `translate(${from}px, 0)` }, { transform: `translate(${from / 2}px, ${up}px)` }, { transform: "none" }],
+            { duration: game.tickMs * 0.8, easing: "ease-in-out" },
+          );
+        }
+      }
+    },
+  },
+  sailing: {
+    unit: "rocks passed",
+    slip: "You hit the rocks! ",
+    board(task) {
+      const sea = document.createElement("div");
+      sea.className = "show";
+      sea.append(newCanvas(task.lanes * 32, (task.sea.length + 1) * 32));
+      return [sea, ...labelled({ left: ["left", "Left"], right: ["right", "Right"] })];
+    },
+    fill(task, [sea], was) {
+      drawSea(sea.firstChild, task, was && task.bad > was.bad);
+    },
+  },
+};
+
+function showTask({ you: { task } }) {
+  const opening = task && $("task").hidden;
+  $("task").hidden = !task;
+  when("task-kind", task?.kind ?? null, () => {
+    if (!task) return;
+    delete game.shown.task; // A fresh board needs filling in
+    game.lastTask = null;
+    $("task-title").textContent = ACTIVITY_NAMES[task.kind];
+    $("task-help").textContent = TASK_HELP[task.kind];
+    $("task-board").className = task.kind;
+    $("task-board").replaceChildren(
+      ...(NEW_TASKS[task.kind] ? { [task.kind]: () => NEW_TASKS[task.kind].board(task) } : {
+        cooking: () => task.fish.map((_, i) => taskButton(i, null, "")),
+        mining: () => Array.from({ length: 9 }, (_, i) => taskButton(i, "rock", "")),
+        fishing: () => [taskDisplay(1), taskButton("net", "net", "Net"), taskButton("pot", "pot", "Lobster pot"), taskButton("harpoon", "harpoon", "Harpoon")],
+        agility: () => [taskDisplay(5), taskButton("jump", null, "Jump")],
+        woodcutting: () => [taskDisplay(1), taskButton("chop", null, "Chop")],
+        firemaking: () => [taskDisplay(1), ...Object.entries(CURES).map(([cure, [picture, label]]) => taskButton(cure, picture, label))],
+        smithing: () => {
+          const display = taskDisplay(1);
+          const heat = document.createElement("div");
+          heat.className = "heat";
+          heat.append(...Array.from({ length: task.max }, () => document.createElement("i")));
+          display.append(heat);
+          return [display, taskButton("heat", "flame", "Heat"), taskButton("hammer", "hammer", "Hammer")];
+        },
+        herbs: () => [taskDisplay(1), ...task.plants.map((_, i) => taskButton(i, null, ""))],
+        potion: () => {
+          // The shelf changes with each potion, so these look up what they hold.
+          const shelf = task.shelf.map((_, i) => {
+            const button = taskButton(null, null, "");
+            button.addEventListener("click", (event) => {
+              event.stopImmediatePropagation();
+              send({ type: "pick", choice: game.you.task?.shelf?.[i] });
+            }, true);
+            return button;
+          });
+          return [taskDisplay(1), ...shelf];
+        },
+        prayer: () => {
+          return [taskDisplay(1), ...["melee", "ranged", "magic"].map((s) => taskButton(s, s, "Protect from " + s))];
+        },
+      })[task.kind](),
+    );
+  });
+  if (!task) return;
+  if (opening) $("task-board").querySelector("button").focus();
+  when("task", task, () => {
+    const parts = [...$("task-board").children];
+    const { fill, unit, slip } = NEW_TASKS[task.kind] ?? {};
+    if (fill) {
+      fill(task, parts, game.lastTask);
+      $("task-status").textContent = (task.last === "wrong" && slip ? slip : "") + task.done + " of " + task.needed + " " + unit;
+      game.lastTask = task;
+    } else if (task.kind === "cooking") {
+      const labels = { raw: "Raw", cooked: "Cooked!", burnt: "Burnt", taken: "Done" };
+      parts.forEach((button, i) => {
+        const look = task.fish[i];
+        drawPicture(button.firstChild, look);
+        button.lastChild.textContent = labels[look];
+        button.className = look;
+        button.disabled = look === "taken";
+      });
+      $("task-status").textContent = task.fish.filter((f) => f === "taken").length + " of " + task.fish.length + " fish";
+    } else if (task.kind === "mining") {
+      parts.forEach((button, i) => {
+        const ore = i === task.ore;
+        drawPicture(button.firstChild, ore ? "ore" : "rock");
+        button.setAttribute("aria-label", ore ? "Rock with ore" : "Empty rock");
+      });
+      $("task-status").textContent = task.mined + " of " + task.needed + " ore";
+    } else if (task.kind === "fishing") {
+      const [display, ...tools] = parts;
+      const names = { net: "a net", pot: "a lobster pot", harpoon: "a harpoon" };
+      drawPicture(display.firstChild, task.fish);
+      display.lastChild.textContent = !task.using
+        ? task.fish[0].toUpperCase() + task.fish.slice(1)
+        : task.using === task.right
+          ? "Catching the " + task.fish + "..."
+          : "It got away! You catch " + task.fish + " with " + names[task.right] + ".";
+      tools.forEach((button, i) => {
+        button.disabled = Boolean(task.using);
+        button.setAttribute("aria-pressed", String(["net", "pot", "harpoon"][i] === task.using));
+      });
+      $("task-status").textContent = task.caught + " of " + task.needed + " caught";
+    } else if (task.kind === "agility") {
+      const [display, jump] = parts;
+      [...display.querySelectorAll("canvas")].forEach((canvas, i) => {
+        drawPicture(canvas, i < task.jumped ? "up" : i === task.jumped ? task.stone : "sunk");
+        // You, standing on the last stone you reached
+        if (i === task.jumped - 1) {
+          const me = spriteOf(game.state.roster.find((r) => r.id === game.id).outfit, "right");
+          drawPerson(canvas.getContext("2d"), me, 8, 0, 0.5);
+        }
+      });
+      display.lastChild.textContent = { sunk: "Under water. Wait...", up: "Jump now!", sinking: "It's sinking!" }[task.stone];
+      jump.className = task.stone === "sunk" ? "" : "go";
+      $("task-status").textContent =
+        (task.last === "fell" ? "Splash! You fell in. " : "") + task.jumped + " of " + task.needed + " stones";
+    } else if (task.kind === "woodcutting") {
+      const [display, chop] = parts;
+      drawPicture(display.firstChild, task.tree === "still" ? "tree" : task.tree);
+      display.lastChild.textContent = { still: "The tree is still.", stirring: "The tree is stirring...", ent: "It's an ent! Wait!" }[task.tree];
+      display.classList.toggle("danger", task.tree === "ent");
+      chop.className = task.tree === "ent" ? "burnt" : "go";
+      $("task-status").textContent =
+        (task.last === "broke" ? "The ent broke your axe! " : "") + task.chopped + " of " + task.needed + " chops";
+    } else if (task.kind === "firemaking") {
+      const [display, ...cures] = parts;
+      const fixed = task.busy && task.last === "right";
+      drawPicture(display.firstChild, fixed ? "burning" : task.problem);
+      display.lastChild.textContent = fixed
+        ? "It's burning!"
+        : { empty: "It has run out of logs.", out: "The fire has gone out.", broken: "The brazier is broken." }[task.problem];
+      for (const button of cures) button.disabled = task.busy;
+      $("task-status").textContent =
+        (task.last === "wrong" && task.busy ? "That didn't help. " : "") + task.done + " of " + task.needed + " fixes";
+    } else if (task.kind === "smithing") {
+      const [display, heat, hammer] = parts;
+      const hot = task.heat >= task.hot;
+      drawPicture(display.firstChild, hot ? "hotSword" : "coldSword");
+      display.children[1].textContent = !hot ? "Too cold to hammer" : task.heat + 2 > task.max ? "Very hot. More heat would melt it!" : "Hot enough to hammer";
+      [...display.lastChild.children].forEach((bar, i) => (bar.className = i >= task.heat ? "" : hot ? "hot" : "warm"));
+      hammer.className = hot ? "go" : "";
+      heat.className = hot ? "" : "go";
+      $("task-status").textContent =
+        ({ melted: "It melted! You lost a hit. ", cold: "It was too cold. " }[task.last] || "") + task.hits + " of " + task.needed + " hits";
+    } else if (task.kind === "herbs") {
+      const [display, ...plants] = parts;
+      drawPicture(display.firstChild, task.wanted);
+      display.lastChild.textContent = "Find: " + capital(task.wanted);
+      plants.forEach((button, i) => {
+        drawPicture(button.firstChild, task.plants[i]);
+        button.setAttribute("aria-label", capital(task.plants[i]));
+      });
+      $("task-status").textContent =
+        (task.last === "wrong" ? "Wrong herb. " : "") + task.picked + " of " + task.needed + " picked";
+    } else if (task.kind === "potion") {
+      const [display, ...shelf] = parts;
+      drawPicture(display.firstChild, "vial");
+      display.lastChild.textContent =
+        capital(task.potion) + ": " + task.recipe.map((item, i) => (i < task.added ? "✓ " : "") + item).join(", then ");
+      shelf.forEach((button, i) => {
+        drawPicture(button.firstChild, task.shelf[i]);
+        button.lastChild.textContent = capital(task.shelf[i]);
+      });
+      $("task-status").textContent =
+        ({ spoiled: "Wrong one! Start this potion again. ", made: "Potion made! " }[task.last] || "") + task.made + " of " + task.needed + " potions";
+    } else {
+      const [attack, ...prayers] = parts;
+      drawPicture(attack.firstChild, task.attack);
+      attack.lastChild.textContent = "Incoming " + task.attack + " attack in " + task.left;
+      prayers.forEach((button, i) =>
+        button.setAttribute("aria-pressed", String(["melee", "ranged", "magic"][i] === task.praying)),
+      );
+      $("task-status").textContent =
+        (task.last === "hit" ? "That one hit you. " : task.last === "blocked" ? "Blocked! " : "") +
+        task.blocked + " of " + task.needed + " attacks blocked";
+    }
+  });
+}
+
+function showActions({ phase, you, sabotage, teleblock }) {
+  const playing = phase === "play";
+  const role = !playing ? "" : you.watching ? "Watching until the next game" : !you.alive ? "You are a ghost" : you.imposter ? "You are a PKer" : "You are a skiller";
+  $("role").textContent = role;
+  $("role").classList.toggle("imposter", Boolean(you.imposter));
+  $("kill").hidden = !(playing && you.alive && you.imposter);
+  $("kill").disabled = you.killWait > 0 || !you.target;
+  $("kill").textContent = you.killWait > 0 ? "Kill in " + you.killWait + "s" : you.target ? "Kill " + you.target + " (Q)" : "Nobody in reach";
+  $("use").hidden = !you.station || Boolean(you.task);
+  if (you.station) $("use").textContent = ACTIVITY_NAMES[you.station] + " (E)";
+  $("sabotages").hidden = !you.canSabotage;
+  for (const [id, label] of [["lights", "Lights out (1)"], ["dragon", "Dragon (2)"], ["teleblock", "Teleblock (3)"]]) {
+    $(id).disabled = you.sabotageWait > 0;
+    $(id).textContent = label + (you.sabotageWait > 0 ? " " + you.sabotageWait + "s" : "");
+  }
+  $("repair").hidden = !you.repair;
+  $("repair").textContent = sabotage?.kind === "dragon" ? "Fire the ballista (F)" : "Relight the brazier (F)";
+  $("table").hidden = !you.canTable;
+  $("alarm").hidden = !sabotage && !you.blocked;
+  if (you.blocked && teleblock) {
+    $("alarm-text").textContent = "Teleblocked! You can't get through until it wears off.";
+    $("alarm-time").textContent = teleblock.seconds + "s";
+  }
+  document.body.classList.toggle("dragon", sabotage?.kind === "dragon");
+  if (sabotage) {
+    const left = sabotage.left.length;
+    const text =
+      sabotage.kind === "lights"
+        ? "Lights out! Relight the lighthouse braziers. " + left + " to go"
+        : "Dragon attack! " +
+          (sabotage.helped
+            ? "Someone else must fire the other tower's ballista."
+            : left === 1
+              ? "One more ballista to fire!"
+              : "Two players must each fire a tower ballista.");
+    $("alarm-text").textContent = text;
+    $("alarm-time").textContent = sabotage.seconds === null ? "" : sabotage.seconds + "s";
+  }
+  $("report").hidden = !you.body;
+  $("trapdoor").hidden = !you.trapdoor;
+  $("trapdoor").disabled = you.trapdoorWait > 0;
+  $("trapdoor").textContent = you.trapdoorWait > 0 ? "Trapdoor in " + you.trapdoorWait + "s" : "Trapdoor to " + you.trapdoor + " (V)";
+  $("bell").hidden = !you.bell;
+  $("bell").disabled = you.bellWait > 0 || Boolean(sabotage);
+  $("bell").textContent = sabotage ? "No bell during a sabotage" : you.bellWait > 0 ? "Bell in " + you.bellWait + "s" : "Ring bell (B)";
+}
+
+function showMeeting(state) {
+  const { phase, you, result } = state;
+  const roster = state.roster.filter((r) => !r.watching);
+  const open = phase === "meeting" || phase === "result";
+  if ($("meeting").hidden === open) {
+    $("meeting").hidden = !open;
+    setFold($("meeting"), false);
+    // One chat box, which moves into the meeting while it is on.
+    (open ? $("meeting-chat") : $("game")).append($("chat"));
+    game.shown.chat = null; // Moving it loses its place
+    game.choice = undefined; // Who you have selected: an id, or null to skip
+  }
+  if (!open) return;
+  $("meeting-title").textContent = state.meeting;
+  $("meeting-status").textContent = result
+    ? result.text
+    : !you.alive
+      ? "You are dead, so you can only watch. " + (state.voting ? state.seconds + "s left" : "Voting opens in " + state.seconds + "s")
+      : !state.voting
+        ? "Talk it over. Voting opens in " + state.seconds + "s"
+        : you.voted
+          ? "Waiting for the others. " + state.seconds + "s left"
+          : "Select, then confirm your vote. " + state.seconds + "s left";
+  const canVote = state.voting && you.alive && !you.voted;
+  when("ballot", { roster, canVote, result }, () => {
+    const names = new Map(roster.map((r) => [r.id, r.name]));
+    const votersFor = (id) =>
+      result ? result.votes.filter((v) => v.target === id).map((v) => names.get(v.voter)).filter(Boolean) : [];
+    $("ballot").replaceChildren(
+      ...roster.map((entry) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.disabled = !canVote || entry.out;
+        if (entry.out) button.className = "out";
+        button.append(...nameTag(entry));
+        const note = document.createElement("small");
+        const voters = votersFor(entry.id);
+        note.textContent = voters.length
+          ? "Voted for by " + voters.join(", ")
+          : entry.out
+            ? "Dead"
+            : !result && entry.voted
+              ? "Has voted"
+              : "";
+        button.append(note);
+        button.dataset.id = entry.id;
+        button.addEventListener("click", () => choose(entry.id));
+        return button;
+      }),
+    );
+    const skipped = votersFor(null);
+    $("skip").disabled = !canVote;
+    $("skip").textContent = skipped.length ? "Skipped: " + skipped.join(", ") : "Skip vote";
+  });
+  showChoice(canVote);
+}
+
+// Voting takes two steps: select someone (or skip), then confirm.
+function choose(id) {
+  game.choice = id;
+  showChoice(true);
+}
+
+function showChoice(canVote) {
+  const chosen = game.state.roster.find((r) => r.id === game.choice && !r.out);
+  if (game.choice !== null && !chosen) game.choice = undefined; // They left
+  const picked = canVote && game.choice !== undefined;
+  for (const button of $("ballot").children) {
+    button.setAttribute("aria-pressed", String(picked && Number(button.dataset.id) === game.choice));
+  }
+  $("skip").setAttribute("aria-pressed", String(picked && game.choice === null));
+  $("confirm").hidden = !canVote;
+  $("confirm").disabled = !picked;
+  $("confirm").textContent = !picked ? "Select someone or skip" : chosen ? "Confirm vote for " + chosen.name : "Confirm skip";
+}
+
+function showBanner(state, before) {
+  const { phase, you, winner, winReason, roster, host, summary } = state;
+  $("summary").hidden = phase !== "over";
+  $("banner").classList.toggle("wide", phase === "over");
+  $("banner").querySelector(".fold").hidden = phase !== "over";
+  const banner = (title, text, seconds) => {
+    $("banner-title").textContent = title;
+    $("banner-text").textContent = text;
+    $("banner").hidden = false;
+    setFold($("banner"), false);
+    game.bannerEnds = seconds ? performance.now() + seconds * 1000 : Infinity;
+  };
+  if (phase === "over") {
+    when("over", { winner, host, roster }, () => {
+      const imposters = roster.filter((r) => r.imposter).map((r) => r.name);
+      banner(
+        winner === "imposters" ? "The PKers win!" : "The skillers win!",
+        winReason + (imposters.length ? " PKers: " + imposters.join(", ") + "." : ""),
+      );
+      showSummary(summary, roster);
+      $("again").hidden = host !== game.id;
+      if (host !== game.id) $("banner-text").textContent += " Waiting for the host.";
+    });
+  } else {
+    $("again").hidden = true;
+    delete game.shown.over;
+    if (you.watching && phase !== "lobby") {
+      when("late", true, () => banner("You're watching this one", "You came in partway, so you're a ghost for now. You'll play in the next game.", 8));
+    }
+    if (phase === "play" && before.phase === "lobby") {
+      const allies = roster.filter((r) => r.imposter && r.id !== game.id).map((r) => r.name);
+      if (you.imposter) {
+        banner(
+          "You are a PKer",
+          "Kill skillers without being caught, and pretend to do tasks. Only PKers can use trapdoors." + (allies.length ? (allies.length > 1 ? " Your partners are " : " Your partner is ") + allies.join(" and ") + "." : ""),
+          6,
+        );
+      } else banner("You are a skiller", "Finish your tasks at the yellow arrows, or find the PKer and vote them out.", 6);
+    } else if (phase === "play" && before.you.alive && !you.alive) {
+      banner("Oh dear, you are dead!", you.imposter ? "You are a ghost now." : "You are a ghost now, but your tasks still count, so keep going.", 6);
+    } else if (phase !== before.phase || performance.now() > game.bannerEnds) $("banner").hidden = true;
+  }
+}
+
+// What everyone did, with the best of each column in gold and the
+// most ticks wasted in red
+function showSummary({ seconds, players }, roster) {
+  $("summary-time").textContent = "Time played: " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  const role = new Map(roster.map((r) => [r.id, r]));
+  // Title, what to show, and the number to compare
+  const columns = [
+    ["Tasks", (p) => (role.get(p.id).imposter ? "-" : p.done + "/" + p.parts), (p) => p.done],
+    ["Tiles walked", (p) => p.tiles, (p) => p.tiles],
+    ["Wasted ticks", (p) => p.wasted, (p) => p.wasted],
+    ["Kills", (p) => (role.get(p.id).imposter ? p.kills : "-"), (p) => p.kills],
+    ["Bodies reported", (p) => p.reports, (p) => p.reports],
+    ["Sabotages fixed", (p) => p.repairs, (p) => p.repairs],
+    ["Right votes", (p) => (p.votes ? p.rightVotes + "/" + p.votes : "-"), (p) => p.rightVotes],
+  ];
+  const cell = (kind, text, name) => {
+    const box = document.createElement(kind);
+    box.append(text);
+    if (name) box.className = name;
+    return box;
+  };
+  const head = document.createElement("tr");
+  head.append(cell("th", "Player"), ...columns.map(([title]) => cell("th", title)));
+  const most = columns.map(([, , value]) => Math.max(...players.map(value)));
+  const rows = players.map((p) => {
+    const row = document.createElement("tr");
+    const who = cell("th", "");
+    who.append(...nameTag(role.get(p.id)));
+    row.append(
+      who,
+      ...columns.map(([title, show, value], i) => {
+        const text = String(show(p));
+        const top = most[i] > 0 && value(p) === most[i] && text !== "-";
+        return cell("td", text, top && (title === "Wasted ticks" ? "slacker" : "best"));
+      }),
+    );
+    return row;
+  });
+  $("summary-table").replaceChildren(head, ...rows);
+}
+
+const VICTORY_LENGTH = 8000;
+function showScene({ scene, phase, winner, winReason, roster }, before) {
+  const now = performance.now();
+  if (phase === "over" && before.phase !== "over" && winner === "adventurers") {
+    const outfits = (imposter) => roster.filter((r) => !r.watching && Boolean(r.imposter) === imposter).map((r) => r.outfit);
+    game.victory = { start: now, skillers: outfits(false), pkers: outfits(true), text: "The skillers win! " + winReason };
+  } else if (phase !== "over" || now - game.victory?.start > VICTORY_LENGTH) game.victory = null;
+  const open = Boolean(scene || game.victory);
+  $("scene-hint").hidden = !game.victory;
+  if (open !== $("scene").hidden) return;
+  $("scene").hidden = !open;
+  if (open) sound.scene(scene ? "fire" : "victory");
+  $("scene-text").textContent = "";
+  game.sceneStart = performance.now();
+}
+
+function skipVictory() {
+  if (!game?.victory) return;
+  game.victory = null;
+  $("scene").hidden = true;
+  sound.hush();
+}
+
+// Called every frame while someone is being thrown out, or the skillers
+// celebrate.
+function playScene(now) {
+  const { scene } = game.state;
+  const canvas = $("scene-view");
+  const ratio = devicePixelRatio || 1;
+  canvas.width = Math.round(innerWidth * ratio);
+  canvas.height = Math.round(innerHeight * ratio);
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!scene) {
+    const { start, skillers, pkers, text } = game.victory;
+    drawVictory(canvas, skillers, pkers, still ? 3 : Math.max(0, now - start) / 1000);
+    if ($("scene-text").textContent !== text) $("scene-text").textContent = text;
+    return;
+  }
+  const t = still ? FIRE_UNTIL + 2 : (now - game.sceneStart) / 1000;
+  drawScene(canvas, spriteOf(scene.outfit, "left"), t);
+  // The verdict comes only once the fire is out.
+  const text = t < FIRE_UNTIL + 0.6 ? scene.name + " was thrown to the dragon..." : scene.verdict;
+  if ($("scene-text").textContent !== text) $("scene-text").textContent = text;
+}
+
+function showChat({ phase, you }) {
+  $("chat").hidden = !you.canChat;
+  // A hidden box cannot scroll, so catch up to the newest message on opening.
+  when("chat", you.canChat, () => ($("chat-log").scrollTop = $("chat-log").scrollHeight));
+  $("chat-text").placeholder = !you.alive && phase !== "over" ? "Only ghosts can hear you" : "Say something";
+}
+
+function addChat({ name, text, ghost }) {
+  const log = $("chat-log");
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+  const line = document.createElement("p");
+  if (name) {
+    const who = document.createElement("b");
+    who.textContent = name + (ghost ? " (ghost)" : "") + ": ";
+    line.append(who, text);
+  } else {
+    line.className = "news";
+    line.textContent = text;
+  }
+  log.append(line);
+  if ($("chat").classList.contains("folded") && !$("meeting").contains($("chat"))) {
+    unread++;
+    $("unread").textContent = "(" + unread + " new)";
+  }
+  while (log.children.length > 100) log.firstElementChild.remove();
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+
+// ---------- Minimizing panels ----------
+
+let unread = 0;
+function setFold(panel, folded) {
+  panel.classList.toggle("folded", folded);
+  const button = panel.querySelector(".fold");
+  button.textContent = folded ? "+" : "\u2013";
+  button.title = folded ? "Show" : "Minimize";
+  button.setAttribute("aria-expanded", String(!folded));
+  if (panel.id === "chat" && !folded) {
+    unread = 0;
+    $("unread").textContent = "";
+    $("chat-log").scrollTop = $("chat-log").scrollHeight;
+  }
+}
+// These stay how you left them. On a phone, the settings start out of the way.
+const folds = saved("folds") ?? (innerWidth <= 560 ? { settings: true } : {});
+for (const id of ["lobby", "corner", "settings", "chat", "meeting", "banner"]) {
+  const panel = $(id);
+  setFold(panel, Boolean(folds[id]));
+  panel.querySelector(".fold").addEventListener("click", () => {
+    const folded = !panel.classList.contains("folded");
+    setFold(panel, folded);
+    if (id === "meeting" || id === "banner") return;
+    folds[id] = folded;
+    save("folds", folds);
+  });
+}
+
+// ---------- The map table, and picking a place to teleblock ----------
+
+function showPlan({ you }) {
+  if (!you.canSabotage || you.sabotageWait > 0) game.choosing = false;
+  const mode = game.choosing ? "teleblock" : you.table ? "table" : null;
+  $("plan").hidden = !mode;
+  when("plan-mode", mode, () => {
+    if (!mode) return;
+    delete game.shown.plan;
+    $("plan-title").textContent = mode === "table" ? "Map table" : "Teleblock";
+    $("plan-help").textContent =
+      mode === "table"
+        ? "How many people are in each room. It can't tell who they are, or whether they are alive."
+        : "Pick a place. Nobody can walk in or out of it for 9 seconds.";
+    const map = $("plan-map");
+    map.width = game.width * 8;
+    map.height = game.height * 8;
+    const c = map.getContext("2d");
+    c.imageSmoothingEnabled = false;
+    c.drawImage(game.minimap, 0, 0, map.width, map.height);
+    c.fillStyle = "#1b171280";
+    c.fillRect(0, 0, map.width, map.height);
+    for (const spot of [...$("plan-board").children].slice(1)) spot.remove();
+    for (const { name, left, top, right, bottom } of game.map.rooms) {
+      if (mode === "teleblock" && !game.doors[name]) continue;
+      const spot = document.createElement(mode === "table" ? "div" : "button");
+      spot.dataset.room = name;
+      spot.title = name;
+      Object.assign(spot.style, {
+        left: (100 * (left - 0.5)) / game.width + "%",
+        top: (100 * (top - 0.5)) / game.height + "%",
+        width: (100 * (right - left + 2)) / game.width + "%",
+        height: (100 * (bottom - top + 2)) / game.height + "%",
+      });
+      if (mode === "teleblock") {
+        spot.type = "button";
+        spot.setAttribute("aria-label", "Teleblock the " + name);
+        for (const event of ["pointerenter", "focus"]) spot.addEventListener(event, () => ($("plan-list").textContent = name));
+        spot.addEventListener("click", () => {
+          send({ type: "sabotage", kind: "teleblock", place: name });
+          game.choosing = false;
+          $("plan").hidden = true;
+          delete game.shown["plan-mode"];
+        });
+      }
+      $("plan-board").append(spot);
+    }
+    $("plan-list").textContent = "";
+  });
+  if (mode !== "table") return;
+  when("plan", you.table, () => {
+    for (const spot of $("plan-board").querySelectorAll("[data-room]")) {
+      const count = you.table[spot.dataset.room] ?? 0;
+      spot.textContent = count || "";
+      spot.classList.toggle("busy", count > 0);
+    }
+    const rooms = Object.entries(you.table).sort((a, b) => b[1] - a[1]);
+    $("plan-list").textContent = rooms.map(([room, count]) => room + " " + count).join(", ") || "Nobody is in any of the rooms.";
+  });
+}
+
+function closePlan() {
+  if (!game || $("plan").hidden) return;
+  if (game.choosing) game.choosing = false;
+  else send({ type: "table", on: false });
+  $("plan").hidden = true;
+  delete game.shown["plan-mode"];
+}
+$("plan-close").addEventListener("click", closePlan);
+function chooseTeleblock() {
+  game.choosing = !game.choosing;
+  showPlan(game.state);
+}
+
+// ---------- Roofs ----------
+
+// Yours alone, as in the settings of the real thing.
+let hideRoofs = saved("hideRoofs") === true;
+function showRoofs() {
+  $("roofs").textContent = "Hide roofs: " + (hideRoofs ? "on" : "off") + " (H)";
+}
+function toggleRoofs() {
+  hideRoofs = !hideRoofs;
+  save("hideRoofs", hideRoofs);
+  showRoofs();
+}
+showRoofs();
+$("roofs").addEventListener("click", toggleRoofs);
+
+const within = (b, x, y) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
+// The roof that hides a tile, if any. Doorways and the front wall stay in view.
+function roofOver(x, y) {
+  return game.buildings.find(
+    (b) => b.shown > 0.5 && within(b, x, y) && y < b.bottom && !game.doors[b.name]?.some(([dx, dy]) => dx === x && dy === y),
+  );
+}
+
+// Splits what someone says into lines to go over their head
+function wrap(text) {
+  const lines = [""];
+  for (const word of text.match(/\S{1,24}/g) ?? []) {
+    if (lines.at(-1) && lines.at(-1).length + word.length >= 26) lines.push("");
+    lines.push((lines.pop() + " " + word).trim());
+  }
+  return lines;
+}
+const SAID_FOR = 5000;
+
+// Where to draw a player: along this tick's route, spread over one tick.
+function position(player, now) {
+  const legs = player.route.length - 1;
+  if (legs === 0) return { x: player.route[0][0], y: player.route[0][1], moving: false };
+  // A frame's timestamp can be slightly older than the tick that just arrived.
+  const progress = Math.max(0, Math.min(1, (now - player.start) / game.tickMs)) * legs;
+  const leg = Math.min(Math.floor(progress), legs - 1);
+  const [ax, ay] = player.route[leg];
+  const [bx, by] = player.route[leg + 1];
+  const part = progress - leg;
+  const moving = part < 1 && Math.hypot(bx - ax, by - ay) > 0.01;
+  if (moving) {
+    if (Math.abs(bx - ax) > 0.01) player.dir = bx > ax ? "right" : "left";
+    else player.dir = by > ay ? "down" : "up";
+  }
+  return { x: ax + (bx - ax) * part, y: ay + (by - ay) * part, moving };
+}
+
+// The picture for a player who is drawn at x, y. Their stride goes by the
+// ground they cover, and a tick that arrives a little late does not stop them.
+function walking(player, x, y, moving, now) {
+  const [lastX, lastY] = player.last ?? [x, y];
+  player.gone = (player.gone ?? 0) + Math.hypot(x - lastX, y - lastY);
+  player.last = [x, y];
+  if (moving) {
+    player.moved = now;
+    player.running = player.route.length > 2;
+  }
+  const going = now - (player.moved ?? -Infinity) < 120;
+  if (!going) player.gone = 0; // Set off on the same foot every time.
+  return spriteOf(player.outfit, player.dir, going ? player.gone : null, player.running);
+}
+
+// ---------- Drawing ----------
+
+const view = $("view");
+let mouse = null; // Where it last was over the map: { clientX, clientY }
+let zoom = Math.round(Number(saved("zoom"))) || 0; // Steps in or out from normal
+let camera = { x: 0, y: 0, scale: 3 }; // Top left in map pixels, and zoom
+
+function draw(now) {
+  if (!game) return;
+  requestAnimationFrame(draw);
+  if (game.state.scene || game.victory) {
+    playScene(now);
+    return;
+  }
+  const ratio = devicePixelRatio || 1;
+  const width = Math.round(innerWidth * ratio);
+  const height = Math.round(innerHeight * ratio);
+  if (view.width !== width || view.height !== height) {
+    view.width = width;
+    view.height = height;
+  }
+  const c = view.getContext("2d");
+  c.imageSmoothingEnabled = false;
+
+  const people = [...game.players.values()].map((player) => ({ player, ...position(player, now) }));
+  const me = people.find((p) => p.player.id === game.id);
+
+  // Even zoom keeps the pixels square: about 15 tiles down the screen's
+  // short side, fewer on a phone so that fingers can hit them, or more if the
+  // host lets players see farther. Scrolling changes it from there.
+  const vision = game.state.settings[game.you.imposter ? "imposterVision" : "vision"];
+  const across = Math.max(matchMedia("(pointer: coarse)").matches ? 11 : 15, vision * 2 - 3);
+  const normal = Math.max(1, Math.round(Math.min(width, height) / (across * TILE * FINE)));
+  zoom = Math.max(Math.ceil(normal / 2) - normal, Math.min(normal + 1, zoom));
+  const scale = (normal + zoom) * FINE;
+  // The camera glides after you, so the ground does not jerk under the mouse.
+  const eye = game.eye;
+  if (!eye || Math.hypot(me.x - eye.x, me.y - eye.y) > 5) game.eye = { x: me.x, y: me.y, at: now };
+  else {
+    const catchUp = 1 - Math.exp(-Math.max(0, now - eye.at) / 140);
+    game.eye = { x: eye.x + (me.x - eye.x) * catchUp, y: eye.y + (me.y - eye.y) * catchUp, at: now };
+  }
+  const follow = (tile, screen, tiles) => {
+    const span = screen / scale;
+    const size = tiles * TILE;
+    if (span >= size) return (size - span) / 2;
+    return Math.max(0, Math.min(size - span, (tile + 0.5) * TILE - span / 2));
+  };
+  camera = { x: follow(game.eye.x, width, game.width), y: follow(game.eye.y, height, game.height), scale };
+  const sx = (x) => Math.round((x - camera.x) * scale);
+  const sy = (y) => Math.round((y - camera.y) * scale);
+
+  c.fillStyle = "#2c5a20";
+  c.fillRect(0, 0, width, height);
+  c.drawImage(game.ground, sx(0), sy(0), game.width * TILE * scale, game.height * TILE * scale);
+
+  // The tile under the mouse, which is where a click will go
+  const hover = mouse && $("options").hidden ? tileAt(mouse) : null;
+  const pointed = hover && thingAt(hover);
+  if (hover) {
+    const { x, y } = pointed ?? hover;
+    c.fillStyle = pointed ? "#00ffff30" : "#ffffff26";
+    c.fillRect(sx(Math.floor(x) * TILE), sy(Math.floor(y) * TILE), TILE * scale, TILE * scale);
+  }
+
+  if (game.aim && now - game.aim.at > 1500) game.aim = null;
+  const goal = game.aim ? [game.aim.x, game.aim.y] : game.you.goal;
+  if (goal) {
+    const [x, y] = goal;
+    c.strokeStyle = "#ffff00";
+    c.lineWidth = scale;
+    c.strokeRect(sx(x * TILE) + scale, sy(y * TILE) + scale, 14 * scale, 14 * scale);
+  }
+
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // The roof comes off the building you are in.
+  const fade = Math.min(1, (now - (game.drawnAt ?? 0)) / 180);
+  game.drawnAt = now;
+  for (const b of game.buildings) {
+    const wanted = hideRoofs || within(b, Math.round(me.x), Math.round(me.y)) ? 0 : 1;
+    b.shown = wanted > b.shown ? Math.min(1, b.shown + fade) : Math.max(0, b.shown - fade);
+  }
+  // Back to front, so nearer things cover farther ones.
+  const things = [
+    ...game.tall.map(({ x, y, sprite }) => ({ x, y, sprite })),
+    ...game.state.bodies.map(({ id, x, y }) => {
+      const age = (now - game.deaths.get(id)) / 1000;
+      const outfit = age < DEATH_LENGTH && !still && game.state.roster.find((r) => r.id === id)?.outfit;
+      const dying = (outfit || outfit === 0) && { sprite: spriteOf(outfit), age: Math.max(0, age) };
+      return { x, y: y - 0.01, sprite: tallSprites.grave, dying };
+    }),
+    ...people.map(({ x, y, moving, player }) => ({
+      x,
+      y,
+      player,
+      sprite: walking(player, x, y, moving, now),
+    })),
+    ...game.buildings.filter((b) => b.shown > 0).map((b) => ({ x: b.left, y: b.bottom - 0.5, roof: b })),
+  ].sort((a, b) => a.y - b.y);
+  for (const { x, y, sprite, player, dying, roof } of things) {
+    if (roof) {
+      c.globalAlpha = roof.shown;
+      const { width: w, height: h } = roof.roof;
+      c.drawImage(roof.roof, sx(roof.left * TILE - ROOF_EDGE / FINE_ROOF), sy(roof.top * TILE), (w / FINE_ROOF) * scale, (h / FINE_ROOF) * scale);
+      continue;
+    }
+    const left = sx(x * TILE);
+    const top = sy(y * TILE - 8 - (player ? 2 : 0));
+    if (left > width || top > height || left < -16 * scale || top < -24 * scale) continue;
+    c.globalAlpha = player?.ghost ? 0.45 : 1;
+    if (dying) {
+      drawDeath(c, dying.sprite, left, top, scale, dying.age);
+      continue;
+    }
+    if (player) {
+      c.fillStyle = "#0004";
+      c.fillRect(left + 2.5 * scale, top + 22 * scale, 11 * scale, 2.5 * scale);
+      c.fillRect(left + 3.5 * scale, top + 21.5 * scale, 9 * scale, 3.5 * scale);
+    }
+    if (player) drawPerson(c, sprite, left, top, scale / FINE);
+    else c.drawImage(sprite, left, top, 16 * scale, 24 * scale);
+  }
+
+  c.globalAlpha = 1;
+
+  // Doors that a PKer has teleblocked
+  for (const [x, y] of game.state.teleblock?.doors ?? []) {
+    const [a, b, w, h] = [sx(x * TILE), sy(y * TILE - 6), 16 * scale, 22 * scale];
+    c.fillStyle = "#7a2fd0a0";
+    c.fillRect(a, b, w, h);
+    for (let i = 0; i < 6; i++) {
+      const up = still ? i / 6 : (i / 6 + now / 1800) % 1;
+      c.fillStyle = i % 2 ? "#e3c2ff" : "#b06bff";
+      c.fillRect(a + ((i * 5 + 1) % 14) * scale, b + (1 - up) * (h - 3 * scale), 1.5 * scale, 3 * scale);
+    }
+    c.fillStyle = "#e3c2ff";
+    for (const edge of [a, a + w - scale]) c.fillRect(edge, b, scale, h);
+  }
+
+  // Yellow arrows over the places you still have tasks, and red ones over
+  // whatever needs putting right.
+  const left = activitiesLeft();
+  const bob = Math.round(Math.sin(now / 200) * 4) / 2;
+  const broken = (game.state.sabotage?.left ?? []).map(([x, y]) => ({ x, y, high: true, color: "#ff4a3a" }));
+  const marked = game.stations.filter(({ kind }) => left.includes(kind));
+  const isBroken = ({ x, y }) => broken.some((b) => b.x === x && b.y === y);
+  for (const { x, y, high, color: arrow = "#ffd23f" } of [...marked.filter((s) => !isBroken(s)), ...broken]) {
+    for (const [color, grow] of [
+      ["#000", 0.5],
+      [arrow, 0],
+    ]) {
+      c.fillStyle = color;
+      const at = (dx, dy, w, h) =>
+        c.fillRect(sx(x * TILE + dx - grow), sy(y * TILE + dy + bob - grow - (high ? 7 : 0)), (w + 2 * grow) * scale, (h + 2 * grow) * scale);
+      at(6.5, -9, 3, 4);
+      for (let i = 0; i < 7; i++) at(4.5 + i / 2, -5 + i / 2, 7 - i, 0.5);
+    }
+  }
+
+  // Darken every tile you cannot see. The server never sends who is there.
+  const { sight } = game.state;
+  if (sight) {
+    const self = game.state.players.find((p) => p.id === game.id);
+    const reach = (sight.length - 1) / 2;
+    c.fillStyle = "#0a0806b8";
+    const firstX = Math.floor(camera.x / TILE);
+    const firstY = Math.floor(camera.y / TILE);
+    const seen = (x, y) => sight[y - self.y + reach]?.[x - self.x + reach] === "1";
+    // A roof is lit all over if you can see any of its walls.
+    const lit = new Map();
+    for (const b of game.buildings) {
+      if (b.shown <= 0.5) continue;
+      let any = false;
+      for (let x = b.left; x <= b.right && !any; x++) any = seen(x, b.top) || seen(x, b.bottom);
+      for (let y = b.top; y <= b.bottom && !any; y++) any = seen(b.left, y) || seen(b.right, y);
+      for (let y = b.top; y < b.bottom; y++) for (let x = b.left; x <= b.right; x++) lit.set(y * game.width + x, any);
+    }
+    for (let y = firstY; sy(y * TILE) < height; y++) {
+      for (let x = firstX; sx(x * TILE) < width; x++) {
+        if (lit.get(y * game.width + x) ?? seen(x, y)) continue;
+        const left = sx(x * TILE);
+        const top = sy(y * TILE);
+        c.fillRect(left, top, sx((x + 1) * TILE) - left, sy((y + 1) * TILE) - top);
+      }
+    }
+  }
+
+  // Names go on last so nothing covers them.
+  c.font = Math.round(18 * ratio) + "px RS, sans-serif";
+  c.textAlign = "center";
+  for (const { x, y, player } of people) {
+    if (roofOver(Math.round(x), Math.round(y))) continue;
+    const tx = sx((x + 0.5) * TILE);
+    const ty = sy(y * TILE - 14.5);
+    c.fillStyle = "#000";
+    c.fillText(player.name, tx + ratio, ty + ratio);
+    c.fillStyle = player.imposter ? "#ff6a5a" : player.id === game.id ? "#ffff00" : "#fff";
+    c.fillText(player.name, tx, ty);
+    if (!player.said || now - player.said.at > SAID_FOR) continue;
+    // What they last said, in yellow over their name
+    c.font = Math.round(20 * ratio) + "px Bold, sans-serif";
+    player.said.lines.forEach((line, i, { length }) => {
+      const up = ty - (length - i) * 19 * ratio - 2 * ratio;
+      c.fillStyle = "#000";
+      c.fillText(line, tx + ratio, up + ratio);
+      c.fillStyle = "#ffff00";
+      c.fillText(line, tx, up);
+    });
+    c.font = Math.round(18 * ratio) + "px RS, sans-serif";
+  }
+
+  if (game.mark && now - game.mark.at < 500) {
+    const size = 6 * ratio * (1 - (now - game.mark.at) / 500) + 2 * ratio;
+    const { x, y, color } = game.mark;
+    c.lineWidth = 3 * ratio;
+    c.strokeStyle = color;
+    c.beginPath();
+    c.moveTo(x - size, y - size);
+    c.lineTo(x + size, y + size);
+    c.moveTo(x + size, y - size);
+    c.lineTo(x - size, y + size);
+    c.stroke();
+  }
+
+  if (pointed) {
+    // What a click will do, beside the mouse
+    const { x, y } = hover.screen;
+    const verb = pointed.verb + " ";
+    c.textAlign = "left";
+    const both = c.measureText(verb + pointed.name).width;
+    const at = Math.min(x + 14 * ratio, width - both - 4 * ratio);
+    for (const [text, dx, color] of [[verb, 0, "#fff"], [pointed.name, c.measureText(verb).width, "#00ffff"]]) {
+      c.fillStyle = "#000";
+      c.fillText(text, at + dx + ratio, y - 7 * ratio);
+      c.fillStyle = color;
+      c.fillText(text, at + dx, y - 8 * ratio);
+    }
+  }
+
+  const mini = $("minimap").getContext("2d");
+  mini.drawImage(game.minimap, 0, 0);
+  // Light up the buildings where your next steps are.
+  if (game.state.phase !== "lobby") {
+    for (const { left: x, top: y, right, bottom } of new Set(marked.map((station) => station.room))) {
+      const box = [x * MINI, y * MINI, (right - x + 1) * MINI, (bottom - y + 1) * MINI];
+      mini.fillStyle = "#ffd23f70";
+      mini.fillRect(...box);
+      mini.lineWidth = 6;
+      mini.strokeStyle = "#000";
+      mini.strokeRect(...box);
+      mini.lineWidth = 3;
+      mini.strokeStyle = "#ffd23f";
+      mini.strokeRect(...box);
+    }
+  }
+  mini.fillStyle = "#ffd23f";
+  for (const { x, y, kind } of game.stations) {
+    if (left.includes(kind)) mini.fillRect(x * MINI, y * MINI, MINI, MINI);
+  }
+  if (Math.floor(now / 400) % 2) {
+    mini.fillStyle = "#ff4a3a";
+    for (const { x, y } of broken) mini.fillRect(x * MINI - 2, y * MINI - 2, MINI + 4, MINI + 4);
+  }
+  mini.fillStyle = "#000";
+  mini.fillRect(Math.round(me.x * MINI) - 2, Math.round(me.y * MINI) - 2, 8, 8);
+  mini.fillStyle = "#ff3030";
+  mini.fillRect(Math.round(me.x * MINI) - 1, Math.round(me.y * MINI) - 1, 6, 6);
+
+  const room = game.map.rooms.find(
+    (r) => me.x >= r.left && me.x <= r.right && me.y >= r.top && me.y <= r.bottom,
+  );
+  const place = room ? room.name : "";
+  if ($("place").textContent !== place) $("place").textContent = place;
+}
+
+// ---------- Controls ----------
+
+// Where on the map a click was, in tiles
+function tileAt(event) {
+  const ratio = devicePixelRatio || 1;
+  const x = event.clientX * ratio;
+  const y = event.clientY * ratio;
+  return { x: (x / camera.scale + camera.x) / TILE, y: (y / camera.scale + camera.y) / TILE, screen: { x, y } };
+}
+
+// Something you can use at a spot on the map, or undefined. Tall things can be
+// clicked anywhere they are drawn, half a tile above the one they stand on.
+function thingAt({ x, y }) {
+  const { state, you, map } = game;
+  const playing = state.phase === "play";
+  if (!playing && state.phase !== "lobby") return undefined;
+  const column = Math.floor(x);
+  const below = y % 1 >= 0.5 ? [Math.floor(y), Math.floor(y) + 1] : [Math.floor(y)];
+  const needed = activitiesLeft();
+  for (const row of below.reverse()) {
+    const thing = (action, verb, name) => ({ action, verb, name, x: column, y: row });
+    const body = state.bodies.find((b) => b.x === column && b.y === row);
+    if (body && playing && you.alive && !roofOver(column, row)) return thing("report", "Report", body.name + "'s body");
+    const broken = state.sabotage?.left.some(([bx, by]) => bx === column && by === row);
+    if (broken && you.alive) {
+      return state.sabotage.kind === "dragon" ? thing("repair", "Fire", "Ballista") : thing("repair", "Relight", "Brazier");
+    }
+    const kind = map.objects[row]?.[column];
+    const station = ACTIVITY_OBJECTS[kind];
+    if (station && needed.includes(station)) return thing("task", ...ACTIVITY_VERBS[station]);
+    if (kind === TABLE_LETTER && (!playing || you.alive)) return thing("table", "Study", "Map table");
+    if (kind === BELL_LETTER && playing && you.alive) return thing("bell", "Ring", "Bell");
+    if (kind && TRAPDOOR_LETTERS.includes(kind) && row === Math.floor(y) && (!playing || (you.imposter && you.alive))) {
+      return thing("trapdoor", "Climb down", "Trapdoor");
+    }
+  }
+  return undefined;
+}
+
+function walkTo({ x, y, screen }) {
+  const now = performance.now();
+  game.mark = { ...screen, at: now, color: "#ffff00" };
+  game.aim = { x: Math.floor(x), y: Math.floor(y), at: now };
+  send({ type: "walk", x: Math.floor(x), y: Math.floor(y) });
+}
+
+function goAndDo({ action, x, y }, { screen }) {
+  game.mark = { ...screen, at: performance.now(), color: "#ff3030" };
+  game.aim = null;
+  send({ type: "do", action, x, y });
+}
+
+function clickMap(event) {
+  if (!game) return;
+  const spot = tileAt(event);
+  const thing = thingAt(spot);
+  if (thing) goAndDo(thing, spot);
+  else walkTo(spot);
+}
+
+// A mouse acts as soon as it is pressed. The map slides along while you move,
+// so by the time it is let go another tile could be under it.
+view.addEventListener("pointerdown", (event) => {
+  if (event.pointerType === "mouse" && event.button === 0 && !event.ctrlKey) clickMap(event);
+});
+let pointer = "mouse";
+addEventListener("pointerdown", (event) => (pointer = event.pointerType), true);
+view.addEventListener("click", (event) => {
+  if (pointer !== "mouse") clickMap(event);
+});
+view.addEventListener("pointermove", (event) => {
+  mouse = event.pointerType === "mouse" ? { clientX: event.clientX, clientY: event.clientY } : null;
+});
+view.addEventListener("pointerleave", () => (mouse = null));
+
+let scrolled = 0;
+view.addEventListener(
+  "wheel",
+  (event) => {
+    event.preventDefault();
+    // Touchpads send many small scrolls, and mice a few big ones.
+    scrolled += event.deltaMode ? event.deltaY * 33 : event.deltaY;
+    if (Math.abs(scrolled) < 60) return;
+    zoom -= Math.sign(scrolled);
+    scrolled = 0;
+    save("zoom", zoom);
+  },
+  { passive: false },
+);
+
+$("scene").addEventListener("click", skipVictory);
+addEventListener("keydown", (event) => {
+  if (["Escape", " ", "Enter"].includes(event.key) && event.target.tagName !== "INPUT") skipVictory();
+});
+
+// The right-click menu, which a long press also opens on most phones
+view.addEventListener("contextmenu", (event) => {
+  event.preventDefault();
+  if (!game || !camera) return;
+  const spot = tileAt(event);
+  const now = performance.now();
+  const people = [...game.players.values()].filter((player) => {
+    const { x, y } = position(player, now);
+    // Characters are a tile and a half tall.
+    return player.id !== game.id && !roofOver(Math.round(x), Math.round(y)) && spot.x >= x && spot.x < x + 1 && spot.y >= y - 0.65 && spot.y < y + 0.9;
+  });
+  const thing = thingAt(spot);
+  const title = document.createElement("div");
+  title.textContent = "Choose Option";
+  const option = (verb, name, act) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("role", "menuitem");
+    const who = document.createElement("b");
+    who.textContent = name;
+    button.append(verb + (name ? " " : ""), who);
+    button.addEventListener("click", () => {
+      closeOptions();
+      if (game) act();
+    });
+    return button;
+  };
+  const menu = $("options");
+  menu.replaceChildren(
+    title,
+    ...(thing ? [option(thing.verb, thing.name, () => goAndDo(thing, spot))] : []),
+    ...people.filter(({ name }) => name === game.you.target && !game.you.killWait).map(({ name }) => option("Attack", name, () => send({ type: "kill" }))),
+    ...people.map(({ id, name }) => option("Follow", name, () => send({ type: "follow", id }))),
+    option("Walk here", "", () => walkTo(spot)),
+    option("Cancel", "", () => {}),
+  );
+  menu.hidden = false;
+  // Keep it on the screen
+  menu.style.left = Math.max(0, Math.min(event.clientX - menu.offsetWidth / 2, innerWidth - menu.offsetWidth)) + "px";
+  menu.style.top = Math.max(0, Math.min(event.clientY, innerHeight - menu.offsetHeight)) + "px";
+});
+
+function closeOptions() {
+  $("options").hidden = true;
+}
+addEventListener("pointerdown", (event) => {
+  if (!$("options").contains(event.target)) closeOptions();
+});
+addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  closeOptions();
+  closePlan();
+});
+addEventListener("resize", closeOptions);
+$("minimap").addEventListener("click", (event) => {
+  if (!game) return;
+  const box = $("minimap").getBoundingClientRect();
+  send({
+    type: "walk",
+    x: Math.floor(((event.clientX - box.left) / box.width) * game.width),
+    y: Math.floor(((event.clientY - box.top) / box.height) * game.height),
+  });
+});
+$("run").addEventListener("click", () => send({ type: "run", on: !game.you.running }));
+function showSound() {
+  $("sound").textContent = sound.on ? "Sound: on (M)" : "Sound: off (M)";
+}
+function toggleSound() {
+  sound.toggle();
+  showSound();
+}
+showSound();
+$("sound").addEventListener("click", toggleSound);
+addEventListener("keydown", (event) => {
+  const act = { m: toggleSound, h: toggleRoofs }[event.key.toLowerCase()];
+  if (!act || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (game && !$("designer").open && !["INPUT", "SELECT"].includes(event.target.tagName)) act();
+});
+$("start").addEventListener("click", () => send({ type: "start" }));
+$("again").addEventListener("click", () => send({ type: "again" }));
+$("skip").addEventListener("click", () => choose(null));
+$("confirm").addEventListener("click", () => {
+  if (game.choice !== undefined) send({ type: "vote", id: game.choice });
+});
+$("stop").addEventListener("click", () => send({ type: "stop" }));
+for (const [id, key, type = id] of [
+  ["kill", "q"],
+  ["use", "e", "task"],
+  ["report", "r"],
+  ["bell", "b"],
+  ["trapdoor", "v"],
+  ["repair", "f"],
+  ["lights", "1", "sabotage"],
+  ["dragon", "2", "sabotage"],
+  ["teleblock", "3"],
+  ["table", "t"],
+]) {
+  const message = type === "sabotage" ? { type, kind: id } : { type, on: true };
+  const act = id === "teleblock" ? chooseTeleblock : () => send(message);
+  $(id).addEventListener("click", act);
+  addEventListener("keydown", (event) => {
+    if (!game || $("designer").open || event.key.toLowerCase() !== key || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (["INPUT", "SELECT"].includes(event.target.tagName) || $(id).hidden || $(id).disabled || $(id).parentElement.hidden) return;
+    act();
+  });
+}
+$("chat-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if ($("chat-text").value.trim()) send({ type: "chat", text: $("chat-text").value });
+  $("chat-text").value = "";
+});
+$("copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(location.origin + "/?lobby=" + game.code);
+    $("copy").textContent = "Copied!";
+  } catch {
+    $("copy").textContent = "Couldn't copy";
+  }
+});
+$("leave").addEventListener("click", () => {
+  const ws = socket;
+  send({ type: "leave" }); // Or your character would wait for you
+  socket = null;
+  lostAt = null;
+  keepSeat(null);
+  ws?.close();
+  $("code").value = game.code;
+  history.replaceState(null, "", "/");
+  showMenu("");
+});
+
+// ---------- Arriving ----------
+
+if (mySeat() && (!invited || mySeat().code === invited)) connect({ type: "rejoin", ...mySeat() });
+else if (invited) {
+  $("menu-message").textContent = "You're invited to lobby " + invited + ". Pick a name, then press Join.";
+  $("name").focus();
+}

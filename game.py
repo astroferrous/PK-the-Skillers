@@ -1,0 +1,1195 @@
+"""Game rules: the map, pathfinding, lobbies and the tick. No networking here."""
+
+import json
+import random
+import secrets
+from collections import Counter, deque
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+
+from tasks import ACTIVITIES, PARTS_EACH, TASK_OF, TASKS, deal_lists
+
+TICK_SECONDS = 0.6
+MAX_PLAYERS = 10
+MAX_NAME = 12
+CODE_LENGTH = 4
+CODE_LETTERS = "BCDFGHJKLMNPQRSTVWXZ"  # No vowels, so codes never spell words.
+MAX_ENERGY = 100
+RUN_COST = 1  # Energy per tick spent running
+REST_GAIN = 0.5  # Energy per tick spent walking or standing
+
+MIN_PLAYERS = 4
+OUTFITS = 15  # As many as in static/characters.js. More than MAX_PLAYERS, so there is always a choice.
+# A custom outfit is a list with one choice for each part of LOOK in
+# static/characters.js. These are how many choices each part has.
+LOOK_SIZES = [8, 9, 6, 7, 5, 4, 6, 3, 12, 10, 12, 12, 8, 8]
+REPORT_REACH = 2
+BELL_REACH = 2
+MAX_CHAT = 80
+
+
+def ticks(seconds):
+    return round(seconds / TICK_SECONDS)
+
+
+FIRST_WAIT = ticks(15)  # Before the first kills of a game
+RESULT_LENGTH = ticks(6)  # When nobody is thrown out
+VOTES_SHOWN = ticks(3)  # Before the ejection scene
+SCENE_LENGTH = ticks(7.2)
+
+
+def imposters_for(players):
+    return 1 if players < 7 else 2
+
+
+# What the host can change in the lobby. Times are in seconds, and each is a
+# whole number of ticks.
+SETTINGS = {
+    "imposters": {"label": "PKers", "default": 0, "choices": [0, 1, 2, 3]},  # 0 goes by the player count
+    "vision": {"label": "Skiller vision", "default": 7, "choices": [3, 5, 7, 9, 11]},
+    "imposterVision": {"label": "PKer vision", "default": 7, "choices": [3, 5, 7, 9, 11]},
+    "killReach": {"label": "Kill distance", "default": 1, "choices": [1, 2, 3]},
+    "killWait": {"label": "Kill cooldown", "default": 24, "choices": [6, 12, 18, 24, 30, 36, 42, 48, 60]},
+    "bellWait": {"label": "Meeting cooldown", "default": 15, "choices": [0, 15, 30, 45, 60, 90, 120]},
+    "discussion": {"label": "Discussion time", "default": 30, "choices": [0, 15, 30, 45, 60, 90, 120]},
+    "voting": {"label": "Voting time", "default": 45, "choices": [15, 30, 45, 60, 90, 120, 180]},
+}
+
+
+TRAPDOORS = "xyzuvw"  # Each letter is on the map twice, and joins those two places
+TRAPDOOR_WAIT = ticks(6)
+
+# What PKers can do to everyone else. Each is put right at every one of its
+# map objects.
+SABOTAGES = {
+    "lights": {"object": "Z", "time": None},  # Skillers see less until the braziers are relit
+    "dragon": {"object": "Q", "time": ticks(45)},  # PKers win unless two people fire the ballistae
+}
+SABOTAGE_WAIT = ticks(30)
+TELEBLOCK_LENGTH = ticks(9)  # How long a building's doors stay shut
+MOST_DOORS = 8  # Places with more ways in than this cannot be teleblocked
+
+# How long a player's character waits for them after they lose connection
+AWAY_IN_GAME = ticks(60)
+AWAY_IN_LOBBY = ticks(15)
+MAX_INBOX = 100
+DARK_VISION = 2
+
+# Old School order: straight lines are tried before diagonals.
+DIRECTIONS = [(-1, 0), (1, 0), (0, 1), (0, -1), (-1, 1), (1, 1), (-1, -1), (1, -1)]
+
+
+class GameError(Exception):
+    """A request the player should be told about."""
+
+
+class GameMap:
+    def __init__(self, data):
+        self.data = data
+        self.floor = data["floor"]
+        self.objects = data["objects"]
+        self.height = len(self.floor)
+        self.width = len(self.floor[0])
+        self.spawns = [tuple(spot) for spot in data["spawns"]]
+        self.bell = next(
+            ((x, y) for y, row in enumerate(self.objects) for x, kind in enumerate(row) if kind == "G"),
+            None,
+        )
+        self.stations = {
+            kind: [
+                (x, y)
+                for y, row in enumerate(self.objects)
+                for x, square in enumerate(row)
+                if square == task["object"]
+            ]
+            for kind, task in ACTIVITIES.items()
+        }
+        found = {}
+        for y, row in enumerate(self.objects):
+            for x, square in enumerate(row):
+                if square in TRAPDOORS:
+                    found.setdefault(square, []).append((x, y))
+        self.trapdoors = {}  # Where each one comes out
+        for a, b in found.values():
+            self.trapdoors |= {a: b, b: a}
+        self.repairs = {
+            kind: [(x, y) for y, row in enumerate(self.objects) for x, square in enumerate(row) if square == s["object"]]
+            for kind, s in SABOTAGES.items()
+        }
+        self.tables = self._all("a")
+        # Rooms with walls all round, which are the ones with a roof. Each is
+        # everything from wall to wall.
+        self.buildings = []
+        self.doors = {}  # The ways into each place that can be teleblocked
+        for room in data.get("rooms", []):
+            left, top, right, bottom = room["left"] - 1, room["top"] - 1, room["right"] + 1, room["bottom"] + 1
+            edge = [
+                (x, y)
+                for y in range(top, bottom + 1)
+                for x in range(left, right + 1)
+                if x in (left, right) or y in (top, bottom)
+            ]
+            doors = [spot for spot in edge if self.is_open(*spot)]
+            kinds = Counter(self.objects[y][x] for x, y in edge if (x, y) not in doors)
+            if len(doors) <= MOST_DOORS and set(kinds) <= {"#", "="}:
+                self.doors[room["name"]] = doors
+                if set(kinds) == {"#"}:
+                    self.buildings.append({"name": room["name"], "left": left, "top": top, "right": right, "bottom": bottom})
+        self.inside = {
+            (x, y): frozenset(
+                (bx, by) for by in range(b["top"], b["bottom"] + 1) for bx in range(b["left"], b["right"] + 1)
+            )
+            for b in self.buildings
+            for y in range(b["top"], b["bottom"] + 1)
+            for x in range(b["left"], b["right"] + 1)
+            if self.is_open(x, y)
+        }
+        self.sight_from = lru_cache(maxsize=8192)(self._sight_from)  # Walls never move.
+
+    @classmethod
+    def load(cls, path=Path(__file__).with_name("map.json")):
+        return cls(json.loads(Path(path).read_text(encoding="utf-8")))
+
+    def _all(self, kind):
+        return [(x, y) for y, row in enumerate(self.objects) for x, square in enumerate(row) if square == kind]
+
+    def is_open(self, x, y):
+        """Any object but a trapdoor blocks its tile, and so does water."""
+        return (
+            0 <= x < self.width
+            and 0 <= y < self.height
+            and self.objects[y][x] in " " + TRAPDOORS
+            and self.floor[y][x] != "~"
+        )
+
+    def room_at(self, x, y):
+        for room in self.data.get("rooms", []):
+            if room["left"] <= x <= room["right"] and room["top"] <= y <= room["bottom"]:
+                return room["name"]
+        return None
+
+    def can_step(self, x, y, dx, dy):
+        """Diagonal steps may not cut a corner."""
+        if not self.is_open(x + dx, y + dy):
+            return False
+        return not (dx and dy) or (self.is_open(x + dx, y) and self.is_open(x, y + dy))
+
+    def _clear_line(self, start, end):
+        """True if no wall stands between two tiles."""
+        (x0, y0), (x1, y1) = start, end
+        steps = max(abs(x1 - x0), abs(y1 - y0))
+        for i in range(1, steps):
+            x = (2 * (x0 * steps + (x1 - x0) * i) + steps) // (2 * steps)
+            y = (2 * (y0 * steps + (y1 - y0) * i) + steps) // (2 * steps)
+            if self.objects[y][x] == "#":
+                return False
+        return True
+
+    def _sight_from(self, x, y, reach, whole_building=False):
+        """Every tile that can be seen from one tile, up to reach tiles away.
+
+        With whole_building, all of the building it is in can be seen too.
+        """
+        if whole_building:
+            return self.sight_from(x, y, reach) | self.inside.get((x, y), frozenset())
+        return frozenset(
+            (tx, ty)
+            for ty in range(max(0, y - reach), min(self.height, y + reach + 1))
+            for tx in range(max(0, x - reach), min(self.width, x + reach + 1))
+            if (tx - x) ** 2 + (ty - y) ** 2 <= (reach + 0.5) ** 2
+            # Checked both ways, so if I can see you then you can see me.
+            and (self._clear_line((x, y), (tx, ty)) or self._clear_line((tx, ty), (x, y)))
+        )
+
+    def within_steps(self, start, reach, shut=()):
+        """Tiles that can be walked to in up to reach steps, nearest first.
+
+        None of the shut tiles can be walked through.
+        """
+        steps = {start: 0}
+        queue = deque([start])
+        while queue:
+            here = queue.popleft()
+            if steps[here] == reach:
+                continue
+            for dx, dy in DIRECTIONS:
+                there = (here[0] + dx, here[1] + dy)
+                if there not in steps and there not in shut and self.can_step(*here, dx, dy):
+                    steps[there] = steps[here] + 1
+                    queue.append(there)
+        return steps
+
+    def find_path(self, start, goal):
+        """Tiles to walk from start, not including start itself.
+
+        If the goal cannot be reached, leads to the closest tile that can.
+        """
+        came_from = {start: None}
+        distance = {start: 0}
+        queue = deque([start])
+        while queue and goal not in came_from:
+            here = queue.popleft()
+            for dx, dy in DIRECTIONS:
+                there = (here[0] + dx, here[1] + dy)
+                if there not in came_from and self.can_step(*here, dx, dy):
+                    came_from[there] = here
+                    distance[there] = distance[here] + 1
+                    queue.append(there)
+        if goal not in came_from:
+            gx, gy = goal
+            goal = min(
+                came_from,
+                key=lambda t: ((t[0] - gx) ** 2 + (t[1] - gy) ** 2, distance[t]),
+            )
+        return self._walked(came_from, goal)
+
+    def path_beside(self, start, thing):
+        """Tiles to walk to the nearest place from which a thing can be used."""
+        came_from = {start: None}
+        queue = deque([start])
+        while queue:
+            here = queue.popleft()
+            if apart(here, thing) <= 1 and thing in self.sight_from(*here, 1):
+                return self._walked(came_from, here)
+            for dx, dy in DIRECTIONS:
+                there = (here[0] + dx, here[1] + dy)
+                if there not in came_from and self.can_step(*here, dx, dy):
+                    came_from[there] = here
+                    queue.append(there)
+        return self.find_path(start, thing)
+
+    @staticmethod
+    def _walked(came_from, end):
+        path = []
+        while came_from[end] is not None:
+            path.append(end)
+            end = came_from[end]
+        return path[::-1]
+
+
+@dataclass
+class Player:
+    id: int
+    name: str
+    outfit: int | list  # See is_outfit
+    seat: int  # Which spot in the bank they start from
+    x: int
+    y: int
+    goal: tuple | None = None  # Clicked since the last tick
+    errand: tuple | None = None  # What to do on arrival, and to which tile
+    path: deque = field(default_factory=deque)
+    following: int | None = None  # The id of the player they walk after
+    steps: list = field(default_factory=list)  # Tiles crossed in the last tick
+    running: bool = True
+    energy: float = MAX_ENERGY
+    imposter: bool = False
+    alive: bool = True
+    known_dead: bool = False  # Everyone has been told, at a meeting
+    watching: bool = False  # Came too late for this game, so only looks on
+    away: int | None = None  # Ticks left to come back, after losing connection
+    key: str = field(default_factory=lambda: secrets.token_urlsafe(16))  # Lets only them come back
+    blocked: bool = False  # Held up at a teleblocked door
+    at_table: bool = False  # Looking at the map table
+    kill_wait: int = 0
+    trapdoor_wait: int = 0
+    bell_used: bool = False
+    tasks: list = field(default_factory=list)  # Their task list
+    parts_done: Counter = field(default_factory=Counter)  # Parts finished, by task
+    task: object = None  # The task window that is open
+    stats: Counter = field(default_factory=Counter)  # For the summary at the end
+    inbox: list = field(default_factory=list)  # Chat to send with the next state
+
+    @property
+    def tile(self):
+        return (self.x, self.y)
+
+
+@dataclass
+class Body:
+    id: int  # The player who died
+    name: str
+    x: int
+    y: int
+
+
+def apart(a, b):
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
+
+
+def is_outfit(outfit):
+    """A ready-made outfit's number, or a custom one's list of choices."""
+    if type(outfit) is list:
+        return len(outfit) == len(LOOK_SIZES) and all(
+            type(choice) is int and 0 <= choice < size for choice, size in zip(outfit, LOOK_SIZES)
+        )
+    return type(outfit) is int and 0 <= outfit < OUTFITS
+
+
+def clean_name(name):
+    if not isinstance(name, str):
+        raise GameError("Enter a name.")
+    name = " ".join(name.split())
+    if not name:
+        raise GameError("Enter a name.")
+    if len(name) > MAX_NAME:
+        raise GameError(f"Names can be up to {MAX_NAME} characters.")
+    if not all(c.isascii() and (c.isalnum() or c in " -_") for c in name):
+        raise GameError("Names can use letters, numbers, spaces, - and _.")
+    return name
+
+
+class Lobby:
+    """One group of players and their game.
+
+    Phases: "lobby" (waiting), "play", "meeting", "result" (of a vote), "over".
+    """
+
+    def __init__(self, code, game_map):
+        self.code = code
+        self.map = game_map
+        self.players = {}
+        self.tick_count = 0
+        self.empty_ticks = 0
+        self._next_id = 1
+        self.settings = {name: setting["default"] for name, setting in SETTINGS.items()}
+        self._to_lobby()
+
+    def _to_lobby(self):
+        self.phase = "lobby"
+        self.timer = 0
+        self.voting = False  # Meetings begin with a discussion
+        self.play_ticks = 0  # How long this game has been going, without meetings
+        self.bell_wait = 0
+        self.sabotage = None  # The kind going on
+        self.sabotage_left = None  # Ticks until it is too late, if it can be
+        self.repaired = {}  # Who put it right, by place
+        self.sabotage_wait = 0
+        self.teleblock = None  # The place that is shut
+        self.teleblock_left = 0
+        self.bodies = []
+        self.votes = {}  # Voter id: the id they voted for, or None to skip
+        self.meeting = None
+        self.result = None
+        self.scene = None  # Who everyone is watching being thrown out
+        self.winner = None
+        self.win_reason = None
+
+    # ----- Coming and going -----
+
+    @property
+    def host(self):
+        """Whoever has been here longest, out of those who are here now."""
+        here = [p.id for p in self.players.values() if p.away is None and not p.watching]
+        return min(here or self.players, default=None)
+
+    def join(self, name, outfit=None):
+        """Add a player, in the outfit they asked for if it is free.
+
+        Anyone who comes during a game watches it as a ghost, and plays in the next.
+        """
+        name = clean_name(name)
+        if len(self.players) >= MAX_PLAYERS:
+            raise GameError("That lobby is full.")
+        if any(p.name.lower() == name.lower() for p in self.players.values()):
+            raise GameError("Someone in that lobby already has that name.")
+        outfits = [p.outfit for p in self.players.values()]
+        if not is_outfit(outfit) or outfit in outfits:
+            outfit = next(i for i in range(OUTFITS) if i not in outfits)
+        seats = {p.seat for p in self.players.values()}
+        seat = next(i for i in range(MAX_PLAYERS) if i not in seats)
+        x, y = self.map.spawns[seat]
+        late = self.phase != "lobby"
+        player = Player(self._next_id, name, outfit, seat, x, y, alive=not late, known_dead=late, watching=late)
+        self._next_id += 1
+        self.players[player.id] = player
+        self._announce(f"{name} is watching, and will play in the next game." if late else f"{name} has joined.")
+        return player
+
+    def drop(self, player):
+        """They lost connection. Their character stands still, in case they come back."""
+        if player.id not in self.players or player.away is not None:
+            return
+        player.away = AWAY_IN_LOBBY if self.phase in ("lobby", "over") else AWAY_IN_GAME
+        self._stand_still(player)
+        self._close_vote_if_done()
+
+    def come_back(self, key):
+        """The player who was given this key, back in their place."""
+        for player in self.players.values():
+            if isinstance(key, str) and secrets.compare_digest(player.key.encode(), key.encode()):
+                player.away = None
+                return player
+        raise GameError("You were away too long, so you are out of that game.")
+
+    def _here(self):
+        return [p for p in self.players.values() if p.away is None]
+
+    def leave(self, player):
+        if self.players.pop(player.id, None) is None:
+            return
+        if self.phase in ("lobby", "over") or player.watching:
+            self._announce(f"{player.name} has left.")
+        else:
+            # The task bar shrinks when an adventurer goes, which would give it away.
+            role = "was a PKer" if player.imposter else "was not a PKer"
+            self._announce(f"{player.name} has left. {player.name} {role}.")
+        if not self.players:
+            self._to_lobby()
+            return
+        self.votes = {v: t for v, t in self.votes.items() if player.id not in (v, t)}
+        self._check_winner()
+        if self.phase == "meeting":
+            self._close_vote_if_done()
+
+    # ----- Starting and ending -----
+
+    def wear(self, player, outfit):
+        """Change outfit, before the game only and never to one in use."""
+        if self.phase != "lobby" or not is_outfit(outfit):
+            return
+        if outfit == player.outfit:
+            return
+        if any(p.outfit == outfit for p in self.players.values()):
+            raise GameError("Someone else is wearing that.")
+        player.outfit = outfit
+
+    def change_setting(self, player, name, value):
+        if self.phase != "lobby":
+            return
+        if player.id != self.host:
+            raise GameError("Only the host can change the settings.")
+        setting = SETTINGS.get(name) if isinstance(name, str) else None
+        if setting and type(value) is int and value in setting["choices"]:
+            self.settings[name] = value
+
+    def players_needed(self):
+        """Enough that one kill can never win the game."""
+        return max(MIN_PLAYERS, 2 * self.settings["imposters"] + 2)
+
+    def start(self, player):
+        if self.phase != "lobby":
+            return
+        if player.id != self.host:
+            raise GameError("Only the host can start the game.")
+        if len(self._here()) < self.players_needed():
+            raise GameError(f"You need at least {self.players_needed()} players.")
+        for p in [p for p in self.players.values() if p.away is not None]:
+            self.leave(p)
+        everyone = list(self.players.values())
+        chosen = random.sample(everyone, self.settings["imposters"] or imposters_for(len(everyone)))
+        # Imposters get a list of their own too, to pretend with.
+        for p, tasks in zip(everyone, deal_lists(len(everyone))):
+            p.tasks = tasks
+            p.imposter = p in chosen
+            p.trapdoor_wait = 0
+            p.alive = True
+            p.known_dead = False
+            p.bell_used = False
+            p.energy = MAX_ENERGY
+            p.running = True
+            p.parts_done = Counter()
+            p.stats = Counter()
+        self.play_ticks = 0
+        self._resume(min(FIRST_WAIT, ticks(self.settings["killWait"])))
+
+    def play_again(self, player):
+        if self.phase != "over":
+            return
+        if player.id != self.host:
+            raise GameError("Only the host can do that.")
+        self._to_lobby()
+        for p in self.players.values():
+            p.imposter = False
+            p.alive = True
+            p.known_dead = False
+            p.watching = False
+            p.tasks = []
+            p.parts_done = Counter()
+            self._to_spawn(p)
+
+    def _resume(self, kill_wait=None):
+        """Begin or continue play, with everyone back at the bank."""
+        if kill_wait is None:
+            kill_wait = ticks(self.settings["killWait"])
+        self.phase = "play"
+        self.voting = False
+        self.bodies = []
+        self.votes = {}
+        self.meeting = None
+        self.result = None
+        self.scene = None
+        self.bell_wait = ticks(self.settings["bellWait"])
+        self._end_sabotage()
+        self._end_teleblock()
+        # New places each time, so nobody reads anything into who stands where.
+        seats = random.sample(range(len(self.players)), len(self.players))
+        for p, seat in zip(self.players.values(), seats):
+            p.seat = seat
+            p.kill_wait = kill_wait
+            self._to_spawn(p)
+
+    def _to_spawn(self, player):
+        player.x, player.y = self.map.spawns[player.seat]
+        self._stand_still(player)
+
+    def _stand_still(self, player):
+        player.task = None
+        player.at_table = False
+        player.blocked = False
+        player.goal = None
+        player.errand = None
+        player.following = None
+        player.path.clear()
+        player.steps = []
+
+    def _living(self):
+        return [p for p in self.players.values() if p.alive]
+
+    def task_progress(self):
+        """Finished and total parts of tasks. The dead still count, and can still do theirs."""
+        adventurers = [p for p in self.players.values() if not p.imposter and not p.watching]
+        return sum(p.parts_done.total() for p in adventurers), PARTS_EACH * len(adventurers)
+
+    def _check_winner(self):
+        if self.phase not in ("play", "meeting", "result"):
+            return
+        imposters = sum(p.imposter for p in self._living())
+        if imposters == 0:
+            self._finish("adventurers", "No PKers are left.")
+        elif self.task_progress()[0] >= self.task_progress()[1]:
+            self._finish("adventurers", "Every task is finished.")
+        elif imposters * 2 >= len(self._living()):
+            self._finish("imposters", "Too few skillers are left to stop them.")
+
+    def _finish(self, winner, reason):
+        self.winner, self.win_reason = winner, reason
+        self.phase = "over"
+        self._end_sabotage()
+        self._end_teleblock()
+        for p in self.players.values():
+            self._stand_still(p)
+
+    # ----- Player actions -----
+
+    def walk(self, player, x, y):
+        """Remember the click. It takes effect on the next tick."""
+        if self.phase in ("meeting", "result") or type(x) is not int or type(y) is not int:
+            return
+        if 0 <= x < self.map.width and 0 <= y < self.map.height:
+            player.goal = (x, y)
+            player.errand = None
+            player.following = None
+            player.task = None  # Walking away gives up on it.
+            player.at_table = False
+
+    def go_and_do(self, player, action, x, y):
+        """Walk up to something on the map, then use it.
+
+        What happens on arrival goes through the same checks as the buttons, so
+        this never tells anyone whether something out of sight is there.
+        """
+        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table"):
+            return
+        self.walk(player, x, y)
+        if player.goal is not None:
+            player.errand = (action, player.goal)
+
+    def _arrive(self, player):
+        action, (x, y) = player.errand
+        player.errand = None
+        if action == "task":
+            self.open_task(player, next((k for k, spots in self.map.stations.items() if (x, y) in spots), None))
+        elif action == "repair":
+            self.repair(player)
+        elif action == "report":
+            self.report(player)
+        elif action == "bell":
+            self.ring_bell(player)
+        elif action == "table":
+            self.look_at_table(player, True)
+        else:
+            self.use_trapdoor(player)
+
+    def follow(self, player, target_id):
+        """Keep walking after someone, for as long as they are in sight."""
+        target = self.players.get(target_id) if type(target_id) is int else None
+        if self.phase in ("meeting", "result") or target in (None, player) or not self.can_see(player, target):
+            return
+        player.following = target.id
+        player.goal = None
+        player.errand = None
+        player.task = None
+        player.at_table = False
+
+    def can_see(self, player, other):
+        if other is player or self.phase in ("lobby", "over") or not player.alive:
+            return True
+        return other.alive and other.tile in self.sight(player)
+
+    def set_running(self, player, running):
+        player.running = bool(running) and player.energy >= RUN_COST
+
+    def vision(self, player):
+        """How many tiles a living player can see, which depends on their role."""
+        if player.imposter:
+            return self.settings["imposterVision"]
+        return DARK_VISION if self.sabotage == "lights" else self.settings["vision"]
+
+    def sight(self, player):
+        """The tiles a living player can see, with all of the building they are in.
+
+        Only the dark stops skillers from seeing right across a building.
+        """
+        dark = self.sabotage == "lights" and not player.imposter
+        return self.map.sight_from(*player.tile, self.vision(player), not dark)
+
+    def _can_act(self, player):
+        return self.phase == "play" and player.alive
+
+    def kill_target(self, player):
+        """The nearest adventurer an imposter could kill from where they stand.
+
+        Distance is counted in steps, so walls and counters get in the way, and
+        the victim has to be in sight.
+        """
+        if not self._can_act(player) or not player.imposter:
+            return None
+        steps = self.map.within_steps(player.tile, self.settings["killReach"], self.shut())
+        sight = self.sight(player)
+        return min(
+            (p for p in self._living() if not p.imposter and p.tile in steps and p.tile in sight),
+            key=lambda p: steps[p.tile],
+            default=None,
+        )
+
+    def kill(self, player):
+        victim = self.kill_target(player)
+        if victim is None or player.kill_wait > 0:
+            return
+        victim.alive = False
+        self._stand_still(victim)
+        self.bodies.append(Body(victim.id, victim.name, *victim.tile))
+        player.stats["kills"] += 1
+        player.kill_wait = ticks(self.settings["killWait"])
+        self._check_winner()
+
+    def trapdoor_exit(self, player):
+        """Where the trapdoor next to a player comes out, if they may use one.
+
+        In a game that takes a living imposter. In the lobby anyone may.
+        """
+        if self.phase != "lobby" and not (self._can_act(player) and player.imposter):
+            return None
+        sight = self.sight(player)
+        for door, way_out in self.map.trapdoors.items():
+            if apart(door, player.tile) <= 1 and door in sight:
+                return way_out
+        return None
+
+    def use_trapdoor(self, player):
+        way_out = self.trapdoor_exit(player)
+        if way_out is None or player.trapdoor_wait > 0:
+            return
+        self._stand_still(player)
+        player.x, player.y = way_out
+        player.trapdoor_wait = TRAPDOOR_WAIT
+
+    def start_sabotage(self, player, kind, place=None):
+        if not self._can_act(player) or not player.imposter or self.sabotage or self.sabotage_wait > 0:
+            return
+        if kind == "teleblock":
+            if isinstance(place, str) and place in self.map.doors:
+                self.teleblock = place
+                self.teleblock_left = TELEBLOCK_LENGTH
+                self.sabotage_wait = SABOTAGE_WAIT
+            return
+        if not isinstance(kind, str) or kind not in SABOTAGES:
+            return
+        self.sabotage = kind
+        self.sabotage_left = SABOTAGES[kind]["time"]
+        self.repaired = {}
+
+    def _end_sabotage(self):
+        self.sabotage = None
+        self.sabotage_left = None
+        self.repaired = {}
+        self.sabotage_wait = SABOTAGE_WAIT
+
+    def _end_teleblock(self):
+        self.teleblock = None
+        self.teleblock_left = 0
+        for p in self.players.values():
+            p.blocked = False
+
+    def shut(self):
+        """The doors nobody alive can walk through at the moment."""
+        return self.map.doors[self.teleblock] if self.teleblock else ()
+
+    def table_in_reach(self, player):
+        """Whether a player can use the map table, in a game or just for fun before it."""
+        if not (self.phase == "lobby" or self._can_act(player)):
+            return False
+        sight = self.sight(player)
+        return any(apart(spot, player.tile) <= 1 and spot in sight for spot in self.map.tables)
+
+    def look_at_table(self, player, looking):
+        """The map table tells how many people are in each room, but not who."""
+        if not looking:
+            player.at_table = False
+        elif self.table_in_reach(player):
+            self._stand_still(player)
+            player.at_table = True
+
+    def head_count(self):
+        """People in each room. Bodies count too, so the total never gives away a kill."""
+        spots = [p.tile for p in self._living()] + [(b.x, b.y) for b in self.bodies]
+        return dict(Counter(room for room in (self.map.room_at(*spot) for spot in spots) if room))
+
+    def repair_in_reach(self, player):
+        """The place next to a player where they can help end the sabotage.
+
+        Two different people have to see to the dragon.
+        """
+        if not self._can_act(player) or not self.sabotage:
+            return None
+        if self.sabotage == "dragon" and player.id in self.repaired.values():
+            return None
+        sight = self.sight(player)
+        for spot in self.map.repairs[self.sabotage]:
+            if spot not in self.repaired and apart(spot, player.tile) <= 1 and spot in sight:
+                return spot
+        return None
+
+    def repair(self, player):
+        spot = self.repair_in_reach(player)
+        if spot is None:
+            return
+        self.repaired[spot] = player.id
+        player.stats["repairs"] += 1
+        if len(self.repaired) == len(self.map.repairs[self.sabotage]):
+            self._end_sabotage()
+
+    def next_part(self, player, task):
+        """The activity a player has to do next for a task, or None if it is done."""
+        parts = TASKS[task]
+        done = player.parts_done[task]
+        return parts[done] if done < len(parts) else None
+
+    def station_at(self, player):
+        """The first kind of task the player could start here."""
+        return next(iter(self.stations_at(player)), None)
+
+    def stations_at(self, player):
+        """Every kind of task the player could start here.
+
+        In a game it has to be one they still need. In the lobby anyone can do
+        any of them, as often as they like, just for fun.
+        """
+        for_fun = self.phase == "lobby"
+        if not for_fun and (self.phase != "play" or player.imposter):
+            return []
+        needed = {self.next_part(player, task) for task in player.tasks}
+        sight = self.sight(player)
+        return [
+            kind
+            for kind, spots in self.map.stations.items()
+            if (for_fun or kind in needed) and any(apart(spot, player.tile) <= 1 and spot in sight for spot in spots)
+        ]
+
+    def open_task(self, player, wanted=None):
+        """Start the task here, or the wanted one if it is here."""
+        kinds = self.stations_at(player)
+        kind = wanted if wanted in kinds else next(iter(kinds), None)
+        if kind and player.task is None:
+            self._stand_still(player)
+            player.task = ACTIVITIES[kind]["make"]()
+
+    def close_task(self, player):
+        player.task = None
+
+    def click_task(self, player, choice):
+        if player.task is not None:
+            player.task.click(choice)
+            self._finish_task_if_done(player)
+
+    def _finish_task_if_done(self, player):
+        if player.task.finished:
+            kind = player.task.view()["kind"]
+            player.task = None
+            if self.phase == "lobby":
+                text = "Task finished! It's just for fun here, so go again if you like."
+                player.inbox.append({"name": None, "text": text, "ghost": False})
+                return
+            player.parts_done[TASK_OF[kind]] += 1
+            self._check_winner()
+
+    def body_in_reach(self, player):
+        if not self._can_act(player):
+            return None
+        sight = self.sight(player)
+        return next(
+            (b for b in self.bodies if apart((b.x, b.y), player.tile) <= REPORT_REACH and (b.x, b.y) in sight),
+            None,
+        )
+
+    def report(self, player):
+        body = self.body_in_reach(player)
+        if body:
+            player.stats["reports"] += 1
+            self._call_meeting(f"{player.name} found the body of {body.name}!")
+
+    def at_bell(self, player):
+        return (
+            self._can_act(player)
+            and not player.bell_used
+            and self.map.bell is not None
+            and apart(self.map.bell, player.tile) <= BELL_REACH
+        )
+
+    def ring_bell(self, player):
+        if self.at_bell(player) and self.bell_wait == 0 and not self.sabotage:
+            player.bell_used = True
+            self._call_meeting(f"{player.name} rang the bell!")
+
+    def _call_meeting(self, reason):
+        self.phase = "meeting"
+        self._end_sabotage()
+        self._end_teleblock()
+        self.meeting = reason
+        self.votes = {}
+        self.voting = False
+        self.timer = ticks(self.settings["discussion"])
+        if self.timer == 0:
+            self._open_vote()
+        for p in self.players.values():
+            p.known_dead = not p.alive
+            self._stand_still(p)
+        self._announce(reason)
+
+    def _open_vote(self):
+        self.voting = True
+        self.timer = ticks(self.settings["voting"])
+
+    def vote(self, player, target_id):
+        """Vote to throw someone out, or for nobody with None."""
+        if self.phase != "meeting" or not self.voting or not player.alive or player.id in self.votes:
+            return
+        if target_id is not None:
+            target = self.players.get(target_id) if type(target_id) is int else None
+            if target is None or not target.alive:
+                return
+        self.votes[player.id] = target_id
+        if target_id is not None:
+            player.stats["votes"] += 1
+            player.stats["rightVotes"] += target.imposter
+        self._close_vote_if_done()
+
+    def _close_vote_if_done(self):
+        # Nobody waits for someone who has lost connection.
+        waiting = [p for p in self._living() if p.away is None and p.id not in self.votes]
+        if self.phase == "meeting" and self.voting and self._here() and not waiting:
+            self._close_vote()
+
+    def _close_vote(self):
+        ranked = Counter(self.votes.values()).most_common(2)
+        out = None
+        if ranked and (len(ranked) == 1 or ranked[0][1] > ranked[1][1]):
+            out = self.players.get(ranked[0][0])  # None if skipping won
+        if out:
+            out.alive = False
+            out.known_dead = True
+            text = f"{out.name} is being thrown out."
+            self.timer = VOTES_SHOWN + SCENE_LENGTH
+        else:
+            text = "Nobody was thrown out."
+            self.timer = RESULT_LENGTH
+            self._announce(text)
+        self.phase = "result"
+        self.thrown_out = out
+        self.result = {
+            "text": text,
+            "votes": [{"voter": v, "target": t} for v, t in self.votes.items()],
+        }
+
+    def _show_ejection(self):
+        """The big reveal. Their role is a secret until now."""
+        out = self.thrown_out
+        verdict = f"{out.name} {'was' if out.imposter else 'was not'} a PKer."
+        self.scene = {"name": out.name, "outfit": out.outfit, "verdict": verdict}
+        self.result["text"] = f"{out.name} was thrown out. {verdict}"
+        self._announce(self.result["text"])
+
+    # ----- Chat -----
+
+    def can_chat(self, player):
+        return self.phase != "play" or not player.alive
+
+    def chat(self, player, text):
+        if not isinstance(text, str) or not self.can_chat(player):
+            return
+        text = " ".join("".join(c for c in text if c.isprintable()).split())[:MAX_CHAT]
+        if not text:
+            return
+        # The dead can only talk to each other until the game is over.
+        ghost = not player.alive and self.phase != "over"
+        for p in self.players.values():
+            if not ghost or not p.alive:
+                p.inbox.append({"id": player.id, "name": player.name, "text": text, "ghost": ghost})
+
+    def _announce(self, text):
+        for p in self.players.values():
+            p.inbox.append({"name": None, "text": text, "ghost": False})
+
+    # ----- The tick -----
+
+    def tick(self):
+        self.tick_count += 1
+        self.empty_ticks = 0 if self.players else self.empty_ticks + 1
+        for player in list(self.players.values()):
+            del player.inbox[:-MAX_INBOX]
+            if player.away is not None:
+                player.away -= 1
+                if player.away <= 0:
+                    self.leave(player)
+        if self.phase in ("meeting", "result"):
+            self.timer -= 1
+            if self.phase == "result" and self.thrown_out and self.timer == SCENE_LENGTH:
+                self._show_ejection()
+            if self.timer <= 0:
+                if self.phase == "meeting" and not self.voting:
+                    self._open_vote()
+                elif self.phase == "meeting":
+                    self._close_vote()
+                else:
+                    self._check_winner()
+                    if self.phase == "result":
+                        self._resume()
+            return
+        for player in self.players.values():
+            self._move(player)
+            player.trapdoor_wait = max(0, player.trapdoor_wait - 1)
+            if player.task is not None:
+                player.task.tick()
+                self._finish_task_if_done(player)
+        for player in list(self.players.values()):
+            if player.errand and not player.path and not player.steps:
+                self._arrive(player)
+        if self.phase == "play":
+            self.play_ticks += 1
+            for player in self.players.values():
+                player.stats["tiles"] += len(player.steps)
+                # Neither walking nor working. Nobody expects it of the dead.
+                player.stats["wasted"] += player.alive and not player.steps and player.task is None and not player.at_table
+            self.bell_wait = max(0, self.bell_wait - 1)
+            if self.teleblock:
+                self.teleblock_left -= 1
+                if self.teleblock_left <= 0:
+                    self._end_teleblock()
+            if not self.sabotage:
+                self.sabotage_wait = max(0, self.sabotage_wait - 1)
+            elif self.sabotage_left is not None:
+                self.sabotage_left -= 1
+                if self.sabotage_left <= 0:
+                    self._finish("imposters", "The dragon burned the bank down.")
+            for player in self.players.values():
+                player.kill_wait = max(0, player.kill_wait - 1)
+
+    def _move(self, player):
+        if player.following is not None:
+            target = self.players.get(player.following)
+            if target and self.can_see(player, target):
+                # Stop one tile short, so they do not stand on top of them.
+                player.path = deque(self.map.find_path(player.tile, target.tile)[:-1])
+            else:
+                player.following = None  # Lost them, so go to where they last were.
+        if player.goal is not None:
+            find = self.map.path_beside if player.errand else self.map.find_path
+            player.path = deque(find(player.tile, player.goal))
+            player.goal = None
+        pace = 2 if player.running else 1
+        player.steps = []
+        player.blocked = False
+        shut = self.shut() if player.alive else ()
+        while player.path and len(player.steps) < pace:
+            if player.path[0] in shut:
+                player.blocked = True  # They wait there, and walk on when it opens.
+                break
+            player.steps.append(player.path.popleft())
+        if player.steps:
+            player.x, player.y = player.steps[-1]
+        if len(player.steps) == 2:
+            player.energy = max(0, player.energy - RUN_COST)
+            if player.energy < RUN_COST:
+                player.running = False
+        else:
+            player.energy = min(MAX_ENERGY, player.energy + REST_GAIN)
+
+    # ----- What each player is told -----
+
+    def state_for(self, player):
+        """Everything one player may know this tick, and nothing more.
+
+        This is what stops cheating with browser tools: roles, deaths and
+        players out of sight must never be sent to someone who should not know.
+        """
+        playing = self.phase not in ("lobby", "over")
+        sees_all = not playing or not player.alive
+        sight = None if sees_all else self.sight(player)
+
+        def role_known(p):
+            return self.phase == "over" or (playing and player.imposter and p.imposter)
+
+        def seconds(count):
+            return -(-count * 6 // 10)
+
+        target = self.kill_target(player)
+        body = self.body_in_reach(player)
+        station = self.station_at(player)
+        way_out = self.trapdoor_exit(player)
+        done, total = self.task_progress()
+        shut = [spot for spot in self.shut() if sees_all or player.imposter or spot in sight]
+        return {
+            "type": "state",
+            "tick": self.tick_count,
+            "phase": self.phase,
+            "host": self.host,
+            "needed": max(0, self.players_needed() - len(self._here())),
+            "settings": dict(self.settings),
+            "seconds": seconds(self.timer),
+            "roster": [
+                {
+                    "id": p.id,
+                    "name": p.name,
+                    "outfit": p.outfit,
+                    "out": p.known_dead if self.phase != "over" else not p.alive,
+                    "imposter": p.imposter if role_known(p) else None,
+                    "voted": p.id in self.votes,
+                    "away": p.away is not None,
+                    "watching": p.watching,
+                }
+                for p in self.players.values()
+            ],
+            "players": [
+                {
+                    "id": p.id,
+                    "x": p.x,
+                    "y": p.y,
+                    # Leave out where they came from if that was out of sight.
+                    "steps": [t for t in p.steps if p is player or sees_all or t in sight],
+                    "ghost": sees_all and not p.alive,
+                }
+                for p in self.players.values()
+                if self.can_see(player, p)
+            ],
+            "bodies": [
+                {"id": b.id, "name": b.name, "x": b.x, "y": b.y}
+                for b in self.bodies
+                if sees_all or (b.x, b.y) in sight
+            ],
+            "sabotage": {
+                "kind": self.sabotage,
+                "seconds": None if self.sabotage_left is None else seconds(self.sabotage_left),
+                "left": [spot for spot in self.map.repairs[self.sabotage] if spot not in self.repaired],
+                "helped": player.id in self.repaired.values(),
+            }
+            if self.sabotage
+            else None,
+            # Doors out of sight are a surprise.
+            "teleblock": {"doors": shut, "seconds": seconds(self.teleblock_left)} if shut else None,
+            "sight": None if sees_all else self._sight_rows(player),
+            "meeting": self.meeting if self.phase in ("meeting", "result") else None,
+            "voting": self.phase == "meeting" and self.voting,
+            "result": self.result if self.phase == "result" else None,
+            "scene": self.scene if self.phase == "result" else None,
+            "winner": self.winner,
+            "winReason": self.win_reason,
+            "summary": self._summary() if self.phase == "over" else None,
+            "taskBar": {"done": done, "total": total} if self.phase != "lobby" else None,
+            "you": {
+                "running": player.running,
+                "energy": int(player.energy),
+                "goal": player.path[-1] if player.path else None,
+                "alive": player.alive,
+                "imposter": player.imposter if playing else None,
+                "killWait": seconds(player.kill_wait) if player.imposter else 0,
+                "target": target.name if target else None,
+                "trapdoor": self.map.room_at(*way_out) if way_out else None,
+                "canSabotage": self._can_act(player) and player.imposter and not self.sabotage,
+                "sabotageWait": seconds(self.sabotage_wait) if player.imposter else 0,
+                "repair": self.repair_in_reach(player) is not None,
+                "trapdoorWait": seconds(player.trapdoor_wait),
+                "body": body.name if body else None,
+                "bell": self.at_bell(player),
+                "bellWait": seconds(self.bell_wait),
+                "tasks": [
+                    {"task": task, "done": player.parts_done[task], "parts": TASKS[task]}
+                    for task in player.tasks
+                ]
+                if playing
+                else [],
+                "station": station,
+                "task": player.task.view() if player.task else None,
+                "canChat": self.can_chat(player),
+                "voted": player.id in self.votes,
+                "watching": player.watching,
+                "blocked": player.blocked,
+                "canTable": not player.at_table and self.table_in_reach(player),
+                "table": self.head_count() if player.at_table else None,
+            },
+        }
+
+    def _summary(self):
+        """How everyone's game went. Only for when it is over, as it gives roles away."""
+        names = ("tiles", "wasted", "kills", "repairs", "reports", "votes", "rightVotes")
+        return {
+            "seconds": round(self.play_ticks * TICK_SECONDS),
+            "players": [
+                {"id": p.id, "done": p.parts_done.total(), "parts": PARTS_EACH, **{name: p.stats[name] for name in names}}
+                for p in self.players.values()
+                if not p.watching
+            ],
+        }
+
+    def _sight_rows(self, player):
+        """The tiles around the player as rows of 1 (seen) and 0."""
+        sight = self.sight(player)
+        reach = max(max(abs(x - player.x), abs(y - player.y)) for x, y in sight)
+        around = range(-reach, reach + 1)
+        return [
+            "".join("1" if (player.x + dx, player.y + dy) in sight else "0" for dx in around)
+            for dy in around
+        ]
+
+
+class Lobbies:
+    """Every open lobby, by code."""
+
+    KEEP_EMPTY_TICKS = 100  # A minute, so a refresh does not close the lobby.
+    MAX_LOBBIES = 200
+
+    def __init__(self, game_map):
+        self.map = game_map
+        self.by_code = {}
+
+    def create(self):
+        if len(self.by_code) >= self.MAX_LOBBIES:
+            raise GameError("Too many lobbies are open. Try again soon.")
+        while True:
+            code = "".join(random.choices(CODE_LETTERS, k=CODE_LENGTH))
+            if code not in self.by_code:
+                break
+        lobby = self.by_code[code] = Lobby(code, self.map)
+        return lobby
+
+    def find(self, code):
+        lobby = self.by_code.get(code.strip().upper()) if isinstance(code, str) else None
+        if lobby is None:
+            raise GameError("No lobby has that code.")
+        return lobby
+
+    def tick(self):
+        for lobby in list(self.by_code.values()):
+            lobby.tick()
+            if lobby.empty_ticks >= self.KEEP_EMPTY_TICKS:
+                del self.by_code[lobby.code]

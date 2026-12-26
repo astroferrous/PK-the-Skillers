@@ -1,0 +1,619 @@
+"use strict";
+// The people: ready-made outfits, custom ones, and how to draw them.
+
+// Hats: none, full helm, wizard, hood, party, chef, horned, bandana.
+const KNIGHT = { torso: "Platebody", arms: "Shoulder guards", hands: "Gloves", feet: "Boots" };
+const ROBES = { torso: "Trimmed", legs: "Robe" };
+const OUTFITS = [
+  { name: "Rune knight", hat: "helm", main: "#4f7fb8", dark: "#2f5583", trim: "#d9b64c", parts: KNIGHT },
+  { name: "Wizard", hat: "wizard", main: "#3d4fc4", dark: "#26327f", trim: "#e8d36b", parts: { ...ROBES, jaw: "Long beard", hair: "#e8e4d8" } },
+  { name: "Ranger", hat: "hood", main: "#4f8f3c", dark: "#2f5c24", trim: "#8a5a2c", parts: { torso: "Belted", hands: "Bracers", feet: "Boots" } },
+  { name: "Monk", hat: "hood", main: "#a5713a", dark: "#6f4a22", trim: "#e9dcc0", parts: ROBES },
+  { name: "Barbarian", hat: "horned", main: "#c0392b", dark: "#7d2219", trim: "#e9e1cf", parts: { torso: "Belted", arms: "Bare", jaw: "Long beard", hair: "#c9502a", feet: "Boots" } },
+  { name: "Chef", hat: "chef", main: "#f2efe6", dark: "#bdb7a6", trim: "#c0392b", parts: { torso: "Buttoned", jaw: "Moustache" } },
+  { name: "Black knight", hat: "helm", main: "#3b3b44", dark: "#212127", trim: "#8b8b98", parts: KNIGHT },
+  { name: "Party-goer", hat: "party", main: "#8e44ad", dark: "#5b2a71", trim: "#f0c530" },
+  { name: "Pirate", hat: "bandana", main: "#e67e22", dark: "#9c5211", trim: "#2c3e50", parts: { torso: "Striped", jaw: "Stubble", feet: "Boots" } },
+  { name: "Citizen", hat: "none", main: "#27a69a", dark: "#17695f", trim: "#f5d9a8" },
+  { name: "Gilded knight", hat: "helm", main: "#e0b83a", dark: "#97761a", trim: "#fff3c4", parts: KNIGHT },
+  { name: "Blood mage", hat: "wizard", main: "#7b1e3a", dark: "#4a1022", trim: "#d98ba0", parts: ROBES },
+  { name: "Frost barbarian", hat: "horned", main: "#8fd3ea", dark: "#4f93ab", trim: "#ffffff", parts: { torso: "Belted", jaw: "Short beard", hair: "#d9b45a", feet: "Boots" } },
+  { name: "Noble", hat: "none", main: "#e77fb0", dark: "#a34674", trim: "#ffe3f0", parts: { hairStyle: "Long", legs: "Skirt" } },
+  { name: "Goblin friend", hat: "bandana", main: "#a8cf3a", dark: "#6b8820", trim: "#7a3f1c", parts: { torso: "Open vest", arms: "Short sleeves" } },
+];
+
+// The parts of a custom outfit, in the order they are sent. The number of
+// options for each has to match LOOK_SIZES in game.py.
+const LOOK = [
+  { key: "hat", label: "Hat", options: ["None", "Full helm", "Wizard hat", "Hood", "Party hat", "Chef's hat", "Horned helm", "Bandana"] },
+  { key: "hair", label: "Hair", options: ["Short", "Bald", "Spiky", "Long", "Mohawk", "Ponytail", "Topknot", "Big", "Curtains"] },
+  { key: "jaw", label: "Jaw", options: ["Clean-shaven", "Stubble", "Moustache", "Goatee", "Short beard", "Long beard"] },
+  { key: "torso", label: "Torso", options: ["Plain", "Belted", "Striped", "Buttoned", "Open vest", "Platebody", "Tabard"] },
+  { key: "arms", label: "Arms", options: ["Long sleeves", "Short sleeves", "Bare", "Striped", "Shoulder guards"] },
+  { key: "hands", label: "Hands", options: ["Bare", "Gloves", "Bracers", "Long gloves"] },
+  { key: "legs", label: "Legs", options: ["Trousers", "Shorts", "Striped", "Patched", "Skirt", "Robe"] },
+  { key: "feet", label: "Feet", options: ["Shoes", "Boots", "Bare"] },
+  { key: "hatColor", label: "Hat", options: ["#4f7fb8", "#c0392b", "#4f8f3c", "#e0b83a", "#8e44ad", "#f2efe6", "#3b3b44", "#e67e22", "#27a69a", "#e77fb0", "#8fd3ea", "#8b8b98"] },
+  { key: "hairColor", label: "Hair", options: ["#5b3a1e", "#241a14", "#8a5a2c", "#d9b45a", "#c9502a", "#e8e4d8", "#8b8b98", "#4f8f3c", "#4f7fb8", "#e77fb0"] },
+  { key: "torsoColor", label: "Torso", options: ["#4f7fb8", "#c0392b", "#4f8f3c", "#e0b83a", "#8e44ad", "#f2efe6", "#3b3b44", "#e67e22", "#27a69a", "#e77fb0", "#a5713a", "#8b8b98"] },
+  { key: "legsColor", label: "Legs", options: ["#6f4a22", "#3b3b44", "#2f5583", "#2f5c24", "#7d2219", "#bdb7a6", "#5b2a71", "#97761a", "#17695f", "#a34674", "#8b8b98", "#c98a4a"] },
+  { key: "feetColor", label: "Feet", options: ["#3a2a1a", "#1f1b1a", "#8a5a2c", "#7d2219", "#2f5c24", "#2f5583", "#8b8b98", "#d9d4c5"] },
+  { key: "skin", label: "Skin", options: ["#e8b88a", "#f4d3b0", "#d39c6a", "#b57a4a", "#8a5632", "#5e3a22", "#7fa84a", "#9fb4c8"] },
+];
+const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "bandana"];
+
+// Everything drawBody needs to know, for either kind of outfit
+function styleOf(outfit) {
+  if (typeof outfit === "number") {
+    const { hat, main, dark, trim, parts } = OUTFITS[outfit];
+    return {
+      hat, hatMain: main, hatTrim: trim,
+      hairStyle: "Short", hair: "#5b3a1e", jaw: "Clean-shaven", skin: "#e8b88a",
+      torso: "Trimmed", arms: "Long sleeves", hands: "Bare", legs: "Trousers", feet: "Shoes",
+      main, trim, leg: dark, shoe: "#4a3422",
+      ...parts,
+    };
+  }
+  const the = Object.fromEntries(LOOK.map(({ key, options }, i) => [key, options[outfit[i]]]));
+  const hat = HATS[outfit[0]];
+  // Under a hat, tall hair lies flat. Hoods and full helms hide it all.
+  const flat = ["helm", "hood"].includes(hat) || (hat !== "none" && ["Spiky", "Mohawk", "Topknot", "Big"].includes(the.hair));
+  return {
+    ...the, hat,
+    hatMain: the.hatColor,
+    hatTrim: hat === "party" || hat === "bandana" ? the.hatColor : "#e9dfc4",
+    hairStyle: flat ? "Short" : the.hair,
+    hair: the.hairColor,
+    main: the.torsoColor,
+    trim: the.torsoColor === "#f2efe6" ? "#c0392b" : "#f0e2b8", // Something that shows up on it
+    leg: the.legsColor,
+    shoe: the.feetColor,
+  };
+}
+
+function drawHat({ box, oval, round, poly, line }, { hat, hatMain: main, hatTrim: trim }, dir) {
+  const side = dir === "right";
+  const back = dir === "up";
+  const [dark, light] = [shade(main, 0.66), shade(main, 1.25)];
+  if (hat === "helm") {
+    // The plume goes behind the helmet
+    if (side) {
+      poly(trim, [19, 3], [18, -3], [13, -6], [7, -5], [3, 0], [3, 10], [6, 12], [8, 5], [12, 3]);
+      line(shade(trim, 0.7), 14, -3, 7, -1);
+      line(shade(trim, 0.7), 6, 0, 5, 9);
+    } else {
+      poly(trim, [13, 4], [13, -4], [15, -6], [17, -6], [19, -4], [19, 4]);
+      box(shade(trim, 0.7), 17, -4, 1, 7);
+    }
+    round(main, 7, 2, 18, 17, 3);
+    box(light, 9, 5, 2, 9);
+    box(light, 11, 3, 6, 1);
+    box(dark, 22, 5, 2, 12);
+    box(dark, 9, 18, 14, 1);
+    if (back) {
+      round(trim, 13, 1, 6, 13, 1);
+      box(shade(trim, 0.7), 16, 3, 1, 10);
+    } else {
+      const x = side ? 15 : 9;
+      box(light, x, 8, side ? 10 : 14, 1);
+      box(OUTLINE, x, 9, side ? 10 : 14, 4);
+      for (const eye of side ? [20] : [12, 18]) box("#f4f0e4", eye, 10, 2, 2);
+      box(OUTLINE, side ? 23 : 15, 12, side ? 1 : 2, 6);
+      for (const y of [14, 16]) for (const slit of side ? [18] : [11, 19]) box(dark, slit, y, 2, 1);
+    }
+  } else if (hat === "wizard") {
+    // Tall, with the tip flopping backwards
+    poly(main, [8, 7], [11, 0], [13, -5], [10, -7], [16, -8], [20, -4], [22, 1], [24, 7]);
+    poly(dark, [20, 7], [18, -1], [17, -7], [20, -4], [22, 1], [24, 7]);
+    line(light, 11, 4, 14, -3);
+    box(trim, 9, 4, 14, 2);
+    box(shade(trim, 0.7), 19, 4, 4, 2);
+    oval(dark, 3, 5, 26, 5);
+    oval(main, 3, 4, 26, 5);
+    box(light, 7, 5, 10, 1);
+    box(trim, 9, 3, 14, 2);
+    box(shade(trim, 0.7), 19, 3, 4, 2);
+    if (!back) {
+      box(trim, 14, -2, 1, 3);
+      box(trim, 13, -1, 3, 1);
+    }
+  } else if (hat === "hood") {
+    // A cowl over the shoulders, then the hood itself
+    round(dark, side ? 9 : 7, side ? 18 : 17, side ? 11 : 18, 5, 2);
+    round(main, side ? 9 : 7, side ? 17 : 16, side ? 11 : 18, 5, 2);
+    if (back) {
+      round(main, 7, 2, 18, 17, 4);
+      box(dark, 15, 5, 2, 13);
+      box(dark, 22, 6, 2, 11);
+    } else if (side) {
+      poly(main, [6, 9], [8, 4], [13, 1], [20, 1], [24, 5], [23, 7], [18, 7], [16, 10], [16, 18], [9, 19], [7, 15]);
+      line(dark, 17, 8, 16, 10);
+      box(dark, 16, 10, 1, 7);
+      line(dark, 18, 7, 23, 7);
+    } else {
+      round(main, 7, 1, 18, 7, 4);
+      box(main, 7, 5, 3, 13);
+      box(main, 22, 5, 3, 13);
+      box(dark, 10, 7, 12, 1);
+      box(dark, 10, 7, 1, 10);
+      box(dark, 21, 7, 1, 10);
+      box(dark, 24, 7, 1, 10);
+    }
+    box(light, 11, 2, 6, 1);
+    box(light, 8, 6, 1, 8);
+  } else if (hat === "chef") {
+    // A puffy top on a tall band
+    for (const [x, y, w] of [[5, -4, 11], [16, -4, 11], [10, -7, 12]]) oval(main, x, y, w, 9);
+    box(main, 9, 0, 14, 7);
+    box(shade(main, 0.82), 21, 1, 2, 6);
+    for (const x of [12, 16, 20]) box(shade(main, 0.75), x, -1, 1, 4);
+    box(light, 12, -5, 5, 1);
+    box(light, 7, -2, 3, 1);
+    box(dark, 9, 3, 14, 1);
+    box(dark, 9, 7, 14, 1);
+  } else if (hat === "horned") {
+    const [steel, bone] = ["#8b8b98", trim];
+    const horn = (way) => {
+      const at = (points) => points.map(([x, y]) => [16 + way * x, y]);
+      poly(bone, ...at([[6, 3], [11, 2], [12, -5], [15, -1], [14, 5], [10, 7], [6, 7]]));
+      line(shade(bone, 0.7), 16 + way * 7, 6, 16 + way * 11, 5);
+    };
+    if (!side) horn(-1), horn(1);
+    round(steel, 8, 1, 16, 8, 3);
+    box("#b4b4c0", 11, 2, 6, 1);
+    box("#6a6a72", 8, 6, 16, 2);
+    for (const x of [10, 15, 20]) box("#d0d0da", x, 6, 1, 1);
+    if (!back) box("#6a6a72", side ? 22 : 15, 8, 2, 5);
+    if (side) {
+      // The near horn curls up from beside the ear
+      poly(bone, [12, 7], [11, 3], [8, 0], [7, -6], [11, -3], [16, 1], [17, 7]);
+      line(shade(bone, 0.7), 14, 6, 10, -1);
+    }
+  } else if (hat === "party") {
+    poly(trim, [7, 7], [7, -2], [10, 2], [13, -4], [16, 2], [19, -4], [22, 2], [25, -2], [25, 7]);
+    box(shade(trim, 1.25), 8, 3, 15, 1);
+    box(shade(trim, 0.7), 7, 6, 18, 1);
+    for (const x of [10, 16, 22]) box(shade(trim, 0.7), x, 2, 1, 4);
+  } else if (hat === "bandana") {
+    round(trim, 8, 2, 16, 7, 3);
+    box(shade(trim, 1.3), 11, 3, 6, 1);
+    box(shade(trim, 0.7), 8, 8, 16, 1);
+    for (const [x, y] of [[11, 6], [15, 5], [20, 6]]) box("#f4f0e4", x, y, 1, 1);
+    if (side) {
+      poly(trim, [9, 6], [9, 10], [5, 16], [2, 14], [6, 8]);
+      line(shade(trim, 0.7), 8, 9, 4, 14);
+      round(shade(trim, 0.85), 7, 6, 3, 4, 1);
+    } else if (back) {
+      poly(trim, [15, 9], [17, 9], [21, 16], [17, 15], [16, 12], [14, 17], [11, 15]);
+      round(shade(trim, 0.8), 14, 7, 4, 3, 1);
+    }
+  }
+}
+
+// Sprites are 40 by 56, to leave room round a 32 by 48 person for tall hats
+// and long strides.
+const ROOM_LEFT = 4;
+const ROOM_TOP = 8;
+const STEPS = 8; // Pictures in one full stride of two steps
+
+// A person with their feet at the bottom. dir: "down", "up", "left" or
+// "right". step: null standing, or how far through a stride, from 0 to 1.
+function drawBody(canvas, s, dir, step = null, running = false) {
+  const c = canvas.getContext("2d");
+  c.save();
+  if (dir === "left") {
+    c.translate(canvas.width, 0);
+    c.scale(-1, 1);
+    dir = "right";
+  }
+  c.translate(ROOM_LEFT, ROOM_TOP);
+  const tools = pen(c);
+  const { box, round, poly, line, oval } = tools;
+  const side = dir === "right";
+  const front = dir === "down";
+  const back = dir === "up";
+  const still = step === null;
+  const { main, trim, leg, skin, hair } = s;
+  const [dark, light] = [shade(main, 0.68), shade(main, 1.22)];
+  const [legDark, legLight] = [shade(leg, 0.68), shade(leg, 1.25)];
+  const [skinDark, skinLight] = [shade(skin, 0.78), shade(skin, 1.1)];
+  const shoe = s.feet === "Bare" ? skin : s.shoe;
+  const gown = s.legs === "Skirt" || s.legs === "Robe";
+
+  // You rise as one leg passes the other, twice a stride.
+  const bob = still ? 0 : -Math.round((1 - Math.cos(step * 4 * Math.PI)) * (running ? 1 : 0.5));
+  const lean = side && running && !still ? 1 : 0;
+
+  // An arm or a leg through some points. colorAt says what covers it, from 0
+  // at the body to 1 at the far end.
+  const limb = (points, wide, colorAt) => {
+    const spans = points.slice(1).map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]));
+    const total = spans.reduce((a, b) => a + b, 0);
+    let before = 0;
+    spans.forEach((span, i) => {
+      const [[ax, ay], [bx, by]] = [points[i], points[i + 1]];
+      const count = Math.max(1, Math.round(Math.max(Math.abs(bx - ax), Math.abs(by - ay))));
+      const along = (draw) => {
+        for (let n = 0; n <= count; n++) draw(ax + ((bx - ax) * n) / count, ay + ((by - ay) * n) / count, (before + (span * n) / count) / total);
+      };
+      if (Math.abs(by - ay) >= 1.4 * Math.abs(bx - ax)) {
+        along((x, y, q) => {
+          const color = colorAt(q);
+          const from = Math.round(x - wide / 2);
+          box(color, from, y, wide, 1);
+          box(shade(color, 1.2), from + 1, y, 1, 1);
+          box(shade(color, 0.74), from + wide - 2, y, 2, 1);
+        });
+      } else {
+        // Slanting, so in round strokes: shadow, colour, then light
+        const half = Math.floor(wide / 2);
+        along((x, y, q) => round(shade(colorAt(q), 0.74), Math.round(x) - half, Math.round(y) - half, wide, wide, 1));
+        along((x, y, q) => round(colorAt(q), Math.round(x) - half, Math.round(y) - half, wide - 1, wide - 2, 1));
+        along((x, y, q) => box(shade(colorAt(q), 1.2), Math.round(x), Math.round(y) - half, 1, 1));
+      }
+      before += span;
+    });
+  };
+
+  // ----- Legs and feet: 0 is the near or left one, 1 the other -----
+  const legColor = (tone) => (q) => {
+    if (s.feet === "Boots" && q > 0.55) return shade(shoe, (q < 0.66 ? 1.35 : 1) * tone);
+    if (gown || (s.legs === "Shorts" && q > 0.5)) return shade(skin, tone);
+    if (s.legs === "Shorts" && q > 0.4) return shade(leg, 0.7 * tone);
+    if (s.legs === "Striped" && Math.floor(q * 11) % 3 === 2) return shade(leg, 0.66 * tone);
+    return shade(leg, tone);
+  };
+  const feet = [0, 1].map((i) => {
+    if (still) return { x: side ? (i ? 2 : -1) : 0, up: 0, tilt: 0, forward: 0, bend: 0 };
+    const at = (step + i / 2) % 1;
+    const reach = running ? 8 : 5.5;
+    const forward = Math.cos(at * 2 * Math.PI); // 1 in front, -1 behind
+    if (at < 0.5) {
+      // On the ground, sliding back under the body
+      const part = at * 2;
+      return { x: reach * (1 - 2 * part), up: 0, tilt: part < 0.1 ? 1 : part > 0.7 ? -1 : 0, forward, bend: 0.8 };
+    }
+    // Swinging forward again, heel first
+    const part = at * 2 - 1;
+    const up = Math.sin(Math.PI * part ** 0.75) * (running ? 6 : 3);
+    const eased = (1 - Math.cos(Math.PI * part)) / 2;
+    return { x: reach * (2 * eased - 1), up, tilt: part < 0.5 ? -2 : part > 0.8 ? 1 : 0, forward, bend: 1 + Math.sin(Math.PI * part) * (running ? 4 : 2.5) };
+  });
+  const drawLeg = (i) => {
+    const { x, up, tilt, forward, bend } = feet[i];
+    const tone = side && i ? 0.72 : 1;
+    const shoeColor = shade(shoe, tone);
+    if (side) {
+      const hip = [16 + (still ? x : 0), 33 + bob];
+      const ankle = [16 + x, 44 - up];
+      const middle = [(hip[0] + ankle[0]) / 2 + (gown ? 0 : bend), (hip[1] + ankle[1]) / 2 - bend / 4];
+      if (s.legs !== "Robe") limb([hip, middle, ankle], 7, legColor(tone));
+      if (s.legs === "Patched" && !i) {
+        round(legLight, middle[0] - 2, middle[1] - 2, 4, 4, 0);
+        for (const d of [-2, 0]) box(legDark, middle[0] + d, middle[1] - 3, 1, 1), box(legDark, middle[0] + d + 1, middle[1] + 2, 1, 1);
+      }
+      const [left, top] = [Math.round(ankle[0]) - 4, Math.round(ankle[1])];
+      const [heel, toe] = [tilt < 0 ? tilt : 0, tilt > 0 ? -1 : 0];
+      box(shade(shoeColor, 0.6), left, top + heel, 5, 4);
+      box(shoeColor, left, top + heel, 5, 3);
+      box(shade(shoeColor, 0.6), left + 4, top + toe + 1, 5, 3);
+      box(shoeColor, left + 4, top + toe + 1, 5, 2);
+      box(shade(shoeColor, 1.3), left + 4, top + toe + 1, 3, 1);
+      if (s.feet === "Bare") box(skinDark, left + 7, top + toe + 2, 1, 1);
+      return;
+    }
+    // Towards you is lower on the screen.
+    const near = (front ? forward : -forward) - 1;
+    const x0 = i ? 16 : 9;
+    const foot = Math.round(44 + (still ? 0 : near) - up);
+    limb([[x0 + 3.5, 33 + bob], [x0 + 3.5, foot]], 7, legColor(1));
+    if (!gown && s.feet !== "Boots" && s.legs !== "Shorts") box(shade(leg, 0.82), x0 + 2, Math.round((33 + bob + foot) / 2) + 1, 3, 1);
+    if (s.legs === "Patched") {
+      box(legLight, x0 + 1 + i, 36, 4, 3);
+      for (const d of [0, 2]) box(legDark, x0 + 1 + i + d, 35, 1, 1), box(legDark, x0 + 2 + i + d, 39, 1, 1);
+    }
+    round(shoe, x0, foot, 7, 4, 1);
+    box(shade(shoe, 1.35), x0 + 1, foot, 3, 1);
+    box(shade(shoe, 0.6), x0 + 1, foot + 3, 5, 1);
+    if (s.feet === "Bare" && front) for (const d of [2, 4]) box(skinDark, x0 + d, foot + 2, 1, 1);
+  };
+
+  // ----- Arms, which swing against the legs -----
+  const armColor = (tone) => (q) => {
+    if (s.hands === "Gloves" && q > 0.74) return shade(s.shoe, (q < 0.82 ? 1.35 : 1) * tone);
+    if (s.hands === "Long gloves" && q > 0.42) return shade(s.shoe, (q < 0.5 ? 1.35 : 1) * tone);
+    if (s.hands === "Bracers" && q > 0.48 && q < 0.76) return shade("#a3a3b0", (q < 0.56 ? 1.25 : q > 0.69 ? 0.66 : 1) * tone);
+    const sleeve = { "Short sleeves": 0.4, Bare: 0 }[s.arms] ?? 0.76;
+    if (q >= sleeve) return shade(skin, tone);
+    if (q > sleeve - 0.08) return shade(main, 0.58 * tone);
+    if (s.arms === "Striped" && Math.floor(q * 14) % 3 === 2) return shade(trim, tone);
+    return shade(main, tone);
+  };
+  const drawArm = (i) => {
+    const forward = still ? 0 : -feet[i].forward;
+    const tone = side && i ? 0.72 : side ? 0.92 : 1;
+    let shoulder, elbow, hand;
+    if (side) {
+      const angle = forward * (running ? 0.95 : 0.55);
+      const crook = still ? 0.12 : running ? 1.5 : 0.3 + 0.3 * Math.max(0, forward);
+      shoulder = [16 + lean, 20 + bob];
+      elbow = [shoulder[0] + 7 * Math.sin(angle), shoulder[1] + 7 * Math.cos(angle)];
+      hand = [elbow[0] + 7 * Math.sin(angle + crook), elbow[1] + 7 * Math.cos(angle + crook)];
+    } else {
+      const way = i ? -1 : 1; // Towards the middle
+      const x = i ? 26.5 : 5.5;
+      const [inward, raised] = forward > 0 ? (running ? [4, 7] : [2, 3]) : running ? [1, 5] : [0, 1];
+      const amount = Math.abs(forward);
+      shoulder = [x, 19 + bob];
+      hand = [x + way * inward * amount, 33 + bob - raised * amount];
+      elbow = [x - way * amount * 0.6, (shoulder[1] + hand[1]) / 2];
+    }
+    limb([shoulder, elbow, hand], 5, armColor(tone));
+    if (s.arms === "Shoulder guards") {
+      const metal = shade(s.torso === "Platebody" ? main : "#a3a3b0", tone);
+      const [x, y] = [Math.round(shoulder[0] - 3.5), Math.round(shoulder[1]) - 1];
+      round(metal, x, y, 7, 6, 2);
+      box(shade(metal, 1.3), x + 2, y, 3, 1);
+      box(shade(metal, 0.62), x, y + 4, 7, 1);
+    }
+  };
+  // Whether an arm or leg is on the far side of the body
+  const behind = (forward, i) => (side ? i === 1 : (front ? forward : -forward) < -0.01);
+
+  for (const i of [0, 1]) if (behind(still ? 0 : -feet[i].forward, i)) drawArm(i);
+  for (const i of [0, 1].sort((a, b) => behind(feet[b].forward, b) - behind(feet[a].forward, a))) drawLeg(i);
+
+  if (gown) {
+    const robe = s.legs === "Robe";
+    const [top, end] = [32 + bob, robe ? 45 : 41];
+    const share = robe ? 1 : 0.6;
+    const xs = feet.map(({ x }) => x * share);
+    const [from, to] = side ? [10 + Math.min(-2, Math.min(...xs) + 1), 22 + Math.max(2, Math.max(...xs) - 0.5)] : [robe ? 7 : 6, robe ? 25 : 26];
+    const [l, r] = side ? [10, 22] : [8, 24];
+    const sway = side || still ? 0 : Math.sin(step * 2 * Math.PI);
+    poly(leg, [l, top], [r, top], [to + sway, end], [from + sway, end]);
+    poly(legDark, [r - 3, top], [r, top], [to + sway, end], [to - 4 + sway, end]);
+    for (const q of [0.3, 0.6]) line(legDark, l + (r - l) * q, top + 3, from + (to - from) * q + sway, end - 2);
+    line(legLight, l + 1, top + 2, from + 2 + sway, end - 3);
+    const wide = (y) => [l + ((from + sway - l) * (y - top)) / (end - top), r + ((to + sway - r) * (y - top)) / (end - top)];
+    const [a, b] = wide(end - 1.5);
+    box(s.torso === "Trimmed" ? trim : legDark, a, end - 2, Math.round(b) - Math.round(a), 1);
+  }
+
+  // Everything from here up moves with the body.
+  c.translate(lean, bob);
+
+  // ----- Torso -----
+  const left = side ? 10 : 8;
+  const wide = side ? 12 : 16;
+  round(main, left, 18, wide, 17, 2);
+  box(light, left + 1, 20, 1, 13);
+  box(light, left + 2, 19, 5, 1);
+  box(dark, left + wide - 3, 20, 3, 14);
+  box(dark, left, 34, wide, 1);
+  if (s.torso === "Trimmed") {
+    box(trim, left, 30, wide, 2);
+    box(shade(trim, 0.7), left, 31, wide, 1);
+    if (front) {
+      box(trim, 14, 18, 4, 17);
+      box(shade(trim, 0.75), 17, 18, 1, 17);
+    }
+  } else if (s.torso === "Belted") {
+    box("#54351a", left, 29, wide, 4);
+    box("#7a4f28", left, 29, wide, 1);
+    if (!back) {
+      box("#e0b83a", side ? 19 : 14, 29, side ? 3 : 4, 4);
+      box("#54351a", side ? 20 : 15, 30, side ? 1 : 2, 2);
+    }
+  } else if (s.torso === "Striped") {
+    const stripe = shade(main, main === "#3b3b44" ? 1.7 : 0.6);
+    for (const y of [21, 25, 29, 33]) {
+      box(stripe, left, y - 1, wide, 2);
+      box(shade(stripe, 0.75), left + wide - 3, y - 1, 3, 2);
+    }
+  } else if (s.torso === "Buttoned") {
+    if (front) {
+      box(dark, 18, 20, 1, 14);
+      for (const y of [23, 26, 29, 32]) box(trim, 15, y, 2, 1);
+      poly(trim, [11, 18], [21, 18], [18, 22], [16, 20], [14, 22]);
+    } else box(trim, left + 2, 18, wide - 4, 1);
+    box(dark, left, 33, wide, 1);
+  } else if (s.torso === "Open vest") {
+    if (front) {
+      box(skin, 13, 18, 6, 17);
+      box(skinDark, 16, 21, 1, 12);
+      for (const y of [25, 28]) box(skinDark, 14, y, 4, 1);
+      box(dark, 12, 19, 1, 16);
+      box(dark, 19, 19, 1, 16);
+    }
+    if (side) {
+      box(skin, 20, 19, 2, 15);
+      box(dark, 19, 19, 1, 16);
+    }
+  } else if (s.torso === "Platebody") {
+    const plate = shade(main, 1.12);
+    if (side) round(plate, 12, 20, 9, 8, 2);
+    else {
+      round(plate, 9, 20, 7, 8, 1);
+      round(plate, 16, 20, 7, 8, 1);
+      box(dark, 16, 19, 1, 9);
+      box(light, 10, 20, 4, 1);
+      box(light, 18, 20, 3, 1);
+    }
+    for (const y of [28, 31]) {
+      box(dark, left, y, wide, 1);
+      box(light, left + 1, y + 1, wide - 4, 1);
+    }
+    box(trim, left, 34, wide, 1);
+    box(trim, left + 3, 18, wide - 6, 1);
+  } else if (s.torso === "Tabard") {
+    // A cloth over the head, hanging down in front and behind
+    const cloth = (x, w) => {
+      box(trim, x, 18, w, 20);
+      box(shade(trim, 0.75), x + w - 1, 18, 1, 20);
+      box(shade(trim, 0.6), x, 37, w, 1);
+    };
+    if (side) cloth(10, 3), cloth(19, 3);
+    else {
+      cloth(11, 10);
+      poly(main, [16, 20], [20, 24.5], [16, 29], [12, 24.5]);
+      poly(shade(main, 1.3), [16, 22], [18, 24.5], [16, 27], [14, 24.5]);
+    }
+    box("#54351a", left, 31, wide, 2);
+    box("#7a4f28", left, 31, wide, 1);
+  }
+
+  c.translate(-lean, -bob);
+  for (const i of [0, 1]) if (!behind(still ? 0 : -feet[i].forward, i)) drawArm(i);
+  c.translate(lean * 2, bob);
+
+  // ----- Head -----
+  box(skinDark, 13, 16, 6, 3);
+  if (!side) for (const x of [7, 23]) round(skinDark, x, 10, 2, 4, 0);
+  round(skin, 9, 4, 14, 14, 3);
+  box(skinDark, 20, 7, 3, 8);
+  box(skinDark, 12, 17, 8, 1);
+  box(skinLight, 11, 7, 2, 5);
+  if (side) box(skin, 23, 11, 1, 3); // Nose
+
+  // Hair
+  const [hairDark, hairLight] = [shade(hair, 0.7), shade(hair, 1.3)];
+  const style = s.hairStyle;
+  if (style === "Mohawk") {
+    if (side) {
+      poly(hair, [22, 6], [23, 0], [19, -4], [13, -4], [8, 0], [6, 7], [8, 13], [10, 9], [12, 5]);
+      for (const [x, y] of [[19, -2], [15, -2], [11, 0]]) line(hairDark, x, y, x - 1, y + 5);
+    } else {
+      round(hair, 13, -4, 6, back ? 20 : 11, 2);
+      box(hairLight, 14, -2, 1, back ? 15 : 6);
+      box(hairDark, 17, -2, 1, back ? 15 : 6);
+    }
+  } else if (style !== "Bald") {
+    const long = style === "Long";
+    if (style === "Ponytail") {
+      // Swings out behind as you go
+      const out = still ? 0 : running ? 3 : 1;
+      if (side) {
+        poly(hair, [9, 5], [9, 10], [7 - out, 16], [5 - out * 2, 22 - out], [2 - out, 17], [3, 9]);
+        line(hairDark, 7, 9, 5 - out, 17 - out);
+      }
+    }
+    if (back) {
+      round(hair, 8, 3, 16, long ? 21 : 13, 3);
+      for (const x of [11, 15, 19]) box(hairDark, x, 6, 1, long ? 16 : 9);
+    } else if (side) {
+      round(hair, 8, 3, 15, 5, 2);
+      if (long) round(hair, 7, 6, 7, 17, 2), box(hairDark, 10, 9, 1, 12);
+      else poly(hair, [8, 5], [14, 5], [14, 10], [12, 15], [9, 15], [8, 13]);
+      if (style === "Curtains") poly(hair, [13, 6], [20, 6], [17, 9], [16, 14], [13, 15]);
+    } else if (style === "Curtains") {
+      // Parted in the middle and hanging down each side
+      round(hair, 8, 3, 16, 4, 2);
+      poly(hair, [16, 4], [15, 7], [11, 10], [11, 15], [7, 15], [7, 7], [9, 4]);
+      poly(hair, [16, 4], [17, 7], [21, 10], [21, 15], [25, 15], [25, 7], [23, 4]);
+      box(hairDark, 16, 3, 1, 3);
+    } else {
+      round(hair, 8, 3, 16, 5, 2);
+      box(hair, 8, 6, 2, 5);
+      box(hair, 22, 6, 2, 5);
+      if (long) round(hair, 6, 7, 4, 16, 1), round(hair, 22, 7, 4, 16, 1), box(hairDark, 24, 9, 1, 13);
+      for (const x of [10, 14, 18]) box(hair, x, 7, 3, 1 + (x % 4 ? 1 : 0));
+    }
+    if (side) {
+      // The ear
+      round(skin, 13, 10, 3, 4, 0);
+      box(skinDark, 14, 11, 1, 2);
+    }
+    box(hairLight, 11, 4, 5, 1);
+    if (style === "Spiky") {
+      poly(hair, [8, 7], [6, 0], [10, 2], [11, -4], [15, 1], [18, -4], [20, 2], [25, -1], [23, 7]);
+      for (const x of [11, 17]) line(hairLight, x, -1, x + 1, 2);
+      if (back) for (const x of [10, 15, 20]) box(hairDark, x, 4, 1, 9);
+    }
+    if (style === "Ponytail") {
+      if (side) round("#c0392b", 7, 6, 3, 4, 0);
+      else if (back) {
+        const swing = still ? 0 : Math.round(Math.sin(step * 2 * Math.PI) * 2);
+        poly(hair, [13, 9], [19, 9], [20 + swing, 20], [16 + swing, 27], [13 + swing, 21]);
+        line(hairDark, 16, 12, 16 + swing, 23);
+        box("#c0392b", 13, 9, 6, 2);
+      }
+    }
+    if (style === "Topknot") {
+      oval(hair, 12, -4, 8, 7);
+      box("#c0392b", 13, 2, 6, 2);
+      box(hairLight, 14, -3, 2, 1);
+    }
+    if (style === "Big") {
+      if (back) round(hair, 5, -2, 22, 21, 5);
+      else {
+        round(hair, 6, -2, side ? 18 : 20, 9, 3);
+        round(hair, 4, 2, side ? 10 : 5, 15, 2);
+        if (!side) round(hair, 23, 2, 5, 15, 2);
+      }
+      for (const [x, y] of [[9, 0], [15, -1], [19, 1], [6, 7], [7, 12]]) box(hairLight, x, y, 2, 1);
+      for (const [x, y] of side ? [[12, 2], [10, 9]] : [[12, 2], [24, 5], [25, 11]]) box(hairDark, x, y, 2, 1);
+    }
+  }
+
+  // Face
+  if (!back) {
+    const eye = (x) => {
+      box("#ffffff", x, 10, 3, 3);
+      box("#2a1c12", x + 1, 10, 2, 3);
+      box(shade(hair, 0.8), x, 8, 3, 1);
+    };
+    if (side) eye(19);
+    else [11, 18].forEach(eye);
+    if (front) box(skinDark, 15, 12, 2, 2);
+    box(shade(skin, 0.6), side ? 19 : 14, 15, side ? 3 : 4, 1);
+    if (s.jaw === "Stubble") {
+      for (let x = side ? 15 : 10; x < 22; x += 2) for (const y of [14, 16]) box(shade(skin, 0.62), x + (y === 16 ? 1 : 0), y, 1, 1);
+    } else if (s.jaw === "Moustache") {
+      box(hair, side ? 18 : 12, 14, side ? 5 : 8, 1);
+      if (side) box(hair, 17, 15, 2, 1);
+      else for (const x of [11, 19]) box(hair, x, 15, 2, 1);
+    } else if (s.jaw === "Goatee") {
+      round(hair, side ? 18 : 14, 16, 4, 4, 1);
+    } else if (s.jaw === "Short beard" || s.jaw === "Long beard") {
+      const x = side ? 14 : 9;
+      const w = side ? 9 : 14;
+      if (s.jaw === "Long beard") {
+        poly(hair, [x, 16], [x + w, 16], [side ? 21 : 18, 27], [side ? 18 : 14, 27]);
+        for (const dx of [0, 3]) box(hairDark, (side ? 17 : 14) + dx, 18, 1, 6);
+      }
+      round(hair, x, 13, w, 6, 2);
+      box(hairLight, x + 2, 14, 3, 1);
+      box(shade(skin, 0.6), side ? 19 : 14, 15, side ? 3 : 4, 1);
+    }
+  }
+  drawHat(tools, s, dir);
+  c.restore();
+  outline(canvas);
+}
+
+// A picture of someone in an outfit, drawn the first time it is needed. gone
+// is how many tiles they have walked, or null when standing still, so that
+// their feet keep pace with the ground.
+const sprites = new Map();
+const STRIDE = { walk: 1.25, run: 2 }; // Tiles in a full stride
+function spriteOf(outfit, dir = "down", gone = null, running = false) {
+  const n = gone === null ? null : Math.floor((gone / STRIDE[running ? "run" : "walk"]) * STEPS) % STEPS;
+  const key = [outfit, dir, n, running && n !== null].join("|");
+  if (!sprites.has(key)) {
+    if (sprites.size > 2000) sprites.clear(); // Trying on outfits adds up.
+    const canvas = newCanvas(32 + 2 * ROOM_LEFT, 48 + ROOM_TOP);
+    drawBody(canvas, styleOf(outfit), dir, n === null ? null : n / STEPS, running);
+    sprites.set(key, canvas);
+  }
+  return sprites.get(key);
+}
+
+// Draws one so that the 32 by 48 person, without the room round them, has its
+// top left at x, y. size is screen pixels to each of the picture's.
+function drawPerson(c, sprite, x, y, size = 1) {
+  c.drawImage(sprite, x - ROOM_LEFT * size, y - ROOM_TOP * size, sprite.width * size, sprite.height * size);
+}
+
+const colorOf = (outfit) =>
+  typeof outfit === "number" ? OUTFITS[outfit].main : LOOK[10].options[outfit[10]];

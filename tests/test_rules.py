@@ -1,0 +1,844 @@
+import json
+import random
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parents[1]))
+import game
+from game import GameError, GameMap, Lobby, apart
+
+MAP = GameMap.load()
+OPEN = [(x, y) for y in range(MAP.height) for x in range(MAP.width) if MAP.is_open(x, y)]
+
+
+def started(count=5, imposters=(0,)):
+    """A game in play with chosen imposters and no opening wait."""
+    lobby = Lobby("TEST", MAP)
+    players = [lobby.join(f"P{i}") for i in range(count)]
+    lobby.start(players[0])
+    for i, p in enumerate(players):
+        p.imposter = i in imposters
+        p.kill_wait = 0
+    lobby.bell_wait = 0
+    return lobby, players
+
+
+def put(player, x, y):
+    assert MAP.is_open(x, y)
+    player.x, player.y = x, y
+
+
+def spread(players):
+    """Out of reach and sight of each other."""
+    for p, tile in zip(players, [(24, 25), (6, 7), (40, 7), (8, 27), (40, 28), (20, 7), (12, 34)]):
+        if MAP.is_open(*tile):
+            put(p, *tile)
+
+
+@pytest.mark.parametrize("count,imposters", [(4, 1), (6, 1), (7, 2), (10, 2)])
+def test_start_picks_imposters(count, imposters):
+    lobby = Lobby("TEST", MAP)
+    players = [lobby.join(f"P{i}") for i in range(count)]
+    lobby.start(players[0])
+    assert sum(p.imposter for p in players) == imposters
+    assert lobby.phase == "play"
+
+
+def test_only_the_host_starts_and_only_with_enough_players():
+    lobby = Lobby("TEST", MAP)
+    a, b, c = (lobby.join(n) for n in "ABC")
+    with pytest.raises(GameError, match="at least"):
+        lobby.start(a)
+    lobby.join("D")
+    with pytest.raises(GameError, match="host"):
+        lobby.start(b)
+    lobby.leave(a)
+    assert lobby.host == b.id
+
+
+def test_late_arrivals_watch_as_ghosts_and_play_the_next_game():
+    lobby, (imp, a, *_) = started()
+    total = lobby.task_progress()[1]
+    late = lobby.join("Late")
+    assert late.watching and not late.alive and not late.imposter and late.tasks == []
+    assert lobby.task_progress()[1] == total  # The task bar is unchanged
+    state = lobby.state_for(late)
+    assert len(state["players"]) == 6 and all(r["imposter"] is None for r in state["roster"])
+    assert next(r for r in lobby.state_for(a)["roster"] if r["id"] == late.id)["watching"]
+    assert late.id not in {p["id"] for p in lobby.state_for(a)["players"]}
+    for act in (lobby.report, lobby.ring_bell, lobby.kill, lobby.repair, lobby.open_task):
+        act(late)
+    a.inbox = []
+    lobby.chat(late, "it was P0")
+    assert not a.inbox
+    lobby.leave(imp)
+    assert lobby.winner == "adventurers"
+    assert late.id not in {p["id"] for p in lobby.state_for(a)["summary"]["players"]}
+    lobby.play_again(a)
+    assert late.alive and not late.watching
+    lobby.start(a)
+    assert late.tasks and lobby.task_progress()[1] == total
+
+
+def test_a_dropped_player_can_come_back_to_the_same_place():
+    lobby, (imp, a, *_) = started()
+    a.parts_done[a.tasks[0]] = 1
+    put(a, 24, 26)
+    lobby.walk(a, 24, 34)
+    lobby.drop(a)
+    for _ in range(game.AWAY_IN_GAME - 1):
+        lobby.tick()
+    assert a.tile == (24, 26) and next(r for r in lobby.state_for(imp)["roster"] if r["id"] == a.id)["away"]
+    for wrong in ("", None, 5, "x", imp.key + "x"):
+        with pytest.raises(GameError, match="too long"):
+            lobby.come_back(wrong)
+    assert lobby.come_back(a.key) is a and a.away is None and a.parts_done.total() == 1
+    for _ in range(5):
+        lobby.tick()
+    lobby.drop(a)
+    for _ in range(game.AWAY_IN_GAME):
+        lobby.tick()
+    assert a.id not in lobby.players
+    with pytest.raises(GameError, match="too long"):
+        lobby.come_back(a.key)
+
+
+def test_nobody_waits_for_a_dropped_player():
+    lobby, (imp, a, b, c, d) = meeting()
+    for p in (imp, a, b, c):
+        lobby.vote(p, None)
+    assert lobby.phase == "meeting"
+    lobby.drop(d)
+    assert lobby.phase == "result"
+    lobby = Lobby("TEST", MAP)
+    players = [lobby.join(f"P{i}") for i in range(5)]
+    lobby.drop(players[0])
+    assert lobby.host == players[1].id
+    lobby.start(players[1])
+    assert players[0].id not in lobby.players and len(lobby.players) == 4
+
+
+def test_keys_are_secret():
+    lobby, players = started()
+    text = json.dumps([lobby.state_for(p) for p in players])
+    assert len({p.key for p in players}) == 5 and not any(p.key in text for p in players)
+
+
+def test_the_whole_building_is_in_view_except_in_the_dark():
+    lobby, (imp, a, *_) = started()
+    lobby.settings["vision"] = lobby.settings["imposterVision"] = 3
+    for b in MAP.buildings:
+        everything = {(x, y) for x in range(b["left"], b["right"] + 1) for y in range(b["top"], b["bottom"] + 1)}
+        for tile in everything & set(OPEN):
+            for p in (imp, a):
+                put(p, *tile)
+                assert everything <= lobby.sight(p)
+                rows = lobby.state_for(p)["sight"]
+                reach = (len(rows) - 1) // 2
+                assert {(x + p.x - reach, y + p.y - reach) for y, row in enumerate(rows) for x, c in enumerate(row) if c == "1"} == lobby.sight(p)
+    put(a, 18, 14)
+    put(imp, 29, 21)
+    assert lobby.can_see(a, imp) and lobby.can_see(imp, a)
+    lobby.sabotage = "lights"
+    assert not lobby.can_see(a, imp) and lobby.can_see(imp, a)
+    lobby.sabotage = None
+    put(a, 24, 24)  # Outside, so back to normal
+    assert lobby.sight(a) == MAP.sight_from(24, 24, 3)
+
+
+def teleblocked(place="Bank"):
+    lobby, players = started()
+    lobby.sabotage_wait = 0
+    lobby.start_sabotage(players[0], "teleblock", place)
+    assert lobby.teleblock == place
+    return lobby, players
+
+
+def test_teleblocked_doors_hold_people_until_they_open():
+    lobby, (imp, a, b, c, d) = teleblocked()
+    put(a, 23, 20)
+    put(d, 23, 21)
+    d.alive = False
+    for p in (a, d):
+        lobby.walk(p, 23, 26)
+    for _ in range(4):
+        lobby.tick()
+    assert a.tile == (23, 21) and lobby.state_for(a)["you"]["blocked"]
+    assert d.tile == (23, 26)  # Ghosts go through
+    for _ in range(game.TELEBLOCK_LENGTH):
+        lobby.tick()
+    assert a.tile == (23, 26) and lobby.teleblock is None and not a.blocked
+
+
+def test_teleblocks_keep_kills_out_and_only_show_to_those_who_can_see_them():
+    lobby, (imp, a, b, *others) = teleblocked()
+    for p in others:
+        put(p, 40, 28)
+    lobby.settings["killReach"] = 3
+    put(imp, 23, 21)
+    put(a, 23, 23)
+    put(b, 6, 7)
+    assert lobby.kill_target(imp) is None
+    assert lobby.state_for(a)["teleblock"] and lobby.state_for(b)["teleblock"] is None
+    assert len(lobby.state_for(imp)["teleblock"]["doors"]) == len(MAP.doors["Bank"])
+    lobby.start_sabotage(imp, "dragon")
+    assert lobby.sabotage is None  # They share a wait
+    lobby._call_meeting("Test")
+    assert lobby.teleblock is None
+
+
+def test_bad_teleblocks_are_ignored():
+    lobby, (imp, a, *_) = started()
+    lobby.sabotage_wait = 0
+    for player, place in [(a, "Bank"), (imp, None), (imp, "Nowhere"), (imp, ["Bank"]), (imp, "East tower")]:
+        lobby.start_sabotage(player, "teleblock", place)
+        assert lobby.teleblock is None and lobby.sabotage_wait == 0
+
+
+def test_the_map_table_counts_people_and_bodies_but_names_nobody():
+    lobby, (imp, a, b, c, d) = started()
+    put(a, 19, 23)
+    put(b, 6, 7)
+    put(c, 7, 7)
+    put(d, 24, 26)  # Not in a room
+    put(imp, 6, 8)
+    assert lobby.state_for(a)["you"]["canTable"] and not lobby.state_for(b)["you"]["canTable"]
+    lobby.look_at_table(b, True)
+    lobby.look_at_table(a, True)
+    assert lobby.state_for(b)["you"]["table"] is None
+    counts = {"Map room": 1, "Kitchen": 3}
+    assert lobby.state_for(a)["you"]["table"] == counts
+    lobby.kill(imp)
+    assert len(lobby.bodies) == 1 and lobby.state_for(a)["you"]["table"] == counts  # No clue
+    lobby.walk(a, 24, 24)
+    lobby.tick()
+    assert lobby.state_for(a)["you"]["table"] is None
+
+
+def test_kill_needs_role_reach_and_cooldown():
+    lobby, (imp, a, b, c, d) = started()
+    spread([imp, a, b, c, d])
+    lobby.kill(imp)  # Nobody near
+    assert a.alive
+    put(a, 24, 26)
+    lobby.kill(a)  # Not an imposter
+    assert imp.alive
+    imp.kill_wait = 1
+    lobby.kill(imp)
+    assert a.alive
+    imp.kill_wait = 0
+    lobby.kill(imp)
+    assert not a.alive and [body.id for body in lobby.bodies] == [a.id]
+    put(b, 24, 24)
+    lobby.kill(imp)  # Cooling down again
+    assert b.alive
+
+
+def test_no_kills_through_walls_or_of_other_imposters():
+    lobby, players = started(8, imposters=(0, 1))
+    imp, ally, victim = players[:3]
+    spread(players[2:7])
+    put(players[7], 31, 34)
+    put(imp, 18, 14)
+    put(ally, 18, 15)
+    lobby.kill(imp)
+    assert ally.alive
+    put(imp, 22, 21)
+    put(victim, 23, 22)  # In the doorway, round the corner of the wall
+    lobby.kill(imp)
+    assert victim.alive
+
+
+def test_report_starts_a_meeting_and_reveals_the_dead():
+    lobby, (imp, a, b, c, d) = started()
+    spread([imp, a, b, c, d])
+    put(a, 24, 26)
+    lobby.kill(imp)
+    lobby.report(c)  # Too far away
+    assert lobby.phase == "play"
+    assert not any(r["out"] for r in lobby.state_for(c)["roster"])
+    put(b, 24, 27)
+    lobby.report(b)
+    assert lobby.phase == "meeting" and "P1" in lobby.meeting
+    assert [r["id"] for r in lobby.state_for(c)["roster"] if r["out"]] == [a.id]
+    before = c.tile
+    lobby.walk(c, 23, 25)
+    lobby.tick()
+    assert c.tile == before
+
+
+def test_bell_works_once_each_and_after_a_wait():
+    lobby, (imp, a, *_) = started()
+    lobby.ring_bell(a)  # Not at the bell
+    assert lobby.phase == "play"
+    put(a, 25, 26)
+    lobby.bell_wait = 1
+    lobby.ring_bell(a)
+    assert lobby.phase == "play"
+    lobby.bell_wait = 0
+    lobby.ring_bell(a)
+    assert lobby.phase == "meeting"
+    lobby._resume()
+    lobby.bell_wait = 0
+    put(a, 25, 26)
+    lobby.ring_bell(a)
+    assert lobby.phase == "play"
+
+
+def meeting(count=5, imposters=(0,)):
+    lobby, players = started(count, imposters)
+    lobby._call_meeting("Test")
+    lobby._open_vote()
+    return lobby, players
+
+
+def test_voting_out_the_imposter_wins():
+    lobby, (imp, a, b, c, d) = meeting()
+    for p in (a, b, c):
+        lobby.vote(p, imp.id)
+    lobby.vote(a, d.id)  # Votes are final
+    lobby.vote(imp, a.id)
+    assert lobby.phase == "meeting"
+    lobby.vote(d, None)
+    assert lobby.phase == "result" and not imp.alive
+    for _ in range(game.VOTES_SHOWN):  # Nobody is told the role yet
+        state = lobby.state_for(a)
+        assert state["scene"] is None and "PKer" not in json.dumps([state["result"], a.inbox])
+        lobby.tick()
+    assert lobby.state_for(a)["scene"] == {"name": "P0", "outfit": 0, "verdict": "P0 was a PKer."}
+    assert "was a PKer" in a.inbox[-1]["text"]
+    for _ in range(game.SCENE_LENGTH):
+        assert lobby.phase == "result"
+        lobby.tick()
+    assert (lobby.phase, lobby.winner) == ("over", "adventurers")
+
+
+def test_the_scene_goes_on_if_the_thrown_out_player_leaves():
+    lobby, (imp, a, b, c, d) = meeting()
+    for p in (imp, a, b, c, d):
+        lobby.vote(p, d.id)
+    lobby.leave(d)
+    for _ in range(game.VOTES_SHOWN):
+        lobby.tick()
+    assert lobby.state_for(a)["scene"]["verdict"] == "P4 was not a PKer."
+    for _ in range(game.SCENE_LENGTH):
+        lobby.tick()
+    assert lobby.phase == "play" and lobby.state_for(a)["scene"] is None
+
+
+def test_ties_and_skips_throw_nobody_out():
+    lobby, (imp, a, b, c, d) = meeting()
+    for voter, target in [(imp, a), (a, imp), (b, imp), (c, a)]:
+        lobby.vote(voter, target.id)
+    lobby.vote(d, None)
+    assert lobby.phase == "result" and a.alive and imp.alive
+    for _ in range(game.RESULT_LENGTH):
+        lobby.tick()
+    assert lobby.phase == "play" and imp.kill_wait == game.ticks(24)
+
+    lobby, players = meeting()
+    for _ in range(game.ticks(45)):  # Nobody votes at all
+        lobby.tick()
+    assert lobby.phase == "result" and all(p.alive for p in players)
+
+
+def test_bad_votes_do_not_count():
+    lobby, (imp, a, b, c, d) = meeting()
+    a.alive = False
+    lobby.vote(a, imp.id)
+    for bad in (a.id, 999, "1", True, [1]):
+        lobby.vote(b, bad)
+    assert not lobby.votes
+
+
+def test_imposters_win_when_they_match_the_adventurers():
+    lobby, (imp, a, b, c) = started(4)
+    for victim in (a, b):
+        spread([imp, a, b, c])
+        put(victim, 24, 26)
+        imp.kill_wait = 0
+        lobby.kill(imp)
+    assert (lobby.phase, lobby.winner) == ("over", "imposters")
+
+
+def test_leaving_can_end_the_vote_or_the_game():
+    lobby, (imp, a, b, c, d) = meeting()
+    for p in (imp, a, b, c):
+        lobby.vote(p, None)
+    lobby.leave(d)
+    assert lobby.phase == "result"
+    lobby, (imp, *_) = started()
+    lobby.leave(imp)
+    assert lobby.winner == "adventurers"
+
+
+def test_votes_for_someone_who_left_can_be_cast_again():
+    lobby, (imp, a, b, c, d) = meeting()
+    lobby.vote(a, b.id)
+    lobby.leave(b)
+    assert a.id not in lobby.votes and lobby.phase == "meeting"
+
+
+def test_play_again():
+    lobby, (imp, a, b, c, d) = started()
+    lobby.leave(imp)
+    with pytest.raises(GameError, match="host"):
+        lobby.play_again(b)
+    lobby.play_again(a)
+    assert lobby.phase == "lobby" and all(p.alive for p in lobby.players.values())
+    lobby.join("New")
+    lobby.start(a)
+    assert lobby.phase == "play"
+
+
+def test_chat_rules():
+    lobby, (imp, a, b, c, d) = started()
+    for p in (imp, a, b, c, d):
+        p.inbox = []
+    lobby.chat(b, "hello?")  # No talking during play
+    a.alive = False
+    d.alive = False
+    lobby.chat(a, "it was P0")
+    assert [len(p.inbox) for p in (imp, a, b, c, d)] == [0, 1, 0, 0, 1]
+    lobby._call_meeting("Test")
+    lobby.chat(b, "  who\n\x00 did   it  " + "x" * 200)
+    assert b.inbox[-1]["text"].startswith("who did it xxx") and len(b.inbox[-1]["text"]) == game.MAX_CHAT
+
+
+def test_sight_is_mutual_and_walls_block_it():
+    for tile in random.Random(1).sample(OPEN, 150):
+        assert tile in MAP.sight_from(*tile, 7)
+        for other in MAP.sight_from(*tile, 7):
+            assert tile in MAP.sight_from(*other, 7)
+    assert (23, 25) not in MAP.sight_from(20, 20, 7)  # Bank wall in the way
+    assert (23, 25) in MAP.sight_from(23, 20, 7)  # Through the door
+
+
+def check_no_secrets(lobby, viewer):
+    state = lobby.state_for(viewer)
+    json.dumps(state)
+    if lobby.phase in ("lobby", "over"):
+        return
+    assert state["summary"] is None
+    for r in state["roster"]:
+        p = lobby.players[r["id"]]
+        assert r["imposter"] == (p.imposter if viewer.imposter and p.imposter else None)
+        assert not r["out"] or p.known_dead
+    if not viewer.alive:
+        return
+    vision = lobby.settings["imposterVision" if viewer.imposter else "vision"]
+    if lobby.sabotage == "lights" and not viewer.imposter:
+        vision = 2
+    dark = lobby.sabotage == "lights" and not viewer.imposter
+    sight = MAP.sight_from(*viewer.tile, vision) | (frozenset() if dark else MAP.inside.get(viewer.tile, frozenset()))
+    if state["teleblock"] and not viewer.imposter:
+        assert {tuple(door) for door in state["teleblock"]["doors"]} <= sight
+    if state["you"]["table"] is not None:
+        assert any(apart(spot, viewer.tile) <= 1 for spot in MAP.tables)
+    for shown in state["players"]:
+        p = lobby.players[shown["id"]]
+        assert p is viewer or (p.alive and p.tile in sight and set(shown["steps"]) <= sight)
+    assert all((b["x"], b["y"]) in sight for b in state["bodies"])
+    if not viewer.imposter:
+        assert state["you"]["target"] is None and state["you"]["killWait"] == 0
+        assert not state["you"]["canSabotage"] and state["you"]["sabotageWait"] == 0
+    elif state["you"]["target"]:
+        assert state["you"]["target"] in {lobby.players[p["id"]].name for p in state["players"]}
+    if viewer.imposter:
+        assert state["you"]["station"] is None and state["you"]["task"] is None
+
+
+@pytest.mark.parametrize("batch", range(4))  # So they can be run side by side
+def test_random_games_never_leak_or_get_stuck(batch):
+    winners = set()
+    phases = set()
+    for seed in range(batch * 20, batch * 20 + 20):
+        random.seed(seed)
+        lobby = Lobby("TEST", MAP)
+        for i in range(random.randint(4, 10)):
+            lobby.join(f"P{i}")
+        host = lobby.players[lobby.host]
+        for name, setting in game.SETTINGS.items():
+            if seed % 2:  # Half the games use the normal settings
+                lobby.change_setting(host, name, random.choice(setting["choices"]))
+        if len(lobby.players) < lobby.players_needed():
+            lobby.change_setting(host, "imposters", 0)
+        lobby.start(host)
+        for _ in range(4000):
+            for p in list(lobby.players.values()):
+                roll = random.random()
+                if roll < 0.15:
+                    lobby.walk(p, random.randint(17, 30), random.randint(13, 28))
+                elif roll < 0.2:
+                    lobby.follow(p, random.choice(list(lobby.players)))
+                elif roll < (0.6 if seed % 4 < 2 else 0.22):
+                    lobby.kill(p)
+                elif roll < 0.65:
+                    lobby.report(p)
+                elif roll < 0.66:
+                    lobby.ring_bell(p)
+                elif roll < 0.67:
+                    lobby.open_task(p)
+                    lobby.use_trapdoor(p)
+                    lobby.go_and_do(p, random.choice(["task", "report", "bell", "repair", "trapdoor"]), *random.choice(OPEN + [MAP.bell]))
+                    lobby.start_sabotage(p, random.choice(["lights", "dragon", "teleblock"]), random.choice(list(MAP.doors)))
+                    lobby.look_at_table(p, random.random() < 0.8)
+                    lobby.repair(p)
+                elif roll < 0.70:
+                    lobby.click_task(p, random.choice([0, 1, 2, 5, "melee", "net", "pot", "jump", "chop", "heat", "hammer", "feed", None]))
+                elif roll < 0.75:
+                    # In half the games people kill less and vote well, so skillers get to win too.
+                    guilty = [q.id for q in lobby.players.values() if q.imposter and q.alive]
+                    lobby.vote(p, random.choice(guilty if seed % 4 >= 2 and guilty else [None, *lobby.players]))
+                elif roll < 0.7502:
+                    lobby.leave(p)
+                elif roll < 0.7506:
+                    lobby.drop(p)
+                elif roll < 0.76 and p.away is not None:
+                    lobby.come_back(p.key)
+                elif roll < 0.7602 and len(lobby.players) < 10:
+                    lobby.join(f"L{lobby._next_id}")
+            lobby.tick()
+            phases.add(lobby.phase)
+            if lobby.tick_count % 5 == 0:
+                for p in lobby.players.values():
+                    check_no_secrets(lobby, p)
+            if lobby.phase in ("over", "lobby"):
+                break
+        assert lobby.phase in ("over", "lobby"), f"seed {seed} never ended"
+        winners.add(lobby.winner)
+    assert {"adventurers", "imposters"} <= winners
+    assert {"play", "meeting", "result", "over"} <= phases
+
+
+def test_following_keeps_up_and_ends_with_a_click():
+    lobby = Lobby("TEST", MAP)
+    a, b = lobby.join("A"), lobby.join("B")
+    put(a, 14, 18)
+    put(b, 20, 18)
+    lobby.follow(a, b.id)
+    lobby.walk(b, 30, 18)
+    for _ in range(12):
+        lobby.tick()
+    assert b.tile == (30, 18) and a.tile == (29, 18)
+    lobby.walk(a, 26, 18)
+    lobby.walk(b, 33, 18)
+    for _ in range(6):
+        lobby.tick()
+    assert a.tile == (26, 18) and a.following is None
+    for bad in (a.id, 99, "2", None, True, [1]):
+        lobby.follow(a, bad)
+    assert a.following is None
+
+
+def test_following_cannot_track_someone_out_of_sight():
+    lobby, (imp, a, b, *_) = started()
+    put(a, 14, 18)
+    put(b, 36, 27)
+    lobby.follow(a, b.id)
+    assert a.following is None
+    put(b, 16, 18)
+    lobby.follow(a, b.id)
+    assert a.following == b.id
+    put(b, 36, 27)
+    lobby.tick()
+    assert a.following is None and a.tile == (14, 18)
+    b.alive = False
+    put(b, 16, 18)
+    lobby.follow(a, b.id)  # The living cannot see ghosts
+    assert a.following is None
+
+
+def test_a_meeting_ends_following():
+    lobby, (imp, a, b, *_) = started()
+    put(a, 14, 18)
+    put(b, 16, 18)
+    lobby.follow(a, b.id)
+    lobby._call_meeting("Test")
+    assert a.following is None
+    lobby.follow(a, b.id)
+    assert a.following is None
+
+
+def test_only_living_imposters_can_use_trapdoors():
+    lobby, (imp, a, *_) = started()
+    kitchen, garden = (5, 9), (25, 30)
+    for p in (imp, a):
+        put(p, 6, 9)
+    state = lobby.state_for(a)["you"]
+    assert (state["trapdoor"], state["trapdoorWait"]) == (None, 0)
+    lobby.use_trapdoor(a)
+    assert a.tile == (6, 9)
+    assert lobby.state_for(imp)["you"]["trapdoor"] == "Herb garden"
+    lobby.walk(imp, 10, 9)
+    lobby.use_trapdoor(imp)
+    lobby.tick()
+    assert imp.tile == garden and imp.steps == []
+    lobby.use_trapdoor(imp)  # Too soon
+    assert imp.tile == garden
+    for _ in range(game.TRAPDOOR_WAIT):
+        lobby.tick()
+    lobby.use_trapdoor(imp)
+    assert imp.tile == kitchen
+    imp.trapdoor_wait = 0
+    imp.alive = False
+    lobby.use_trapdoor(imp)
+    assert imp.tile == kitchen
+
+
+def test_every_trapdoor_leads_to_a_named_room_and_back():
+    assert len(MAP.trapdoors) == 12
+    for door, way_out in MAP.trapdoors.items():
+        assert MAP.trapdoors[way_out] == door
+        assert MAP.is_open(*door) and MAP.room_at(*door)
+
+
+def test_nobody_can_follow_through_a_trapdoor():
+    lobby, (imp, a, *_) = started()
+    put(imp, 6, 9)
+    put(a, 9, 9)
+    lobby.follow(a, imp.id)
+    assert a.following == imp.id
+    lobby.use_trapdoor(imp)
+    lobby.tick()
+    assert a.following is None
+
+
+BRAZIERS = [(12, 31), (15, 31)]
+BALLISTAE = [(13, 14), (34, 14)]
+
+
+def sabotaged(kind):
+    lobby, players = started()
+    lobby.sabotage_wait = 0
+    lobby.start_sabotage(players[0], kind)
+    assert lobby.sabotage == kind
+    return lobby, players
+
+
+def test_only_living_imposters_can_sabotage_and_not_too_often():
+    lobby, (imp, a, *_) = started()
+    lobby.start_sabotage(imp, "lights")
+    assert lobby.sabotage is None  # Too soon
+    lobby.sabotage_wait = 0
+    for player, kind in [(a, "lights"), (imp, "nonsense"), (imp, None), (imp, ["lights"])]:
+        lobby.start_sabotage(player, kind)
+        assert lobby.sabotage is None
+    lobby.start_sabotage(imp, "lights")
+    lobby.start_sabotage(imp, "dragon")
+    assert lobby.sabotage == "lights"  # One at a time
+
+
+def test_lights_out_dims_only_skillers_until_both_braziers_burn():
+    lobby, (imp, a, b, *_) = sabotaged("lights")
+    assert (lobby.vision(imp), lobby.vision(a)) == (7, 2)
+    assert len(lobby.state_for(a)["sight"]) == 5
+    lobby.repair(a)  # Too far away
+    assert not lobby.repaired
+    put(a, *BRAZIERS[0])
+    lobby.repair(a)
+    lobby.repair(a)
+    assert lobby.vision(a) == 2 and len(lobby.state_for(a)["sabotage"]["left"]) == 1
+    put(a, *BRAZIERS[1])
+    lobby.repair(a)
+    assert lobby.sabotage is None and lobby.vision(a) == 7
+    assert lobby.sabotage_wait == game.SABOTAGE_WAIT
+
+
+def test_the_dragon_needs_two_different_people():
+    lobby, (imp, a, b, *_) = sabotaged("dragon")
+    put(a, *BALLISTAE[0])
+    lobby.repair(a)
+    put(a, *BALLISTAE[1])
+    lobby.repair(a)
+    assert lobby.sabotage == "dragon" and lobby.state_for(a)["sabotage"]["helped"]
+    put(b, *BALLISTAE[1])
+    b.alive = False
+    lobby.repair(b)  # Ghosts cannot help
+    assert lobby.sabotage == "dragon"
+    b.alive = True
+    lobby.repair(b)
+    assert lobby.sabotage is None and lobby.phase == "play"
+
+
+def test_imposters_win_if_the_dragon_is_ignored():
+    lobby, (imp, *_) = sabotaged("dragon")
+    for _ in range(game.SABOTAGES["dragon"]["time"] - 1):
+        lobby.tick()
+    assert lobby.phase == "play"
+    lobby.tick()
+    assert (lobby.phase, lobby.winner) == ("over", "imposters")
+    assert lobby.state_for(imp)["sabotage"] is None
+
+
+def test_no_bell_during_a_sabotage_but_a_report_ends_it():
+    lobby, (imp, a, b, *_) = sabotaged("dragon")
+    put(a, 25, 26)
+    assert lobby.at_bell(a)
+    lobby.ring_bell(a)
+    assert lobby.phase == "play"
+    put(b, 24, 26)
+    lobby.bodies.append(game.Body(99, "Zed", 24, 26))
+    lobby.report(b)
+    assert lobby.phase == "meeting" and lobby.sabotage is None
+
+
+def test_two_people_can_reach_the_ballistae_in_time_even_walking():
+    for spot in BALLISTAE:
+        assert set(OPEN) <= set(MAP.within_steps(spot, game.SABOTAGES["dragon"]["time"] - 1))
+
+
+def test_a_tower_has_one_way_in_and_a_view_over_its_walls():
+    for x in (13, 34):
+        assert MAP.find_path((x, 17), (x, 14)) == [(x, 16), (x, 15), (x, 14)]
+        for side in (x - 2, x + 2):
+            assert not MAP.is_open(side, 14)
+        assert (x - 3, 14) in MAP.sight_from(x, 14, 5) and (x - 2, 17) in MAP.sight_from(x, 14, 5)
+
+
+def test_anyone_can_use_trapdoors_in_the_lobby_but_not_once_it_starts():
+    lobby = Lobby("TEST", MAP)
+    players = [lobby.join(f"P{i}") for i in range(5)]
+    for p in players:
+        put(p, 6, 9)
+        assert lobby.state_for(p)["you"]["trapdoor"] == "Herb garden"
+        lobby.use_trapdoor(p)
+        assert p.tile == (25, 30)
+        lobby.use_trapdoor(p)
+        assert p.tile == (25, 30)  # Too soon
+    for _ in range(game.TRAPDOOR_WAIT):
+        lobby.tick()
+    lobby.use_trapdoor(players[0])
+    assert players[0].tile == (5, 9)
+    lobby.start(players[0])
+    for p in players:
+        put(p, 6, 9)
+        assert p.trapdoor_wait == 0
+        assert (lobby.state_for(p)["you"]["trapdoor"] is not None) == p.imposter
+
+
+def test_spawns_are_side_by_side_and_shuffled_whatever_the_role():
+    for count in range(4, 11):
+        spots = MAP.spawns[:count]
+        for spot in spots:
+            assert any(game.apart(spot, other) == 1 for other in spots if other != spot)
+    seen = {True: set(), False: set()}
+    for seed in range(200):
+        random.seed(seed)
+        lobby = Lobby("TEST", MAP)
+        players = [lobby.join(f"P{i}") for i in range(4)]
+        lobby.start(players[0])
+        assert {p.tile for p in players} == set(MAP.spawns[:4])
+        for p in players:
+            seen[p.imposter].add((p.name, p.tile))
+    assert len(seen[True]) == len(seen[False]) == 16  # Everyone, everywhere, in either role
+    again = {p.name: p.tile for p in players}
+    lobby._resume()
+    assert sorted(again.values()) == sorted(p.tile for p in players)
+    late = lobby.players.pop(players[0].id)
+    lobby.phase = "lobby"
+    assert lobby.join("New").seat == late.seat
+
+
+def ticks_on(lobby, count=60):
+    for _ in range(count):
+        lobby.tick()
+
+
+def test_every_place_can_be_clicked_from_the_bank():
+    things = [("task", spot) for spots in MAP.stations.values() for spot in spots]
+    things += [("trapdoor", spot) for spot in MAP.trapdoors] + [("bell", MAP.bell)]
+    for action, spot in things:
+        end = MAP.path_beside(MAP.spawns[0], spot)[-1]
+        assert apart(end, spot) <= 1 and spot in MAP.sight_from(*end, 7), (action, spot)
+
+
+def test_clicking_a_task_walks_there_and_starts_it():
+    lobby, (imp, a, *_) = started()
+    for kind, spots in MAP.stations.items():
+        lobby.phase = "lobby"
+        lobby.go_and_do(a, "task", *spots[-1])
+        assert a.task is None  # Not before they get there
+        for _ in range(100):  # The length of the map, once out of energy
+            if a.task is None:
+                lobby.tick()
+        assert a.task.view()["kind"] == kind and a.errand is None
+    lobby.phase = "play"
+    lobby.go_and_do(imp, "task", *MAP.stations["prayer"][0])
+    ticks_on(lobby)
+    assert imp.task is None and apart(imp.tile, MAP.stations["prayer"][0]) == 1
+
+
+def test_walking_off_forgets_what_was_clicked():
+    lobby, (imp, a, b, *_) = started()
+    lobby.go_and_do(a, "bell", *MAP.bell)
+    lobby.tick()
+    lobby.walk(a, *a.tile)
+    lobby.go_and_do(b, "bell", *MAP.bell)
+    lobby.follow(b, a.id)
+    ticks_on(lobby)
+    assert lobby.phase == "play" and not a.bell_used and not b.bell_used
+    lobby.go_and_do(a, "bell", *MAP.bell)
+    ticks_on(lobby, 15)
+    assert lobby.phase == "meeting" and a.bell_used and a.errand is None
+    lobby.go_and_do(a, "bell", *MAP.bell)
+    assert a.errand is None
+
+
+def test_clicking_a_body_reports_it_and_an_empty_tile_does_nothing():
+    lobby, (imp, a, b, c, d) = started()
+    spread([imp, a, b, c, d])
+    lobby.bodies.append(game.Body(d.id, d.name, 24, 28))
+    d.alive = False
+    lobby.go_and_do(b, "report", 40, 8)  # Nobody there
+    lobby.go_and_do(imp, "report", 24, 28)
+    ticks_on(lobby, 8)
+    assert lobby.phase == "meeting" and "P0 found the body of P4" in lobby.meeting
+
+
+def test_only_pkers_can_click_trapdoors_in_a_game():
+    lobby, (imp, a, *_) = started()
+    door, way_out = next(iter(MAP.trapdoors.items()))
+    for p in (imp, a):
+        lobby.go_and_do(p, "trapdoor", *door)
+    ticks_on(lobby)
+    assert imp.tile == way_out and apart(a.tile, door) <= 1
+
+
+def test_bad_clicks_are_ignored():
+    lobby, (imp, a, *_) = started()
+    for bad in [("kill", 5, 5), (None, 5, 5), ([], 5, 5), ("task", "5", 5), ("task", -1, 5), ("task", 5, 999), ("task", True, 5)]:
+        lobby.go_and_do(a, *bad)
+        assert a.errand is None
+
+
+def test_the_summary_counts_and_waits_for_the_end():
+    lobby, (imp, a, b, c, d) = started()
+    spread([imp, a, b, c, d])
+    lobby.walk(a, 6, 10)
+    ticks_on(lobby, 5)
+    walked, idle = a.stats["tiles"], a.stats["wasted"]
+    assert walked == 3 and idle == 3  # Two tiles, one tile, then nothing
+    assert imp.stats["wasted"] == 5 and lobby.play_ticks == 5
+    put(imp, 6, 8)
+    put(d, 6, 9)
+    put(a, 40, 28)
+    lobby.kill(imp)
+    lobby.tick()
+    assert d.stats["wasted"] == 5  # Not after they die
+    lobby.report(imp)
+    lobby._open_vote()
+    for voter, target in [(imp, a), (a, imp), (b, imp), (c, None)]:
+        assert lobby.state_for(voter)["summary"] is None
+        lobby.vote(voter, target and target.id)
+    ticks_on(lobby, 30)
+    assert lobby.phase == "over"
+    summary = lobby.state_for(d)["summary"]
+    rows = {row["id"]: row for row in summary["players"]}
+    assert summary["seconds"] == 4 and len(rows) == 5
+    assert (rows[imp.id]["kills"], rows[imp.id]["reports"], rows[imp.id]["votes"], rows[imp.id]["rightVotes"]) == (1, 1, 1, 0)
+    assert (rows[a.id]["votes"], rows[a.id]["rightVotes"]) == (1, 1) and rows[c.id]["votes"] == 0
+    lobby.play_again(imp)
+    assert lobby.state_for(a)["summary"] is None

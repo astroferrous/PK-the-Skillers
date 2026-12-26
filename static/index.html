@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PK the Skillers</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/static/style.css" />
+    <script defer src="/static/pixels.js"></script>
+    <script defer src="/static/characters.js"></script>
+    <script defer src="/static/pictures.js"></script>
+    <script defer src="/static/mapart.js"></script>
+    <script defer src="/static/scenes.js"></script>
+    <script defer src="/static/sounds.js"></script>
+    <script defer src="/static/client.js"></script>
+  </head>
+  <body>
+    <main id="menu">
+      <canvas id="title-view" aria-hidden="true"></canvas>
+      <header>
+        <h1><small>PK the</small> Skillers</h1>
+        <p>made by The Tbow Rats: astro diaries &amp; plum</p>
+      </header>
+      <section class="panel side">
+        <h2>Skillers</h2>
+        <p>Finish every task between you. There is one for all 24 skills, all over the map.</p>
+        <p>Find a body? Report it, talk it out and vote. Whoever loses the vote is fed to the dragon.</p>
+      </section>
+      <form id="join-form" class="panel" autocomplete="off">
+        <div id="me">
+          <canvas id="me-view" width="40" height="56" aria-hidden="true"></canvas>
+          <div>
+            <label for="name">Your name</label>
+            <input id="name" maxlength="12" spellcheck="false" />
+            <button id="design-menu" type="button">Custom outfit</button>
+          </div>
+        </div>
+        <button id="create" type="button">Create a lobby</button>
+        <div class="or">or join a friend</div>
+        <label for="code">Lobby code</label>
+        <div class="code-row">
+          <input id="code" maxlength="4" spellcheck="false" autocapitalize="characters" />
+          <button type="submit">Join</button>
+        </div>
+        <p id="menu-message" role="alert"></p>
+      </form>
+      <section class="panel side pker">
+        <h2>PKers</h2>
+        <p>Blend in, pretend to skill, and pick them off when nobody is looking.</p>
+        <p>Slip through trapdoors, put the lights out or call in a dragon. Just don't get caught.</p>
+      </section>
+      <footer>4 to 10 players. Unofficial fan project, not affiliated with Jagex.</footer>
+    </main>
+
+    <dialog id="designer" class="panel" aria-labelledby="designer-title">
+      <h2 id="designer-title">Design your character</h2>
+      <div id="designer-body">
+        <div>
+          <h3>Design</h3>
+          <div id="styles"></div>
+        </div>
+        <div id="model">
+          <canvas id="model-view" width="40" height="56" role="img" aria-label="Your character"></canvas>
+          <div>
+            <button id="turn-left" type="button" aria-label="Turn left">&lt;</button>
+            <button id="turn-right" type="button" aria-label="Turn right">&gt;</button>
+          </div>
+        </div>
+        <div>
+          <h3>Colour</h3>
+          <div id="colors"></div>
+        </div>
+      </div>
+      <div id="designer-buttons">
+        <button id="shuffle" type="button">Randomise</button>
+        <button id="designer-cancel" type="button">Cancel</button>
+        <button id="designer-confirm" type="button">Confirm</button>
+      </div>
+    </dialog>
+
+    <div id="game" hidden>
+      <canvas id="view" aria-label="Game map. Click a tile to walk there."></canvas>
+      <div id="options" class="hud" role="menu" aria-label="Choose option" hidden></div>
+      <section id="lobby" class="panel hud">
+        <div class="head"><h2>Lobby <span id="lobby-code"></span></h2><button class="fold" type="button" aria-label="Lobby panel"></button></div>
+        <button id="copy" type="button">Copy invite link</button>
+        <button id="leave" type="button">Leave</button>
+        <h3 id="count"></h3>
+        <ul id="players"></ul>
+        <details id="wardrobe" hidden>
+          <summary>Change outfit</summary>
+          <div id="outfits"></div>
+          <button id="design" type="button">Custom outfit</button>
+        </details>
+        <div id="tasks" hidden>
+          <h3 id="tasks-title"></h3>
+          <span id="task-bar" class="bar" role="img"><i></i></span>
+          <ul id="task-list"></ul>
+        </div>
+        <button id="start" type="button">Start game</button>
+        <p id="waiting"></p>
+      </section>
+      <section id="corner" class="panel hud">
+        <div class="head"><h2>Map</h2><button class="fold" type="button" aria-label="Map panel"></button></div>
+        <canvas id="minimap" role="img" aria-label="Minimap"></canvas>
+        <button id="run" type="button" aria-pressed="true">
+          <span id="run-label"></span>
+          <span class="bar"><i id="energy"></i></span>
+        </button>
+        <button id="sound" type="button"></button>
+        <button id="roofs" type="button"></button>
+        <div id="settings" hidden>
+          <div class="head"><h3>Settings</h3><button class="fold" type="button" aria-label="Settings"></button></div>
+          <div id="setting-list"></div>
+        </div>
+      </section>
+      <p id="place" class="hud"></p>
+      <p id="role" class="hud"></p>
+      <p id="alarm" class="hud" hidden><span id="alarm-text" role="alert"></span> <b id="alarm-time"></b></p>
+      <div id="actions" class="hud">
+        <div id="sabotages" hidden>
+          <button id="lights" type="button">Lights out (1)</button>
+          <button id="dragon" type="button">Dragon (2)</button>
+          <button id="teleblock" type="button">Teleblock (3)</button>
+        </div>
+        <button id="repair" type="button" hidden></button>
+        <button id="kill" type="button" hidden></button>
+        <button id="use" type="button" hidden></button>
+        <button id="table" type="button" hidden>Study the map (T)</button>
+        <button id="report" type="button" hidden>Report body (R)</button>
+        <button id="trapdoor" type="button" hidden></button>
+        <button id="bell" type="button" hidden></button>
+      </div>
+
+      <section id="banner" class="panel hud" role="alert" hidden>
+        <div class="head"><h2 id="banner-title"></h2><button class="fold" type="button" aria-label="Results"></button></div>
+        <p id="banner-text"></p>
+        <div id="summary" hidden>
+          <div id="summary-scroll" tabindex="0" role="region" aria-label="Game summary"><table id="summary-table"></table></div>
+          <p id="summary-time"></p>
+        </div>
+        <button id="again" type="button" hidden>Back to the lobby</button>
+      </section>
+
+      <section id="task" class="panel hud" aria-labelledby="task-title" hidden>
+        <h2 id="task-title"></h2>
+        <p id="task-help"></p>
+        <div id="task-board"></div>
+        <p id="task-status" role="status"></p>
+        <button id="stop" type="button">Stop</button>
+      </section>
+
+      <section id="plan" class="panel hud" aria-labelledby="plan-title" hidden>
+        <h2 id="plan-title"></h2>
+        <p id="plan-help"></p>
+        <div id="plan-board"><canvas id="plan-map" aria-hidden="true"></canvas></div>
+        <p id="plan-list" role="status"></p>
+        <button id="plan-close" type="button">Close</button>
+      </section>
+
+      <section id="lost" class="panel hud" role="alert" hidden>
+        <h2>Connection lost</h2>
+        <p>Trying to get you back in. Your character is standing still, and waits for about a minute.</p>
+      </section>
+
+      <section id="meeting" class="panel hud" aria-labelledby="meeting-title" hidden>
+        <div class="head"><h2 id="meeting-title"></h2><button class="fold" type="button" aria-label="Meeting"></button></div>
+        <p id="meeting-status" role="status"></p>
+        <div id="ballot"></div>
+        <div id="vote-row">
+          <button id="skip" type="button">Skip vote</button>
+          <button id="confirm" type="button" disabled></button>
+        </div>
+        <div id="meeting-chat"></div>
+      </section>
+
+      <section id="scene" aria-label="Scene" hidden>
+        <canvas id="scene-view" aria-hidden="true"></canvas>
+        <p id="scene-text" role="status"></p>
+        <p id="scene-hint" hidden>Click to skip</p>
+      </section>
+
+      <section id="chat" class="panel hud" aria-label="Chat">
+        <div class="head"><h2>Chat <span id="unread"></span></h2><button class="fold" type="button" aria-label="Chat"></button></div>
+        <div id="chat-log" role="log"></div>
+        <form id="chat-form" autocomplete="off">
+          <input id="chat-text" maxlength="80" aria-label="Message" placeholder="Say something" />
+          <button type="submit">Send</button>
+        </form>
+      </section>
+    </div>
+  </body>
+</html>

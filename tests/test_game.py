@@ -1,0 +1,229 @@
+import asyncio
+import sys
+from pathlib import Path
+
+import pytest
+from aiohttp.test_utils import TestClient, TestServer
+
+sys.path.insert(0, str(Path(__file__).parents[1]))
+from game import MAX_ENERGY, MAX_PLAYERS, GameError, GameMap, Lobbies, Lobby
+from server import TAKEN_OVER, make_app
+
+
+def small_map(*rows):
+    return GameMap({"floor": ["." * len(rows[0])] * len(rows), "objects": list(rows), "spawns": [[0, 0]] * 10})
+
+
+@pytest.fixture
+def lobby():
+    return Lobby("TEST", GameMap.load())
+
+
+def test_real_map_is_well_formed_and_fully_connected():
+    m = GameMap.load()
+    assert len(m.objects) == m.height
+    assert {len(row) for row in m.floor + m.objects} == {m.width}
+    assert len(set(m.spawns)) == MAX_PLAYERS
+    open_tiles = [(x, y) for y in range(m.height) for x in range(m.width) if m.is_open(x, y)]
+    assert set(m.spawns) <= set(open_tiles)
+    for tile in open_tiles:
+        if tile != m.spawns[0]:
+            assert m.find_path(m.spawns[0], tile)[-1] == tile
+
+
+def test_diagonals_do_not_cut_corners():
+    m = small_map(" # ", "   ")
+    assert m.find_path((0, 0), (2, 0)) == [(0, 1), (1, 1), (2, 1), (2, 0)]
+    assert small_map("  ", "  ").find_path((0, 0), (1, 1)) == [(1, 1)]
+
+
+def test_blocked_goal_leads_next_to_it():
+    assert small_map("    #").find_path((0, 0), (4, 0))[-1] == (3, 0)
+    assert small_map("  #  ").find_path((0, 0), (4, 0))[-1] == (1, 0)
+
+
+def test_walk_is_one_tile_and_run_is_two():
+    lobby = Lobby("TEST", small_map(" " * 9))
+    p = lobby.join("Bob")
+    lobby.set_running(p, False)
+    lobby.walk(p, 8, 0)
+    assert (p.x, p.y) == (0, 0)  # Nothing happens until the tick.
+    lobby.tick()
+    assert (p.x, p.steps) == (1, [(1, 0)])
+    lobby.set_running(p, True)
+    lobby.tick()
+    assert (p.x, p.steps) == (3, [(2, 0), (3, 0)])
+
+
+def test_new_click_replaces_the_old_path():
+    lobby = Lobby("TEST", small_map(" " * 9))
+    p = lobby.join("Bob")
+    lobby.walk(p, 8, 0)
+    lobby.tick()
+    lobby.walk(p, 0, 0)
+    lobby.tick()
+    lobby.tick()
+    assert p.x == 0 and not p.steps
+
+
+def test_running_out_of_energy_drops_to_a_walk():
+    lobby = Lobby("TEST", small_map(" " * 9))
+    p = lobby.join("Bob")
+    p.energy = 1
+    lobby.walk(p, 8, 0)
+    lobby.tick()
+    assert (p.x, p.running) == (2, False)
+    lobby.set_running(p, True)
+    assert not p.running
+    lobby.tick()
+    assert p.x == 3 and 0 < p.energy < MAX_ENERGY
+
+
+@pytest.mark.parametrize("x,y", [(-1, 0), (999, 0), ("1", 1), (1.5, 1), (None, None), (True, 1)])
+def test_bad_clicks_are_ignored(lobby, x, y):
+    p = lobby.join("Bob")
+    lobby.walk(p, x, y)
+    assert p.goal is None
+
+
+@pytest.mark.parametrize("name", ["", "   ", None, 5, "x" * 13, "<b>hi</b>", "bób"])
+def test_bad_names(lobby, name):
+    with pytest.raises(GameError):
+        lobby.join(name)
+
+
+def test_names_are_unique_and_lobbies_fill_up(lobby):
+    lobby.join("Bob")
+    with pytest.raises(GameError, match="already"):
+        lobby.join(" bob ")
+    for i in range(MAX_PLAYERS - 1):
+        lobby.join(f"P{i}")
+    assert {p.outfit for p in lobby.players.values()} == set(range(MAX_PLAYERS))
+    with pytest.raises(GameError, match="full"):
+        lobby.join("Late")
+
+
+def test_outfit_and_name_are_free_again_after_leaving(lobby):
+    a = lobby.join("A")
+    lobby.join("B")
+    lobby.leave(a)
+    assert lobby.join("A").outfit == a.outfit
+
+
+def test_codes_and_empty_lobbies():
+    lobbies = Lobbies(GameMap.load())
+    lobby = lobbies.create()
+    assert lobbies.find(f" {lobby.code.lower()} ") is lobby
+    for bad in ("nope!", "", None, 7):
+        with pytest.raises(GameError):
+            lobbies.find(bad)
+    p = lobby.join("Bob")
+    for _ in range(Lobbies.KEEP_EMPTY_TICKS * 2):
+        lobbies.tick()
+    lobby.leave(p)
+    for _ in range(Lobbies.KEEP_EMPTY_TICKS - 1):
+        lobbies.tick()
+    assert lobbies.find(lobby.code)
+    lobbies.tick()
+    with pytest.raises(GameError):
+        lobbies.find(lobby.code)
+
+
+async def next_of(ws, kind, check=lambda m: True):
+    async with asyncio.timeout(5):
+        while True:
+            message = await ws.receive_json()
+            if message["type"] == kind and check(message):
+                return message
+
+
+def test_two_players_over_the_network():
+    async def scenario():
+        async with TestClient(TestServer(make_app())) as client:
+            a = await client.ws_connect("/play")
+            await a.send_json({"type": "walk", "x": 1, "y": 1})  # Not in a lobby yet
+            await a.send_str("not json")
+            await a.send_json({"type": "create", "name": "Alice"})
+            welcome = await next_of(a, "welcome")
+
+            other = await client.ws_connect("/play")
+            await other.send_json({"type": "create", "name": "Carol"})
+            await next_of(other, "welcome")
+
+            b = await client.ws_connect("/play")
+            await b.send_json({"type": "join", "code": "????", "name": "Bob"})
+            assert "code" in (await next_of(b, "error"))["message"]
+            await b.send_json({"type": "join", "code": welcome["code"], "name": "Bob"})
+            await next_of(b, "welcome")
+
+            await a.send_json({"type": "walk", "x": 23, "y": 25})
+            arrived = lambda m: any(p["id"] == welcome["id"] and (p["x"], p["y"]) == (23, 25) for p in m["players"])
+            seen = await next_of(b, "state", arrived)
+            assert {p["name"] for p in seen["roster"]} == {"Alice", "Bob"}
+            assert {p["name"] for p in (await next_of(other, "state"))["roster"]} == {"Carol"}
+
+            # Losing connection keeps your place, and leaving gives it up.
+            await a.close()
+            gone = await next_of(b, "state", lambda m: any(r["away"] for r in m["roster"]))
+            assert len(gone["players"]) == 2
+            a = await client.ws_connect("/play")
+            await a.send_json({"type": "rejoin", "code": welcome["code"], "key": "wrong"})
+            assert "too long" in (await next_of(a, "error"))["message"]
+            await a.send_json({"type": "rejoin", "code": welcome["code"], "key": welcome["key"]})
+            assert (await next_of(a, "welcome"))["id"] == welcome["id"]
+            # Coming back on another page closes the first one.
+            a2 = await client.ws_connect("/play")
+            await a2.send_json({"type": "rejoin", "code": welcome["code"], "key": welcome["key"]})
+            await next_of(a2, "welcome")
+            async with asyncio.timeout(5):
+                while (last := await a.receive()).type.name == "TEXT":
+                    pass
+            assert last.data == TAKEN_OVER
+            await next_of(b, "state", lambda m: not any(r["away"] for r in m["roster"]))
+            await a2.send_json({"type": "leave"})
+            await next_of(b, "state", lambda m: len(m["players"]) == 1)
+
+    asyncio.run(scenario())
+
+
+def test_limits_on_joining_chatting_and_flooding():
+    async def scenario():
+        async with TestClient(TestServer(make_app())) as client:
+            ws = await client.ws_connect("/play")
+            for _ in range(20):
+                await ws.send_json({"type": "join", "code": "QQQQ", "name": "Bob"})
+                assert "code" in (await next_of(ws, "error"))["message"]
+            await ws.send_json({"type": "create", "name": "Bob"})
+            assert "Too many" in (await next_of(ws, "error"))["message"]
+
+            # Another visitor through the tunnel is not affected.
+            ws = await client.ws_connect("/play", headers={"CF-Connecting-IP": "203.0.113.5"})
+            await ws.send_json({"type": "create", "name": "Ann"})
+            await next_of(ws, "welcome")
+            for i in range(5):
+                await ws.send_json({"type": "chat", "text": f"hi {i}"})
+            assert "too fast" in (await next_of(ws, "notice"))["message"]
+            for _ in range(500):
+                await ws.send_json({"type": "walk", "x": 1, "y": 1})
+            await next_of(ws, "state")  # Still connected and ticking
+
+    asyncio.run(scenario())
+
+
+def test_too_many_connections_from_one_address():
+    async def scenario():
+        async with TestClient(TestServer(make_app())) as client:
+            for _ in range(20):
+                await client.ws_connect("/play")
+            assert (await client.get("/play")).status == 503
+
+    asyncio.run(scenario())
+
+
+def test_other_sites_cannot_connect():
+    async def scenario():
+        async with TestClient(TestServer(make_app())) as client:
+            response = await client.get("/play", headers={"Origin": "https://example.com"})
+            assert response.status == 403
+
+    asyncio.run(scenario())

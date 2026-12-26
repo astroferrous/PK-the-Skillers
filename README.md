@@ -1,0 +1,77 @@
+# PK the Skillers
+
+A multiplayer hidden-role game in an old-school tick-based fantasy world. Play it at https://pk.astroferrous.dev while the host is online.
+
+## Run it
+
+```
+pip install -r requirements.txt
+python server.py
+```
+
+Open http://localhost:8780, enter a name and create a lobby. To add players, send them the invite link, which ends in `?lobby=CODE`, or open more tabs and join with the code. The server only listens on this computer.
+
+## How it plays
+
+- Up to 10 players join a lobby with a four-letter code. The host can start with 4 or more, and change the settings below first. Normally there is one PKer up to 6 players, and two from 7.
+- Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of.
+- Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
+- Buildings have roofs, and the one you are in loses its roof. Hide roofs (H) takes them all off, for you only. The front wall and doorways always stay in view.
+- The table in the map room, on the corner of the bank, tells how many people are in each room (T). It cannot tell who they are, and counts bodies too.
+- Every player gets a different task list: one simple task, such as picking a lock in the market, and two in two parts, such as building a raft and then sailing it. The parts go in order. There is an activity for each of the 24 skills, each in a place of its own, and six or more players cover them all between them. The yellow arrows show where to go next (E). Walking away or a meeting cancels the task.
+- PKers get a list of their own to pretend with, but cannot do tasks.
+- PKers kill the nearest skiller in reach (Q), then have to wait. Distance is counted in steps, so walls and counters get in the way. The wait starts again after every meeting.
+- PKers can also use the trapdoors (V), which join the kitchen and herb garden, the mine and fishing dock, the chapel and agility course, the rune tower and workshop, the slayer cave and archery range, and the warriors' guild and infirmary. Then they have to wait 6 seconds.
+- PKers can sabotage everyone, once every 30 seconds between them:
+  - Lights out (1): skillers see only 2 tiles until both lighthouse braziers are relit.
+  - Dragon attack (2): the PKers win unless two different players each fire a ballista within 45 seconds. They stand at the top of the two towers, on either side of the bank.
+  - Teleblock (3): pick a place, and nobody alive can walk through its doors for 9 seconds. Trapdoors still work.
+  - Anyone alive can put the first two right (F). The bell cannot be rung meanwhile, but reporting a body ends a sabotage.
+- Report a body within 2 tiles (R), or ring the bell south of the bank once per game (B).
+- Meetings start with a discussion, when nobody can vote. Then voting opens, and closes early once everyone has voted. Ties and skips throw nobody out. Otherwise everyone watches the player being thrown to a dragon, and learns their role once the fire is out.
+- Skillers win by finishing every task between them, or by voting out every PKer. PKers win once they match the skillers in number.
+- When a game ends, a summary shows how it went for everyone: tasks, tiles walked, ticks wasted standing around while alive, kills, bodies reported, sabotages fixed and votes for a PKer.
+- Ghosts see everything, but only other ghosts can hear them. Their tasks still count, and they can keep doing them.
+- If someone loses connection or refreshes, their character stands still and waits for them for a minute (15 seconds in the lobby), and meetings do not wait for their vote. After that they are out, along with their tasks, and everyone is told whether they were a PKer. The same goes for pressing Leave.
+- Anyone who joins during a game watches it as a ghost, and plays in the next one.
+- Chat shows over people's heads as well as in the chat box.
+- Every panel can be minimized with the button in its corner.
+
+In the lobby, everyone can pick an outfit that nobody else is wearing or design their own, do any of the tasks for fun and use the trapdoors. Those do not count towards the game.
+
+### Lobby settings
+
+| Setting | Normally | Choices |
+|---|---|---|
+| PKers | Auto | Auto, 1, 2 (needs 6 players), 3 (needs 8) |
+| Skiller vision | 7 tiles | 3 to 11 |
+| PKer vision | 7 tiles | 3 to 11 |
+| Kill distance | 1 tile | 1 to 3 |
+| Kill cooldown | 24s | 6s to 60s |
+| Meeting cooldown (the bell, at the start and after each meeting) | 15s | None to 120s |
+| Discussion time | 30s | None to 120s |
+| Voting time | 45s | 15s to 180s |
+
+The first kill of a game never has to wait more than 15 seconds. The choices are in `SETTINGS` in `game.py`. Times should be whole multiples of 3 seconds, to land on a tick.
+
+## Keeping secrets
+
+The server decides everything, and `state_for` in `game.py` is the only place that chooses what each player is told. Anything new that a player should not know has to be left out there. `tests/test_rules.py` plays random games to check for leaks. Each player gets a key when they join, which is how they come back after losing connection, so it must never be sent to anyone else.
+
+## Limits
+
+The server limits messages, chat, joining and connections. Behind a Cloudflare Tunnel it tells visitors apart by the `CF-Connecting-IP` header, which it trusts only from this computer.
+
+
+## Files
+
+- `game.py`: the rules, with no networking
+- `static/sounds.js`: every sound, made in code, and when each one plays
+- `tasks.py`: the 24 activities, the tasks made from them, and the lists dealt to players
+- `server.py`: the web server and connections
+- `map.json`: the map, as rows of floor and object letters. Any object blocks its tile. `static/mapart.js` shows what each letter draws.
+- `static/`: the page. All the art is drawn in code, 32 pixels to a tile: `pixels.js` has the tools, `characters.js` the people, `pictures.js` the task windows, `mapart.js` the map and `scenes.js` the title screen and cut scenes.
+
+Tests: `python -m pytest`
+
+The fonts are the RuneLite RuneScape fonts. Unofficial fan project, not affiliated with Jagex.
