@@ -95,11 +95,11 @@ const GEAR = {
       poly("#7d3034", [22, 23], [30, 28.5], [22, 32], [24, 28]);
       poly("#a84c50", [23, 24.5], [28, 28], [24, 28]);
     },
-    // A thin lash: up from the hand, over, down in a wave, and curling up at the barb
+    // A thin lash: up from the hand, over in one arc, and down to the barb
     draw({ shape, line }) {
-      const lash = [[3, 0], [7, 2], [8.5, 5], [7, 8], [3, 9.5], [-2, 8], [-6, 6], [-10, 6], [-13, 8.5], [-13.5, 12], [-11, 15], [-8, 15.5]];
+      const lash = [[3, 0], [6.5, 1.5], [8.5, 4], [8.5, 7], [6.5, 9.5], [3.5, 11.5], [0, 12.8], [-3.5, 13.7], [-7, 14.5], [-10, 15.5]];
       lash.slice(1).forEach((to, i) => line(i % 2 ? "#4a3a36" : "#a23c42", lash[i], to, 1));
-      for (const w of [13.5, 17.5]) line("#a23c42", [-6, 15.5], [-8, w], 1);
+      for (const back of [[-7.5, 17.5], [-9.5, 12.8]]) line("#a23c42", [-11.5, 16], back, 1);
       shape("#3a2422", [-4, -1.2], [3, -1.2], [3, 1.2], [-4, 1.2]);
       shape("#6b2a2e", [-5.5, -1.6], [-4, -1.6], [-4, 1.6], [-5.5, 1.6]);
     },
