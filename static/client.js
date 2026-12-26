@@ -2366,6 +2366,10 @@ function draw(now) {
     for (const { x, y } of game.pools) drawPool(c, sx(x * TILE), sy(y * TILE), scale / FINE, still ? 0 : now / 1000);
   }
   // Back to front, so nearer things cover farther ones.
+  // You go on top of anyone sharing your tile, or as good as, so that you can
+  // always find yourself. That is only on your own screen.
+  const self = people.find(({ player }) => player.id === game.id);
+  const onTop = self && Math.max(...people.filter((p) => Math.abs(p.x - self.x) < 0.5 && Math.abs(p.y - self.y) < 0.5).map((p) => p.y)) + 0.005;
   const things = [
     ...game.tall.map(({ x, y, sprite }) => ({ x, y, sprite })),
     ...game.state.bodies.map(({ id, x, y }) => {
@@ -2377,6 +2381,7 @@ function draw(now) {
     ...people.map(({ x, y, moving, player }) => ({
       x,
       y,
+      depth: player.id === game.id ? onTop : y,
       player,
       sprite: walking(player, x, y, moving, now),
     })),
@@ -2387,7 +2392,7 @@ function draw(now) {
     }),
     ...game.splashes.filter(({ at }) => now - at < SPLASH_SHOWS * 1000).map(({ x, y, at }) => ({ x, y: y + 0.01, splash: (now - at) / 1000 })),
     ...game.buildings.filter((b) => b.shown > 0).map((b) => ({ x: b.left, y: b.bottom - 0.5, roof: b })),
-  ].sort((a, b) => a.y - b.y);
+  ].sort((a, b) => (a.depth ?? a.y) - (b.depth ?? b.y));
   for (const { x, y, sprite, player, dying, roof, visitor, splash } of things) {
     if (roof) {
       c.globalAlpha = roof.shown;
