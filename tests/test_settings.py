@@ -251,10 +251,10 @@ def test_custom_outfits():
 
 def test_colours_can_be_anything():
     lobby, (a, b, *_) = waiting(4)
-    look = [0] * 8 + ["#1a2b3c"] * 6 + [0]
+    look = [0] * 8 + ["#1a2b3c"] * 7 + [0]
     lobby.wear(b, look)
     assert lobby.state_for(a)["roster"][1]["outfit"] == look
-    for i, bad in [(8, "#1A2B3C"), (8, "red"), (8, "#1a2b3"), (8, "#1a2b3c\n"), (8, "#1a2b3c;"), (0, "#1a2b3c"), (14, "#1a2b3c"), (13, None)]:
+    for i, bad in [(8, "#1A2B3C"), (8, "red"), (8, "#1a2b3"), (8, "#1a2b3c\n"), (8, "#1a2b3c;"), (0, "#1a2b3c"), (15, "#1a2b3c"), (14, None)]:
         lobby.wear(a, look[:i] + [bad] + look[i + 1 :])
     assert a.outfit == 0
 

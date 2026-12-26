@@ -250,10 +250,11 @@ function save(key, value) {
   }
 }
 
-// Custom outfits saved before there were skill capes get none.
+// Custom outfits saved before there were skill capes or eye colours get the usual.
 for (const key of ["outfit", "look"]) {
   const old = saved(key);
-  if (Array.isArray(old) && old.length === LOOK.length - 1) save(key, [...old, 0]);
+  if (Array.isArray(old) && old.length === LOOK.length - 2) save(key, [...old, 0, 0]);
+  if (Array.isArray(old) && old.length === LOOK.length - 1) save(key, [...old.slice(0, -1), 0, old.at(-1)]);
 }
 
 // How many tasks of each skill you have finished, as signed by the server.

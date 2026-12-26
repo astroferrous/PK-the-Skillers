@@ -53,6 +53,7 @@ const LOOK = [
   { key: "legsColor", label: "Legs", options: ["#6f4a22", "#3b3b44", "#2f5583", "#2f5c24", "#7d2219", "#bdb7a6", "#5b2a71", "#97761a", "#17695f", "#a34674", "#8b8b98", "#c98a4a"] },
   { key: "feetColor", label: "Feet", options: ["#3a2a1a", "#1f1b1a", "#8a5a2c", "#7d2219", "#2f5c24", "#2f5583", "#8b8b98", "#d9d4c5"] },
   { key: "skin", label: "Skin", options: ["#e8b88a", "#f4d3b0", "#d39c6a", "#b57a4a", "#8a5632", "#5e3a22", "#7fa84a", "#9fb4c8"] },
+  { key: "iris", label: "Eyes", options: ["#2a1c12", "#7a4a1e", "#3f7fd0", "#6fc3ea", "#3f9a4a", "#8a8f3a", "#8b8b98", "#e0a020", "#c0392b", "#8e44ad"] },
   { key: "cape", label: "Skill cape", options: ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape"] }, // As in emotes.js. Stays last.
 ];
 const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "bandana"];
@@ -92,7 +93,8 @@ function styleOf(outfit) {
   };
 }
 
-function drawHat({ box, oval, round, poly, line }, { hat, hatMain: main, hatTrim: trim }, dir) {
+const DARK_EYES = LOOK.find(({ key }) => key === "iris").options[0]; // What everyone has unless they choose
+function drawHat({ box, oval, round, poly, line }, { hat, hatMain: main, hatTrim: trim, iris = DARK_EYES }, dir) {
   const side = dir === "right";
   const back = dir === "up";
   const [dark, light] = [shade(main, 0.66), shade(main, 1.25)];
@@ -118,7 +120,7 @@ function drawHat({ box, oval, round, poly, line }, { hat, hatMain: main, hatTrim
       const x = side ? 15 : 9;
       box(light, x, 8, side ? 10 : 14, 1);
       box(OUTLINE, x, 9, side ? 10 : 14, 4);
-      for (const eye of side ? [20] : [12, 18]) box("#f4f0e4", eye, 10, 2, 2);
+      for (const eye of side ? [20] : [12, 18]) box(iris === DARK_EYES ? "#f4f0e4" : iris, eye, 10, 2, 2);
       box(OUTLINE, side ? 23 : 15, 12, side ? 1 : 2, 6);
       for (const y of [14, 16]) for (const slit of side ? [18] : [11, 19]) box(dark, slit, y, 2, 1);
     }
@@ -692,7 +694,8 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
         return;
       }
       box("#ffffff", x, 10, 3, 3);
-      box("#2a1c12", x + 1, 10, 2, 3);
+      box(s.iris ?? DARK_EYES, x + 1, 10, 2, 3);
+      box(DARK_EYES, x + 1, 11, 1, 1); // The pupil
       box(shade(hair, 0.8), x, 8, 3, 1);
     };
     if (side) eye(19);

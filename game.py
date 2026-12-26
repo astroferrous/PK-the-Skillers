@@ -28,8 +28,8 @@ MIN_PLAYERS = 4
 OUTFITS = 15  # As many as in static/characters.js. More than MAX_PLAYERS, so there is always a choice.
 # A custom outfit is a list with one choice for each part of LOOK in
 # static/characters.js. These are how many choices each part has.
-LOOK_SIZES = [8, 9, 6, 7, 5, 4, 6, 3, 12, 10, 12, 12, 8, 8, 27]  # The skill cape is last. See progress.py.
-LOOK_COLORS = range(8, 14)  # Which of those are colours
+LOOK_SIZES = [8, 9, 6, 7, 5, 4, 6, 3, 12, 10, 12, 12, 8, 8, 10, 27]  # The skill cape is last. See progress.py.
+LOOK_COLORS = range(8, 15)  # Which of those are colours
 OWN_COLOR = re.compile("#[0-9a-f]{6}")
 EMOTES = {"wave", "bow", "cheer", "clap", "laugh", "cry", "think", "angry", "dance", "jig", "spin", "headbang"}
 REPORT_REACH = 2
