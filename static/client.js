@@ -1562,8 +1562,8 @@ function draw(now) {
   const fade = Math.min(1, (now - (game.drawnAt ?? 0)) / 180);
   game.drawnAt = now;
   for (const b of game.buildings) {
-    const wanted = hideRoofs || within(b, Math.round(me.x), Math.round(me.y)) ? 0 : 1;
-    b.shown = wanted > b.shown ? Math.min(1, b.shown + fade) : Math.max(0, b.shown - fade);
+    const off = hideRoofs || within(b, Math.round(me.x), Math.round(me.y));
+    b.shown = off ? Math.max(0, b.shown - fade) : Math.min(1, b.shown + fade);
   }
   // Back to front, so nearer things cover farther ones.
   const things = [
