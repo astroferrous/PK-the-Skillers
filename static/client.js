@@ -323,14 +323,6 @@ $("designer-confirm").addEventListener("click", () => {
   $("designer").close();
 });
 
-// ---------- Lobby ----------
-
-// The room a tile is in, or the closest one, as fish swim just off the dock.
-function nearestRoom(map, x, y) {
-  const away = (r) => Math.max(r.left - x, x - r.right, 0) + Math.max(r.top - y, y - r.bottom, 0);
-  return map.rooms.reduce((best, room) => (away(room) < away(best) ? room : best));
-}
-
 function enter({ code, id, key, tickMs, map, buildings, doors, settings, state }) {
   const drawing = Boolean(game); // Back after losing connection
   lostAt = null;
@@ -340,7 +332,7 @@ function enter({ code, id, key, tickMs, map, buildings, doors, settings, state }
   const stations = [];
   map.objects.forEach((row, y) =>
     [...row].forEach((kind, x) => {
-      if (ACTIVITY_OBJECTS[kind]) stations.push({ x, y, high: Boolean(tallSprites[kind]), kind: ACTIVITY_OBJECTS[kind], room: nearestRoom(map, x, y) });
+      if (ACTIVITY_OBJECTS[kind]) stations.push({ x, y, high: Boolean(tallSprites[kind]), kind: ACTIVITY_OBJECTS[kind] });
       if (tallSprites[kind]) tall.push({ x, y, sprite: tallSprites[kind] });
     }),
   );
@@ -1730,23 +1722,29 @@ function draw(now) {
 
   const mini = $("minimap").getContext("2d");
   mini.drawImage(game.minimap, 0, 0);
-  // Light up the buildings where your next steps are.
-  if (game.state.phase !== "lobby") {
-    for (const { left: x, top: y, right, bottom } of new Set(marked.map((station) => station.room))) {
-      const box = [x * MINI, y * MINI, (right - x + 1) * MINI, (bottom - y + 1) * MINI];
-      mini.fillStyle = "#ffd23f70";
-      mini.fillRect(...box);
-      mini.lineWidth = 6;
-      mini.strokeStyle = "#000";
-      mini.strokeRect(...box);
-      mini.lineWidth = 3;
-      mini.strokeStyle = "#ffd23f";
-      mini.strokeRect(...box);
+  // A jumping blue exclamation point over each of your next steps. In the lobby
+  // everything is open, which is too many for that, so those are dots.
+  if (game.state.phase === "lobby") {
+    mini.fillStyle = "#2fb4ff";
+    for (const { x, y } of marked) mini.fillRect(x * MINI, y * MINI, MINI, MINI);
+  } else {
+    const spots = [];
+    for (const s of marked) {
+      // One is enough for several of the same thing side by side.
+      if (!spots.some((o) => o.kind === s.kind && Math.abs(o.x - s.x) <= 4 && Math.abs(o.y - s.y) <= 4)) spots.push(s);
     }
-  }
-  mini.fillStyle = "#ffd23f";
-  for (const { x, y, kind } of game.stations) {
-    if (left.includes(kind)) mini.fillRect(x * MINI, y * MINI, MINI, MINI);
+    for (const { x, y } of spots) {
+      const jump = still ? 0 : Math.round(Math.abs(Math.sin(now / 220 + x)) * 7);
+      const top = Math.max(2, (y + 1) * MINI - 22 - jump);
+      const at = x * MINI - 1;
+      for (const [color, grow] of [["#000", 2], ["#2fb4ff", 0]]) {
+        mini.fillStyle = color;
+        mini.fillRect(at - grow, top - grow, 6 + 2 * grow, 13 + 2 * grow);
+        mini.fillRect(at - grow, top + 16 - grow, 6 + 2 * grow, 6 + 2 * grow);
+      }
+      mini.fillStyle = "#c4ecff"; // Shine
+      mini.fillRect(at, top, 2, 11);
+    }
   }
   if (Math.floor(now / 400) % 2) {
     mini.fillStyle = "#ff4a3a";
