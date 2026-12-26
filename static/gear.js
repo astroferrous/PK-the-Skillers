@@ -23,7 +23,9 @@ function dress(outfit, gear) {
 // that. bothHands: how far down the grip the other hand goes.
 const GEAR = {
   dds: {
-    lean: 24,
+    // Held upside down, with the blade down and behind
+    lean: 155,
+    leanSide: -122,
     icon: [9, 23, 45, 1.35],
     draw({ shape }) {
       shape("#8b8b98", [-5, -1.5], [-3, -1.5], [-3, 1.5], [-5, 1.5]);
@@ -48,7 +50,7 @@ const GEAR = {
   },
   staff: {
     lean: 4,
-    leanSide: 11,
+    leanSide: 20,
     icon: [11, 21, 45, 0.7],
     draw({ shape, line, ring }) {
       line("#77757c", [-11, 0], [23, 0], 2);
@@ -120,7 +122,7 @@ const GEAR = {
       }
     },
   },
-  antidragon: { shield: true, wide: 13, icon: 1.55, draw({ block, scratch }) {
+  antidragon: { shield: true, wide: 13, size: 1.4, icon: 1.55, draw({ block, scratch }) {
     block("#8b8b98", 0, 0, 13, 17);
     block("#e08a1c", 1, 1, 11, 15);
     block("#a8620f", 9, 1, 3, 15);

@@ -421,7 +421,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   let weaponInFront = () => {};
   const holding = (i, [x, y], inFront = false) => {
     const tip = Math.round(y);
-    if (s.weapon && i === right && front && !inFront) {
+    if (s.weapon && i === right && (front || (side && !i)) && !inFront) {
       weaponInFront = () => holding(i, [x, y], true); // Over any hat, so it goes on last
     } else if (s.weapon && i === right) {
       const { lean, leanSide = lean, ahead = 0, mirror } = GEAR[s.weapon];
