@@ -22,6 +22,20 @@ const OUTFITS = [
   { name: "Goblin friend", hat: "bandana", main: "#a8cf3a", dark: "#6b8820", trim: "#7a3f1c", parts: { torso: "Open vest", arms: "Short sleeves" } },
 ];
 
+// The bots, after characters from Old School RuneScape. In the order of NAMES
+// in bots.py, and numbered on from OUTFITS. Only bots can wear these.
+const BOTS = [
+  { bot: "Hans", hair: "#4f3a1c", hairStyle: "Curtains", torso: "Jacket", main: "#a8391c", shirt: "#9a8f8c", cuff: "#7a1f1a", leg: "#6b6769", feet: "Boots", shoe: "#5b3a20" },
+  { bot: "Aubury", hair: "#c9c4c6", jaw: "Long beard", monocle: true, collar: { main: "#e8b21f", light: "#f4efe2" }, torso: "Jacket", main: "#7d705c", shirt: "#eeeae0", arms: "Short sleeves", hands: "Bracers", bracer: "#4a463e", leg: "#a0937f", shoe: "#5b3a20", cape: { color: "#c2c0ba", trim: "#e4e2dc" } },
+  { bot: "Zaff", skin: "#a37f47", hair: "#4a3714", jaw: "Long beard", main: "#8d7a2e", trim: "#77726a", leg: "#80661f", legs: "Robe", shoe: "#4a2f1a" },
+  { bot: "Oziach", hair: "#5a4212", jaw: "Moustache", main: "#3f7f92", torso: "Plain", arms: "Shoulder guards", guard: "#5d8298", hands: "Bracers", bracer: "#8d9bb0", leg: "#5f4a5e", feet: "Boots", shoe: "#5b3420", cape: { color: "#4a7f96", trim: "#39667a" } },
+  { bot: "Duradel", skin: "#d08a48", hair: "#4a3520", hairStyle: "Tuft", paint: "#b3201a", collar: { main: "#a81f1c", light: "#2a2426" }, torso: "Jacket", main: "#2b2527", shirt: "#7a5216", belt: "#8f1f1a", arms: "Bare", hands: "Bracers", bracer: "#7f929b", leg: "#6a4712", feet: "Boots", shoe: "#5b3420", cape: { color: "#221c1f", trim: "#3a3235" } },
+  { bot: "Nieve", hair: "#e6c619", hairStyle: "Long", torso: "Midriff", main: "#77757a", trim: "#d8d0a4", arms: "Shoulder guards", sleeve: 0, guard: "#77766f", spikes: true, hands: "Long gloves", glove: "#5f5d62", legs: "Loincloth", leg: "#77757a", feet: "Boots", shoe: "#5f5d62", cape: { color: "#a3201c", trim: "#7d1714" } },
+  { bot: "WOM", hat: "party", hair: "#f4f2ec", hairStyle: "Bald", jaw: "Long beard", glasses: true, torso: "Plain", main: "#6f6420", belt: "#7a1a1a", leg: "#6a601e", legs: "Robe", shoe: "#5b3420", cape: { color: "#2030d8", trim: "#1a27ae" } },
+  { bot: "Romeo", hair: "#4f3a1c", hairStyle: "Curtains", ruff: "#eef0f2", torso: "Doublet", main: "#a84a48", cuff: "#dfe4ea", leg: "#6b2450", feet: "Boots", shoe: "#2f2436", cape: { color: "#2f6a5c", trim: "#245246" } },
+  { bot: "Konar", skin: "#3f5468", eyes: "#3ff0ee", hair: "#a01f66", hairStyle: "Long", collar: { main: "#a07a42", light: "#7d5c30" }, torso: "Jacket", main: "#2c4156", shirt: "#6a4c14", belt: "#a07a42", hands: "Gloves", glove: "#a07a42", leg: "#5f4412", feet: "Boots", shoe: "#a9824a" },
+];
+
 // The parts of a custom outfit, in the order they are sent. The number of
 // options for each has to match LOOK_SIZES in game.py.
 const LOOK = [
@@ -45,6 +59,12 @@ const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "band
 
 // Everything drawBody needs to know, for either kind of outfit
 function styleOf(outfit) {
+  if (outfit >= OUTFITS.length) {
+    return {
+      hat: "none", hatMain: "#1f2fe0", hatTrim: "#1f2fe0", hairStyle: "Short", jaw: "Clean-shaven", skin: "#d9a374", torso: "Trimmed", trim: "#f0e2b8",
+      arms: "Long sleeves", hands: "Bare", legs: "Trousers", feet: "Shoes", ...BOTS[outfit - OUTFITS.length],
+    };
+  }
   if (typeof outfit === "number") {
     const { hat, main, dark, trim, parts } = OUTFITS[outfit];
     return {
@@ -55,7 +75,7 @@ function styleOf(outfit) {
       ...parts,
     };
   }
-  const the = Object.fromEntries(LOOK.map(({ key, options }, i) => [key, options[outfit[i]]]));
+  const the = Object.fromEntries(LOOK.map(({ key, options }, i) => [key, options[outfit[i]] ?? outfit[i]])); // Colours can be their own
   const hat = HATS[outfit[0]];
   // Under a hat, tall hair lies flat. Hoods and full helms hide it all.
   const flat = ["helm", "hood"].includes(hat) || (hat !== "none" && ["Spiky", "Mohawk", "Topknot", "Big"].includes(the.hair));
@@ -66,7 +86,7 @@ function styleOf(outfit) {
     hairStyle: flat ? "Short" : the.hair,
     hair: the.hairColor,
     main: the.torsoColor,
-    trim: the.torsoColor === "#f2efe6" ? "#c0392b" : "#f0e2b8", // Something that shows up on it
+    trim: brightness(the.torsoColor) > 200 ? "#c0392b" : "#f0e2b8", // Something that shows up on it
     leg: the.legsColor,
     shoe: the.feetColor,
   };
@@ -262,6 +282,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     if (s.feet === "Boots" && q > 0.55) return shade(shoe, (q < 0.66 ? 1.35 : 1) * tone);
     if (gown || (s.legs === "Shorts" && q > 0.5)) return shade(skin, tone);
     if (s.legs === "Shorts" && q > 0.4) return shade(leg, 0.7 * tone);
+    if (s.legs === "Loincloth") return shade(q > 0.12 ? skin : leg, tone);
     if (s.legs === "Striped" && Math.floor(q * 11) % 3 === 2) return shade(leg, 0.66 * tone);
     return shade(leg, tone);
   };
@@ -322,11 +343,12 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
 
   // ----- Arms, which swing against the legs -----
   const armColor = (tone) => (q) => {
-    if (s.hands === "Gloves" && q > 0.74) return shade(s.shoe, (q < 0.82 ? 1.35 : 1) * tone);
-    if (s.hands === "Long gloves" && q > 0.42) return shade(s.shoe, (q < 0.5 ? 1.35 : 1) * tone);
-    if (s.hands === "Bracers" && q > 0.48 && q < 0.76) return shade("#a3a3b0", (q < 0.56 ? 1.25 : q > 0.69 ? 0.66 : 1) * tone);
-    const sleeve = { "Short sleeves": 0.4, Bare: 0 }[s.arms] ?? 0.76;
+    if (s.hands === "Gloves" && q > 0.74) return shade(s.glove ?? s.shoe, (q < 0.82 ? 1.35 : 1) * tone);
+    if (s.hands === "Long gloves" && q > 0.42) return shade(s.glove ?? s.shoe, (q < 0.5 ? 1.35 : 1) * tone);
+    if (s.hands === "Bracers" && q > 0.48 && q < 0.76) return shade(s.bracer ?? "#a3a3b0", (q < 0.56 ? 1.25 : q > 0.69 ? 0.66 : 1) * tone);
+    const sleeve = s.sleeve ?? { "Short sleeves": 0.4, Bare: 0 }[s.arms] ?? 0.76;
     if (q >= sleeve) return shade(skin, tone);
+    if (s.cuff && q > sleeve - 0.2) return shade(s.cuff, tone);
     if (q > sleeve - 0.08) return shade(main, 0.58 * tone);
     if (s.arms === "Striped" && Math.floor(q * 14) % 3 === 2) return shade(trim, tone);
     return shade(main, tone);
@@ -357,18 +379,19 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     }
     limb([shoulder, elbow, hand], 5, armColor(tone));
     if (s.arms === "Shoulder guards") {
-      const metal = shade(s.torso === "Platebody" ? main : "#a3a3b0", tone);
+      const metal = shade(s.guard ? s.guard : s.torso === "Platebody" ? main : "#a3a3b0", tone);
       const [x, y] = [Math.round(shoulder[0] - 3.5), Math.round(shoulder[1]) - 1];
       round(metal, x, y, 7, 6, 2);
       box(shade(metal, 1.3), x + 2, y, 3, 1);
       box(shade(metal, 0.62), x, y + 4, 7, 1);
+      if (s.spikes) for (const [a, b] of side ? [[1, -3], [4, -3]] : i ? [[4, -3], [7, 0]] : [[2, -3], [-1, 0]]) poly("#c9c2a0", [x + a, y + b], [x + 1.5, y + 3], [x + 5.5, y + 3]);
     }
   };
   // Whether an arm or leg is on the far side of the body
   const behind = (forward, i) => (side ? i === 1 : (front ? forward : -forward) < -0.01);
 
   // ----- Skill cape: behind you, so it goes on first or last -----
-  const cape = CAPES[s.cape];
+  const cape = typeof s.cape === "object" ? s.cape : CAPES[s.cape]; // The bots have plain ones.
   const drawCape = () => {
     const [cloth, clothDark, clothLight] = [cape.color, shade(cape.color, 0.68), shade(cape.color, 1.25)];
     const swing = still ? 0 : Math.sin(step * 4 * Math.PI) + (running ? 4 : 2);
@@ -394,7 +417,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
         box("#ff8a1f", x, y + bob, w, h);
         box(y > 30 ? "#fff3a0" : "#ffd23f", x + 1, y + bob, Math.max(1, w - 2), 1);
       }
-    } else {
+    } else if (cape.icon) {
       drawIcon(tools, cape.icon, shade(cape.trim, 0.55), 13, 26 + bob);
       drawIcon(tools, cape.icon, cape.trim, 12, 25 + bob);
     }
@@ -450,7 +473,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       box("#54351a", side ? 20 : 15, 30, side ? 1 : 2, 2);
     }
   } else if (s.torso === "Striped") {
-    const stripe = shade(main, main === "#3b3b44" ? 1.7 : 0.6);
+    const stripe = shade(main, brightness(main) > 70 ? 0.6 : 1.7);
     for (const y of [21, 25, 29, 33]) {
       box(stripe, left, y - 1, wide, 2);
       box(shade(stripe, 0.75), left + wide - 3, y - 1, 3, 2);
@@ -490,6 +513,33 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     }
     box(trim, left, 34, wide, 1);
     box(trim, left + 3, 18, wide - 6, 1);
+  } else if (s.torso === "Jacket") {
+    // Open at the front, over a shirt
+    if (front) {
+      poly(s.shirt, [12, 18], [20, 18], [18, 34], [14, 34]);
+      box(shade(s.shirt, 0.75), 17, 20, 1, 13);
+      for (const [a, b] of [[11, 13], [20, 18]]) poly(dark, [a, 18], [a + 1, 18], [b, 28], [b, 34], [a, 26]);
+    } else if (side) box(s.shirt, 20, 19, 2, 14);
+  } else if (s.torso === "Doublet") {
+    if (front) {
+      line(dark, 16, 20, 16, 32);
+      line(light, 11, 20, 14, 31);
+      line(dark, 21, 20, 18, 31);
+    }
+    poly(shade(main, 0.6), [left, 32], [left + wide, 32], [left + wide / 2, 36]);
+  } else if (s.torso === "Midriff") {
+    box(skin, left, 26, wide, 5);
+    box(skinDark, left + wide - 3, 26, 3, 5);
+    if (front) box(skinDark, 16, 28, 1, 1);
+    box(dark, left, 25, wide, 1);
+    box(light, left + 2, 20, 4, 1);
+    if (front) box(dark, 16, 19, 1, 6), box("#a3201c", 15, 22, 2, 2);
+    box(dark, left, 31, wide, 2);
+    if (side) box(trim, 19, 32, 3, 8);
+    else {
+      box(trim, 12, 32, 8, 9);
+      box(shade(trim, 0.75), 18, 32, 2, 9);
+    }
   } else if (s.torso === "Tabard") {
     // A cloth over the head, hanging down in front and behind
     const cloth = (x, w) => {
@@ -507,6 +557,11 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     box("#7a4f28", left, 31, wide, 1);
   }
 
+  if (s.belt) {
+    box(s.belt, left, 30, wide, 2);
+    box(shade(s.belt, 0.7), left, 31, wide, 1);
+  }
+
   c.translate(-lean, -bob);
   if (cape && side) drawCape();
   const nearArms = () => {
@@ -517,6 +572,19 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   if (cape && front) {
     box(cape.trim, 9, 18 + bob, 14, 2); // The collar
     box(shade(cape.trim, 0.65), 9, 20 + bob, 14, 1);
+  }
+  if (s.ruff) {
+    round(s.ruff, side ? 9 : 8, 16 + bob, side ? 14 : 16, 5, 2);
+    for (let x = side ? 11 : 10; x < 23; x += 3) box(shade(s.ruff, 0.78), x, 18 + bob, 1, 3);
+  }
+  if (s.collar) {
+    // Stands up off the shoulders in two points
+    const wing = (way) => {
+      const at = (points) => points.map(([x, y]) => [16 + way * x, y + bob]);
+      poly(s.collar.main, ...at([[1, 23], [8, 21], [side ? 11 : 14, 13], [6, 16], [1, 18]]));
+      poly(s.collar.light, ...at([[2, 19], [7, 18], [side ? 9 : 11, 15], [6, 17]]));
+    };
+    wing(-1), wing(1);
   }
   const [nodX, nodY] = (still && pose.head) || [0, 0];
   c.translate(lean * 2 + Math.round(nodX), bob + Math.round(nodY));
@@ -533,7 +601,12 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   // Hair
   const [hairDark, hairLight] = [shade(hair, 0.7), shade(hair, 1.3)];
   const style = s.hairStyle;
-  if (style === "Mohawk") {
+  if (style === "Tuft") {
+    // Shaven, but for a tail that stands straight up
+    poly(hair, [14, 3], [13, -4], [15, -7], [19, -6], [20, -2], [18, 3]);
+    line(hairDark, 17, -5, 17, 1);
+    box("#a81f1c", 13, 1, 6, 3);
+  } else if (style === "Mohawk") {
     if (side) {
       poly(hair, [22, 6], [23, 0], [19, -4], [13, -4], [8, 0], [6, 7], [8, 13], [10, 9], [12, 5]);
       for (const [x, y] of [[19, -2], [15, -2], [11, 0]]) line(hairDark, x, y, x - 1, y + 5);
@@ -613,6 +686,11 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   // Face
   if (!back) {
     const eye = (x) => {
+      if (s.eyes) {
+        box(shade(skin, 0.6), x, 9, 3, 4);
+        box(s.eyes, x, 10, 3, 2);
+        return;
+      }
       box("#ffffff", x, 10, 3, 3);
       box("#2a1c12", x + 1, 10, 2, 3);
       box(shade(hair, 0.8), x, 8, 3, 1);
@@ -620,6 +698,10 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     if (side) eye(19);
     else [11, 18].forEach(eye);
     if (front) box(skinDark, 15, 12, 2, 2);
+    if (s.paint) {
+      if (front) poly(s.paint, [14, 5], [18, 5], [16, 9]);
+      for (const x of side ? [18] : [10, 19]) box(s.paint, x, 13, 3, 1), box(s.paint, x + 1, 14, 1, 1);
+    }
     box(shade(skin, 0.6), side ? 19 : 14, 15, side ? 3 : 4, 1);
     if (s.jaw === "Stubble") {
       for (let x = side ? 15 : 10; x < 22; x += 2) for (const y of [14, 16]) box(shade(skin, 0.62), x + (y === 16 ? 1 : 0), y, 1, 1);
@@ -640,6 +722,16 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       box(hairLight, x + 2, 14, 3, 1);
       box(shade(skin, 0.6), side ? 19 : 14, 15, side ? 3 : 4, 1);
     }
+  }
+  if (!back && (s.glasses || s.monocle)) {
+    const xs = side ? [18] : s.glasses ? [10, 17] : [17];
+    for (const x of xs) {
+      box(s.glasses ? "#55565c" : "#6b4a1c", x, 9, 5, 5);
+      box("#d5dfe0", x + 1, 10, 3, 3);
+      box("#2a1c12", x + 2, 11, 1, 1);
+    }
+    if (s.glasses) box("#55565c", side ? 10 : 15, 11, side ? 8 : 2, 1);
+    else line("#3a2a1a", side ? 19 : 21, 14, side ? 17 : 22, 19);
   }
   drawHat(tools, s, dir);
   if (pose.over && front) {
@@ -686,4 +778,4 @@ function drawPerson(c, sprite, x, y, size = 1) {
 }
 
 const colorOf = (outfit) =>
-  typeof outfit === "number" ? OUTFITS[outfit].main : LOOK[10].options[outfit[10]];
+  Array.isArray(outfit) ? (LOOK[10].options[outfit[10]] ?? outfit[10]) : (OUTFITS[outfit] ?? BOTS[outfit - OUTFITS.length]).main;

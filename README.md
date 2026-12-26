@@ -16,7 +16,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 ## How it plays
 
 - Up to 10 players join a lobby with a four-letter code. The host can start with 4 or more, and change the settings below first. Normally there is one PKer up to 6 players, and two from 7.
-- The host can add bots in the lobby, to play alone or fill up a small game. They make room for people who join, and take either side like anyone else. `bots.py` runs them, without any outside service: they remember what their character saw, tell it in meetings, weigh up what others say and vote. PKer bots lie. They understand simple chat: "where were you Hans", "who do you suspect", "why", "skip", "I was in the mine", "I saw Hans kill Bob", "Hans is sus", "Hans was with me".
+- The host can add bots in the lobby, to play alone or fill up a small game. There are nine, who look like their namesakes in Old School RuneScape: Hans, Aubury, Zaff, Oziach, Duradel, Nieve, WOM, Romeo and Konar. They make room for people who join, and take either side like anyone else. `bots.py` runs them, without any outside service: they remember what their character saw, tell it in meetings, weigh up what others say and vote. PKer bots lie. They understand simple chat: "where were you Hans", "who do you suspect", "why", "skip", "I was in the mine", "I saw Hans kill Bob", "Hans is sus", "Hans was with me".
 - Emotes (G) play out for everyone who can see you, until you move. Each skill cape has an emote of its own.
 - Finishing 10 tasks of a skill earns its cape, to wear with a custom outfit, and all 24 earn the Max Cape. Winning a game as a PKer earns the Fire Cape. Both count in games with bots. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress.
 - Random events: visitors turn up for players with nothing on. Deal with one and you can run without tiring for a while. Get it wrong, or ignore them, and you end up somewhere else with no energy. The host sets how often they come.
@@ -81,6 +81,8 @@ The server limits messages, chat, joining and connections. It tells visitors apa
 - `server.py`: the web server and connections
 - `map.json` and `wilderness.json`: the maps, as rows of floor and object letters. Any object blocks its tile. `static/mapart.js` shows what each letter draws.
 - `static/`: the page. All the art is drawn in code, 32 pixels to a tile: `pixels.js` has the tools, `characters.js` the people, `pictures.js` the task windows, `emotes.js` the skill capes and emotes, `visitors.js` the random events, `mapart.js` the map and `scenes.js` the title screen and cut scenes.
+
+The home page lists the commit messages under Changes. Run `python log_changes.py "The message"` before each commit to add its message.
 
 Tests: `python -m pytest`
 

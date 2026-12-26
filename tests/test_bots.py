@@ -1,4 +1,5 @@
 import random
+import re
 import sys
 from pathlib import Path
 
@@ -6,7 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 import game
-from bots import Claim
+from bots import NAMES, Claim
 from game import GameError, Lobby
 
 
@@ -65,13 +66,28 @@ def test_bots_neither_host_nor_stay_alone():
     assert not lobby.players and lobby.phase == "lobby"
 
 
-def test_bots_give_up_their_outfit():
-    lobby, me = with_bots(4, start=False)
-    bot = bots_of(lobby)[0]
-    wanted = bot.outfit
-    lobby.wear(me, wanted)
-    outfits = [p.outfit for p in lobby.players.values()]
-    assert me.outfit == wanted and len(set(outfits)) == 4
+def test_every_bot_always_looks_like_themselves():
+    art = (Path(__file__).parents[1] / "static" / "characters.js").read_text(encoding="utf-8")
+    assert re.findall(r"\{ bot: \"(.*?)\"", art) == NAMES
+    for seed in range(5):
+        lobby, me = with_bots(game.MAX_PLAYERS, seed, start=False)
+        assert {p.name: p.outfit for p in bots_of(lobby)} == {n: game.OUTFITS + i for i, n in enumerate(NAMES)}
+        lobby.wear(me, game.OUTFITS)  # Nobody else can look like them.
+        assert me.outfit == 0
+
+
+def test_people_can_have_a_bots_name():
+    random.seed(1)
+    lobby = Lobby("TEST", game.MAPS[0])
+    me = lobby.join("hans")
+    for _ in range(9):
+        lobby.add_bot(me)
+    assert "Hans 2" in [p.name for p in bots_of(lobby)]
+    lobby.remove_bot(me)
+    taken = bots_of(lobby)[0].name
+    lobby.join(taken)
+    names = [p.name.lower() for p in lobby.players.values()]
+    assert taken.lower() in names and len(set(names)) == len(names) == 10
 
 
 @pytest.mark.parametrize("seed", range(8))

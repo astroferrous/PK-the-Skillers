@@ -12,6 +12,12 @@ function shade(color, amount) {
   return "#" + parts.map((n) => n.toString(16).padStart(2, "0")).join("");
 }
 
+// From 0 to 255, as the eye sees it
+function brightness(color) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  return 0.3 * r + 0.59 * g + 0.11 * b;
+}
+
 function newCanvas(width, height) {
   const canvas = document.createElement("canvas");
   canvas.width = width;

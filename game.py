@@ -3,6 +3,7 @@
 import json
 import logging
 import random
+import re
 import secrets
 from collections import Counter, deque
 from dataclasses import dataclass, field
@@ -28,6 +29,8 @@ OUTFITS = 15  # As many as in static/characters.js. More than MAX_PLAYERS, so th
 # A custom outfit is a list with one choice for each part of LOOK in
 # static/characters.js. These are how many choices each part has.
 LOOK_SIZES = [8, 9, 6, 7, 5, 4, 6, 3, 12, 10, 12, 12, 8, 8, 27]  # The skill cape is last. See progress.py.
+LOOK_COLORS = range(8, 14)  # Which of those are colours
+OWN_COLOR = re.compile("#[0-9a-f]{6}")
 EMOTES = {"wave", "bow", "cheer", "clap", "laugh", "cry", "think", "angry", "dance", "jig", "spin", "headbang"}
 REPORT_REACH = 2
 BELL_REACH = 2
@@ -348,10 +351,16 @@ def apart(a, b):
 
 
 def is_outfit(outfit):
-    """A ready-made outfit's number, or a custom one's list of choices."""
+    """A ready-made outfit's number, or a custom one's list of choices.
+
+    Colours are one of the choices or any other, such as "#1a2b3c". Bots have
+    outfits of their own, which nobody else can wear.
+    """
     if type(outfit) is list:
         return len(outfit) == len(LOOK_SIZES) and all(
-            type(choice) is int and 0 <= choice < size for choice, size in zip(outfit, LOOK_SIZES)
+            (type(choice) is int and 0 <= choice < size)
+            or (part in LOOK_COLORS and type(choice) is str and OWN_COLOR.fullmatch(choice) is not None)
+            for part, (choice, size) in enumerate(zip(outfit, LOOK_SIZES))
         )
     return type(outfit) is int and 0 <= outfit < OUTFITS
 
@@ -430,8 +439,11 @@ class Lobby:
         bots = [p for p in self.players.values() if p.bot]
         if len(self.players) >= MAX_PLAYERS and not (bots and self.phase == "lobby"):
             raise GameError("That lobby is full.")
-        if any(p.name.lower() == name.lower() for p in self.players.values()):
+        namesake = next((p for p in self.players.values() if p.name.lower() == name.lower()), None)
+        if namesake and not namesake.bot:
             raise GameError("Someone in that lobby already has that name.")
+        if namesake:
+            namesake.name = self._free_name(namesake.name)
         if len(self.players) >= MAX_PLAYERS:
             self.leave(bots[-1])  # They make room for people.
         outfits = [p.outfit for p in self.players.values()]
@@ -454,11 +466,16 @@ class Lobby:
             raise GameError("Only the host can add bots.")
         if len(self.players) >= MAX_PLAYERS:
             raise GameError("The lobby is full.")
-        taken = {p.name.lower() for p in self.players.values()}
-        worn = [p.outfit for p in self.players.values()]
-        name = random.choice([n for n in NAMES if n.lower() not in taken])
-        bot = self.join(name, random.choice([i for i in range(OUTFITS) if i not in worn]))
+        here = [p.outfit for p in self.players.values() if p.bot]
+        who = random.choice([i for i in range(len(NAMES)) if OUTFITS + i not in here])
+        bot = self.join(self._free_name(NAMES[who]))
+        bot.outfit = OUTFITS + who  # They always look like themselves.
         bot.bot = Bot(self.crew, bot)
+
+    def _free_name(self, name):
+        """The name, with a number after it if someone here has it."""
+        taken = {p.name.lower() for p in self.players.values()}
+        return next(n for n in [name, *(f"{name} {i}" for i in range(2, 99))] if n.lower() not in taken)
 
     def remove_bot(self, player):
         if self.phase != "lobby":
@@ -514,15 +531,11 @@ class Lobby:
             return
         if outfit == player.outfit:
             return
-        wearer = next((p for p in self.players.values() if p.outfit == outfit), None)
-        if wearer and not wearer.bot:
+        if any(p.outfit == outfit for p in self.players.values()):
             raise GameError("Someone else is wearing that.")
         if type(outfit) is list and not progress.may_wear(player.skills, outfit[-1]):
             raise GameError("You have not earned that cape yet.")
         player.outfit = outfit
-        if wearer:  # Bots put on something else.
-            worn = [p.outfit for p in self.players.values()]
-            wearer.outfit = next(i for i in range(OUTFITS) if i not in worn)
         player.emote = None  # It may have been for a cape they took off.
 
     def change_setting(self, player, name, value):

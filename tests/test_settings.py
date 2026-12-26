@@ -249,6 +249,26 @@ def test_custom_outfits():
     assert b.outfit == look
 
 
+def test_colours_can_be_anything():
+    lobby, (a, b, *_) = waiting(4)
+    look = [0] * 8 + ["#1a2b3c"] * 6 + [0]
+    lobby.wear(b, look)
+    assert lobby.state_for(a)["roster"][1]["outfit"] == look
+    for i, bad in [(8, "#1A2B3C"), (8, "red"), (8, "#1a2b3"), (8, "#1a2b3c\n"), (8, "#1a2b3c;"), (0, "#1a2b3c"), (14, "#1a2b3c"), (13, None)]:
+        lobby.wear(a, look[:i] + [bad] + look[i + 1 :])
+    assert a.outfit == 0
+
+
+def test_the_change_log_is_up_to_date():
+    here = Path(__file__).parents[1]
+    if not (here / ".git").exists():
+        pytest.skip("not the repository")
+    import log_changes
+
+    listed = [text for _, text in json.loads((here / "static" / "changes.json").read_text(encoding="utf-8"))]
+    assert [text for _, text in log_changes.commits() if text not in listed] == []
+
+
 def test_the_page_has_every_choice_for_custom_outfits():
     art = (Path(__file__).parents[1] / "static" / "characters.js").read_text(encoding="utf-8")
     found = [len(json.loads(options)) for options in re.findall(r"\{ key: .*? options: (\[.*?\]) \}", art)]

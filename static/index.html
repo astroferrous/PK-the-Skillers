@@ -52,6 +52,10 @@
         <p>Blend in, pretend to skill, and pick them off when nobody is looking.</p>
         <p>Slip through trapdoors, put the lights out or call in a dragon. Just don't get caught.</p>
       </section>
+      <details id="changes" class="panel">
+        <summary>Changes</summary>
+        <ul id="change-list"></ul>
+      </details>
       <footer>4 to 10 players. Unofficial fan project, not affiliated with Jagex.</footer>
     </main>
 
@@ -79,6 +83,12 @@
         <div>
           <h3>Colour</h3>
           <div id="colors"></div>
+          <div id="picker">
+            <p id="picker-name"></p>
+            <canvas id="wheel" width="140" height="140" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="359" aria-describedby="wheel-help"></canvas>
+            <span id="wheel-help" hidden>Left and right change the colour. Up and down make it stronger or weaker.</span>
+            <label>Brightness <input id="bright" type="range" min="0" max="100" /></label>
+          </div>
         </div>
       </div>
       <p id="designer-note" role="status"></p>

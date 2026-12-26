@@ -11,10 +11,7 @@ from collections import Counter, defaultdict
 
 from tasks import ACTIVITIES, TASKS
 
-NAMES = [
-    "Hans", "Bob", "Aubury", "Zaff", "Juna", "Oziach", "Duradel", "Vannaka", "Turael", "Nieve", "Thessalia",
-    "Romeo", "Juliet", "Gertrude", "Fred", "Wise Old Man", "Doric", "Traiborn", "Hetty", "Ned",
-]  # fmt: skip
+NAMES = ["Hans", "Aubury", "Zaff", "Oziach", "Duradel", "Nieve", "WOM", "Romeo", "Konar"]  # In the order of BOTS in characters.js
 WORK = (26, 46)  # Ticks a task takes them
 REST = (6, 34)  # and how long they look about between two
 STROLL = 0.3  # How often they look around somewhere instead of working

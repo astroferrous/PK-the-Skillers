@@ -213,6 +213,74 @@ select:focus-visible {
   margin: 3px auto 0;
   border: 1px solid #000;
 }
+.part .pick {
+  flex: 1;
+  min-height: 40px;
+  line-height: 1;
+}
+.part .pick[aria-pressed="true"] {
+  border-color: #ffd23f;
+}
+#picker {
+  margin-top: 8px;
+  text-align: center;
+}
+#wheel {
+  display: block;
+  margin: 2px auto 4px;
+  border-radius: 50%;
+  cursor: crosshair;
+  touch-action: none;
+}
+#wheel:focus-visible {
+  outline: 3px solid #fff;
+}
+#picker label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 190px;
+  max-width: 100%;
+  font-size: 17px;
+}
+#bright {
+  flex: 1;
+  width: 0;
+  min-height: 28px;
+  padding: 0;
+  background: none;
+  border: 0;
+  accent-color: #ffd23f;
+  cursor: pointer;
+}
+#changes {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: min(440px, 100%);
+  padding: 6px 12px;
+}
+#changes summary {
+  color: #ffff00;
+  cursor: pointer;
+  min-height: 28px;
+  text-align: center;
+}
+#changes summary:focus-visible {
+  outline: 3px solid #fff;
+}
+#change-list {
+  max-height: 200px;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 17px;
+  line-height: 1.15;
+}
+#change-list li {
+  margin-top: 5px;
+}
+#change-list .day {
+  color: #ffd98a;
+}
 #model {
   text-align: center;
 }
@@ -1170,6 +1238,7 @@ select {
     order: 2;
     margin-top: 0;
   }
+  #changes,
   #menu footer {
     order: 3;
   }
@@ -1186,6 +1255,12 @@ select {
     gap: 8px;
   }
   #model {
+    /* Stays in view while you scroll to the colours */
+    position: sticky;
+    top: -8px;
+    z-index: 1;
+    padding: 4px 0;
+    background: #6b5b47;
     order: -1;
     width: 100%;
     display: flex;

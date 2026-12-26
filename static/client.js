@@ -315,7 +315,7 @@ $("skills-button").addEventListener("click", showSkills);
 $("skills-close").addEventListener("click", () => $("skills").close());
 
 function isLook(look) {
-  return Array.isArray(look) && look.length === LOOK.length && LOOK.every(({ options }, i) => options[look[i]] !== undefined);
+  return Array.isArray(look) && look.length === LOOK.length && LOOK.every(({ options }, i) => options[look[i]] !== undefined || (options[0][0] === "#" && /^#[0-9a-f]{6}$/.test(look[i])));
 }
 
 function paint(canvas, outfit, dir = "down") {
@@ -348,10 +348,37 @@ function playTitle(now) {
 showMe();
 startTitle();
 
+// What is new, from the commit messages: see log_changes.py. Fetched when first opened.
+$("changes").addEventListener("toggle", async () => {
+  if (!$("changes").open || $("change-list").children.length) return;
+  let changes;
+  try {
+    const reply = await fetch("static/changes.json");
+    if (!reply.ok) throw new Error(reply.status);
+    changes = await reply.json();
+  } catch {
+    changes = [["", "Couldn't load the changes. Close this and open it to try again."]];
+    setTimeout(() => $("changes").addEventListener("toggle", () => $("change-list").replaceChildren(), { once: true }));
+  }
+  let last = null;
+  $("change-list").replaceChildren(
+    ...changes.flatMap(([day, text]) => {
+      const item = document.createElement("li");
+      item.textContent = text;
+      if (!day || day === last) return [item];
+      last = day;
+      const heading = document.createElement("li");
+      heading.className = "day";
+      heading.textContent = new Date(day + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+      return [heading, item];
+    }),
+  );
+});
+
 // ---------- Character design ----------
 
 const TURNS = ["down", "right", "up", "left"];
-const design = { look: null, turn: 0 };
+const design = { look: null, turn: 0, part: 10, hsv: [0, 0, 1] }; // part: whose colour the wheel changes
 
 function wear(outfit) {
   save("outfit", outfit);
@@ -374,11 +401,99 @@ function showDesign() {
   $("designer-confirm").disabled = locked;
   for (const row of document.querySelectorAll("#designer .part")) {
     const i = Number(row.dataset.part);
-    const option = LOOK[i].options[design.look[i]];
-    if (option.startsWith("#")) row.querySelector("i").style.background = option;
+    const option = LOOK[i].options[design.look[i]] ?? design.look[i];
+    if (option.startsWith("#")) {
+      row.querySelector("i").style.background = option;
+      row.querySelector(".pick").setAttribute("aria-pressed", String(i === design.part));
+    }
     else row.querySelector("small").textContent = option;
   }
+  showWheel();
 }
+
+// Hue in degrees, then strength and brightness from 0 to 1
+function hsvToHex([h, s, v]) {
+  const at = (n) => {
+    const k = (n + h / 60) % 6;
+    return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))));
+  };
+  return "#" + [5, 3, 1].map((n) => at(n).toString(16).padStart(2, "0")).join("");
+}
+function hexToHsv(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const v = Math.max(r, g, b);
+  const d = v - Math.min(r, g, b);
+  const h = !d ? 0 : v === r ? ((g - b) / d + 6) % 6 : v === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, v ? d / v : 0, v];
+}
+
+const partColor = () => LOOK[design.part].options[design.look[design.part]] ?? design.look[design.part];
+
+function showWheel() {
+  // Black and grey have no hue, so only read it back when the colour changed elsewhere.
+  if (hsvToHex(design.hsv) !== partColor()) design.hsv = hexToHsv(partColor());
+  const [h, s, v] = design.hsv;
+  const wheel = $("wheel");
+  const c = wheel.getContext("2d");
+  const half = wheel.width / 2;
+  if (wheel.dataset.bright !== String(v)) {
+    wheel.dataset.bright = v;
+    const image = c.createImageData(wheel.width, wheel.height);
+    for (let y = 0; y < wheel.height; y++) {
+      for (let x = 0; x < wheel.width; x++) {
+        const [dx, dy] = [x + 0.5 - half, y + 0.5 - half];
+        const far = Math.hypot(dx, dy) / (half - 2);
+        if (far > 1) continue;
+        const hex = hsvToHex([((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360, far, v]);
+        image.data.set([1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).concat(255), (y * wheel.width + x) * 4);
+      }
+    }
+    showWheel.image = image;
+  }
+  c.putImageData(showWheel.image, 0, 0);
+  const angle = (h * Math.PI) / 180;
+  for (const [color, wide] of [["#000", 4], ["#fff", 2]]) {
+    c.beginPath();
+    c.arc(half + Math.cos(angle) * s * (half - 2), half + Math.sin(angle) * s * (half - 2), 6, 0, 7);
+    c.strokeStyle = color;
+    c.lineWidth = wide;
+    c.stroke();
+  }
+  const name = LOOK[design.part].label + " colour";
+  $("picker-name").textContent = name;
+  wheel.setAttribute("aria-label", name);
+  wheel.setAttribute("aria-valuenow", Math.round(h) % 360);
+  wheel.setAttribute("aria-valuetext", partColor());
+  $("bright").value = Math.round(v * 100);
+}
+
+function mix(h, s, v) {
+  design.hsv = [(h + 360) % 360, Math.max(0, Math.min(1, s)), v];
+  design.look[design.part] = hsvToHex(design.hsv);
+  showDesign();
+}
+function pickFromWheel(event) {
+  const { left, top, width } = $("wheel").getBoundingClientRect();
+  const [dx, dy] = [event.clientX - left - width / 2, event.clientY - top - width / 2];
+  const [, , v] = design.hsv;
+  // On black every colour looks the same, so light it up first.
+  mix((Math.atan2(dy, dx) * 180) / Math.PI, Math.hypot(dx, dy) / (width / 2 - 2), v < 0.1 ? 1 : v);
+}
+$("wheel").addEventListener("pointerdown", (event) => {
+  if (event.button) return;
+  $("wheel").setPointerCapture(event.pointerId);
+  pickFromWheel(event);
+});
+$("wheel").addEventListener("pointermove", (event) => {
+  if ($("wheel").hasPointerCapture(event.pointerId)) pickFromWheel(event);
+});
+$("wheel").addEventListener("keydown", (event) => {
+  const [dh, ds] = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, 0.05], ArrowDown: [0, -0.05] }[event.key] ?? [];
+  if (dh === undefined) return;
+  event.preventDefault();
+  mix(design.hsv[0] + dh, design.hsv[1] + ds, design.hsv[2]);
+});
+$("bright").addEventListener("input", () => mix(design.hsv[0], design.hsv[1], $("bright").value / 100));
 
 LOOK.forEach(({ label, options }, i) => {
   const row = document.createElement("div");
@@ -392,14 +507,26 @@ LOOK.forEach(({ label, options }, i) => {
     button.textContent = text;
     button.setAttribute("aria-label", name + " " + what.toLowerCase());
     button.addEventListener("click", () => {
-      design.look[i] = (design.look[i] + step + options.length) % options.length;
+      // From a colour of their own, on to the first or last of the usual ones
+      const now = typeof design.look[i] === "string" ? (step > 0 ? -1 : options.length) : design.look[i];
+      design.look[i] = (now + step + options.length) % options.length;
+      if (isColor) design.part = i;
       if (LOOK[i].key === "cape") design.turn = 2; // To see it
       showDesign();
     });
     return button;
   };
-  const middle = document.createElement("div");
+  const middle = document.createElement(isColor ? "button" : "div");
   middle.append(label, document.createElement(isColor ? "i" : "small"));
+  if (isColor) {
+    middle.type = "button";
+    middle.className = "pick";
+    middle.title = "Change with the wheel";
+    middle.addEventListener("click", () => {
+      design.part = i;
+      showDesign();
+    });
+  }
   row.append(arrow("<", -1, "Previous"), middle, arrow(">", 1, "Next"));
   $(isColor ? "colors" : "styles").append(row);
 });
@@ -631,7 +758,7 @@ function showLobby(state) {
     const hosting = host === game.id;
     $("start").hidden = !waiting || !hosting;
     $("bots").hidden = !waiting || !hosting;
-    $("add-bot").disabled = people.length >= OUTFITS.length;
+    $("add-bot").disabled = people.length >= 10; // MAX_PLAYERS in game.py
     $("remove-bot").disabled = !people.some((p) => p.bot);
     $("start").disabled = needed > 0;
     $("waiting").hidden = !waiting;
@@ -663,12 +790,12 @@ function showWardrobe({ phase, roster }) {
   if (phase !== "lobby" && $("designer").open) $("designer").close();
   if (phase !== game.lastPhase && $("skills").open) $("skills").close(); // Something is starting.
   game.lastPhase = phase;
-  when("wardrobe", roster.map((r) => [r.id, r.outfit, r.bot]), () => {
+  when("wardrobe", roster.map((r) => [r.id, r.outfit]), () => {
     $("design").setAttribute("aria-pressed", String(Array.isArray(roster.find((r) => r.id === game.id).outfit)));
     [...$("outfits").children].forEach((button, outfit) => {
       const wearer = roster.find((r) => r.outfit === outfit);
       button.setAttribute("aria-pressed", String(wearer?.id === game.id));
-      button.disabled = Boolean(wearer) && wearer.id !== game.id && !wearer.bot; // Bots give theirs up.
+      button.disabled = Boolean(wearer) && wearer.id !== game.id;
     });
   });
 }
