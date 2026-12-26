@@ -1216,3 +1216,40 @@ def test_the_frozen_can_still_use_what_is_in_reach(monkeypatch):
     lobby.tick()
     lobby.report(a)
     assert lobby.phase == "meeting"
+
+
+def test_ice_barrage_in_the_lobby_is_only_for_show(monkeypatch):
+    monkeypatch.setattr(game.random, "random", lambda: 0.99)
+    lobby = Lobby("TEST", MAP)
+    a, b, c = (lobby.join(f"P{i}") for i in range(3))
+    put(a, 22, 18)
+    put(b, 24, 18)
+    put(c, 6, 9)
+    looks = lambda: {p["id"]: p["frozen"] for p in lobby.state_for(c)["players"]}
+    assert [t["id"] for t in lobby.state_for(a)["you"]["barrage"]["targets"]] == [b.id]
+    lobby.freeze(a)
+    assert looks() == {a.id: False, b.id: True, c.id: False} and lobby.state_for(c)["casts"]
+    assert a.emote == "barrage" and not b.frozen and not a.freeze_used
+    lobby.freeze(a)
+    assert len(lobby.casts) == 1  # Only as often as the last one takes
+    lobby.walk(b, 28, 18)  # Nothing holds them.
+    lobby.tick()
+    assert b.tile == (26, 18) and not any(looks().values())
+    for _ in range(game.CAST_LENGTH):
+        lobby.tick()
+    put(b, 24, 18)
+    lobby.freeze(b)  # As many times as they like
+    lobby.freeze(a)
+    assert a.iced and b.iced
+    for _ in range(game.CAST_LENGTH):
+        lobby.tick()
+    assert not any(looks().values())
+    lobby.settings["freezeTime"] = 0
+    lobby.freeze(a)
+    assert not b.iced and lobby.state_for(a)["you"]["barrage"] is None
+    # None of it carries over into the game.
+    lobby.settings["freezeTime"] = 9
+    lobby.freeze(a)
+    lobby.join("P3")
+    lobby.start(a)
+    assert not b.iced and not lobby.casts and a.freeze_wait == game.ticks(15) and not a.freeze_used

@@ -56,7 +56,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - The world map (W) fills the screen, with every building named, your next steps and where you are. Click it to walk. It never shows anyone else. In a meeting it only shows the rooms, and where you were when it was called.
 - Sound can be muted (M) or turned down with the slider. The browser remembers both. Footsteps, emotes, kills, repairs and teleblocks get quieter with distance, and cannot be heard from far away. You only hear people you can see, so that sounds give nothing away. Alarms, the bell and the dragon reach everyone.
 
-In the lobby, everyone can pick an outfit that nobody else is wearing or design their own, do any of the tasks for fun and use the trapdoors. Those do not count towards the game.
+In the lobby, everyone can pick an outfit that nobody else is wearing or design their own, do any of the tasks for fun, use the trapdoors and cast ice barrage on each other (Z for the nearest, or right-click someone), which only looks real there. Those do not count towards the game.
 
 ### Lobby settings
 

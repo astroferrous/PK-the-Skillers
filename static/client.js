@@ -1483,7 +1483,7 @@ const killTarget = ({ targets }) => targets.find(({ id }) => id === game.victim)
 const freezeTarget = ({ barrage }) => barrage?.targets.find(({ id }) => id === game.victim) ?? barrage?.targets[0];
 // Everyone they could go for: those in reach, then those ice barrage can still hit
 function anyTargets({ targets, barrage }) {
-  const far = barrage && !barrage.used ? barrage.targets : [];
+  const far = barrage && !barrage.used && game.state.phase === "play" ? barrage.targets : [];
   return [...targets, ...far.filter(({ id }) => !targets.some((t) => t.id === id))];
 }
 const pickedTarget = (you) => anyTargets(you).find(({ id }) => id === game.victim) ?? anyTargets(you)[0];
@@ -1537,6 +1537,11 @@ function freezePicked() {
   if (target) send({ type: "freeze", id: target.id });
 }
 
+// In the lobby there is no button for it, only the key and the right-click menu.
+function freezeForFun() {
+  if (game.state.phase === "lobby") freezePicked();
+}
+
 function showActions({ phase, you, sabotage, teleblock }) {
   const playing = phase === "play";
   const role = !playing ? "" : you.watching ? "Watching until the next game" : !you.alive ? "You are a ghost" : you.imposter ? "You are a PKer" : "You are a skiller";
@@ -1548,7 +1553,7 @@ function showActions({ phase, you, sabotage, teleblock }) {
   $("kill").disabled = you.killWait > 0 || !target;
   $("kill").textContent = you.killWait > 0 ? "Kill in " + you.killWait + "s" : target ? "Kill " + target.name + " (Q)" : "Nobody in reach";
   const { barrage } = you;
-  $("freeze").hidden = !barrage;
+  $("freeze").hidden = !barrage || !playing; // It would cover the settings in the lobby.
   if (barrage) {
     const cold = freezeTarget(you);
     $("freeze").disabled = barrage.used || barrage.seconds > 0 || !cold;
@@ -2798,7 +2803,7 @@ $("volume").addEventListener("change", () => sound.play("bell"));
 // Keys go back to the game once the mouse is done with it.
 $("volume").addEventListener("pointerup", () => setTimeout(() => $("volume").blur()));
 addEventListener("keydown", (event) => {
-  const act = { m: toggleSound, w: () => showWorld(), x: nextVictim }[event.key.toLowerCase()];
+  const act = { m: toggleSound, w: () => showWorld(), x: nextVictim, z: freezeForFun }[event.key.toLowerCase()];
   if (!act || event.ctrlKey || event.metaKey || event.altKey) return;
   if (game && !document.querySelector("dialog[open]") && !["INPUT", "SELECT"].includes(event.target.tagName)) act();
 });

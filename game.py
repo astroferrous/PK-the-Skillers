@@ -350,6 +350,7 @@ class Player:
     freeze_wait: int = 0  # Until they can cast ice barrage
     freeze_used: bool = False  # Once a round
     frozen: int = 0  # Ticks until they can move again
+    iced: int = 0  # Ticks left of looking frozen, for fun in the lobby
     trapdoor_wait: int = 0
     bell_used: bool = False
     tasks: list = field(default_factory=list)  # Their task list
@@ -667,6 +668,8 @@ class Lobby:
             p.watching = False
             p.tasks = []
             p.parts_done = Counter()
+            p.freeze_wait = 0
+            p.freeze_used = False
             self._to_spawn(p)
 
     def _resume(self, kill_wait=None):
@@ -702,7 +705,7 @@ class Lobby:
 
     def _to_spawn(self, player):
         player.x, player.y = self.map.spawns[player.seat]
-        player.frozen = 0
+        player.frozen = player.iced = 0
         self._stand_still(player)
 
     def _stand_still(self, player):
@@ -758,15 +761,17 @@ class Lobby:
     def freeze_targets(self, player):
         """The skillers a PKer could cast ice barrage on, nearest first.
 
-        It only has to see them, so counters do not get in the way.
+        It only has to see them, so counters do not get in the way. In the lobby,
+        anyone can cast it on anyone, just for show.
         """
-        if not self._can_act(player) or not player.imposter or not self.settings["freezeTime"]:
+        fun = self.phase == "lobby"
+        if not self.settings["freezeTime"] or not (fun or (self._can_act(player) and player.imposter)):
             return []
         sight = self.sight(player)
         near = [
             p
             for p in self._living()
-            if not p.imposter and p.tile in sight and apart(p.tile, player.tile) <= self.settings["freezeReach"]
+            if p is not player and not p.imposter and p.tile in sight and apart(p.tile, player.tile) <= self.settings["freezeReach"]
         ]
         return sorted(near, key=lambda p: apart(p.tile, player.tile))
 
@@ -776,14 +781,20 @@ class Lobby:
         It has nothing to do with when they can kill.
         """
         victim = next((p for p in self.freeze_targets(player) if chosen is None or p.id == chosen), None)
-        if victim is None or player.freeze_used or player.freeze_wait > 0:
+        fun = self.phase == "lobby"
+        if victim is None or player.freeze_wait > 0 or (player.freeze_used and not fun):
             return
-        player.freeze_used = True
         self._stand_still(player)
         player.emote, player.emote_at = "barrage", self.tick_count
         splash = random.random() < SPLASH_CHANCE
         number = self.casts[-1].id + 1 if self.casts else self.tick_count
         self.casts.append(Cast(number, player.id, victim.id, *victim.tile, splash, self.tick_count))
+        if fun:
+            player.freeze_wait = CAST_LENGTH
+            if not splash:
+                victim.iced = CAST_LENGTH
+            return
+        player.freeze_used = True
         if splash:
             news = [(player, f"Your ice barrage splashed on {victim.name}."), (victim, "An ice barrage splashed on you!")]
         else:
@@ -1362,6 +1373,7 @@ class Lobby:
                 self._entertain(player)
             player.energised = max(0, player.energised - 1)
             player.trapdoor_wait = max(0, player.trapdoor_wait - 1)
+            player.freeze_wait = max(0, player.freeze_wait - 1)
             if player.task is not None:
                 player.task.tick()
                 self._finish_task_if_done(player)
@@ -1391,7 +1403,6 @@ class Lobby:
                     self._finish("imposters", "The dragon burned the bank down.", burned=True)
             for player in self.players.values():
                 player.kill_wait = max(0, player.kill_wait - 1)
-                player.freeze_wait = max(0, player.freeze_wait - 1)
                 player.pool_wait = max(0, player.pool_wait - 1)
 
     def _dances(self):
@@ -1456,6 +1467,7 @@ class Lobby:
                 player.blocked = True  # They wait there, and walk on when it opens.
                 break
             player.steps.append(player.path.popleft())
+        player.iced = 0 if player.steps else max(0, player.iced - 1)
         if player.steps:
             (ax, ay), (bx, by) = ([player.tile] + player.steps)[-2:]
             # As people are drawn, sideways unless they go straight up or down
@@ -1530,7 +1542,7 @@ class Lobby:
                     "steps": [t for t in p.steps if p is player or sees_all or t in sight],
                     "ghost": sees_all and not p.alive,
                     "emote": {"kind": p.emote, "ticks": self.tick_count - p.emote_at} if p.emote else None,
-                    "frozen": p.frozen > 0,
+                    "frozen": p.frozen > 0 or p.iced > 0,
                 }
                 for p in self.players.values()
                 if self.can_see(player, p)
@@ -1582,7 +1594,7 @@ class Lobby:
                     "seconds": seconds(player.freeze_wait),
                     "targets": [{"id": p.id, "name": p.name} for p in self.freeze_targets(player)],
                 }
-                if player.imposter and self._can_act(player) and self.settings["freezeTime"]
+                if self.settings["freezeTime"] and (self.phase == "lobby" or (player.imposter and self._can_act(player)))
                 else None,
                 "frozen": seconds(player.frozen),
                 "trapdoor": self.map.room_at(*way_out) if way_out else None,

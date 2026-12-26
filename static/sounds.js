@@ -409,9 +409,6 @@ function soundsFor(before, state, id) {
       const fallen = state.bodies.filter((b) => before.players.some((p) => p.id === b.id && !p.ghost) && !before.bodies.some((o) => o.id === b.id));
       if (fallen.length) from("kill", "kill", fallen.map((b) => [b.x, b.y]));
     }
-    for (const { id: cast, x, y, splash } of state.casts) {
-      if (!before.casts.some((c) => c.id === cast)) from(splash ? "splash" : "barrage", "barrage", [[x, y]]);
-    }
     const [now, then] = [state.sabotage, before.sabotage];
     if (now && !then) heard.push(now.kind === "dragon" ? "roar" : "lights");
     else if (now && now.left.length < then.left.length) {
@@ -420,6 +417,11 @@ function soundsFor(before, state, id) {
     }
     else if (now?.kind === "dragon" && state.tick % 3 === 0) heard.push("alarm");
     if (then && !now) heard.push("safe");
+  }
+  if (phase === before.phase) {
+    for (const { id: cast, x, y, splash } of state.casts) {
+      if (!before.casts.some((c) => c.id === cast)) from(splash ? "splash" : "barrage", "barrage", [[x, y]]);
+    }
   }
   if (phase === before.phase && you.trapdoorWait > was.trapdoorWait) heard.push("trapdoor");
   const parts = (y) => y.tasks.reduce((sum, t) => sum + t.done, 0);
