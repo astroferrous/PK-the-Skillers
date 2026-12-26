@@ -196,10 +196,10 @@ const SOUNDS = {
     }
   },
   dds({ noise, tone }) {
-    for (const at of [0.24, 0.65]) {
-      noise("highpass", 3500, 6500, at, 0.09, 0.3);
-      tone("triangle", 900, 300, at + 0.02, 0.1, 0.12);
-      noise("lowpass", 800, 250, at + 0.05, 0.08, 0.4);
+    // Down across, then back up
+    for (const [at, from, to] of [[0.17, 4200, 1500], [0.55, 1700, 5200]]) {
+      noise("bandpass", from, to, at, 0.18, 0.5, 0.06);
+      noise("lowpass", 900, 250, at + 0.09, 0.08, 0.35);
     }
   },
   godsword({ noise, tone }) {

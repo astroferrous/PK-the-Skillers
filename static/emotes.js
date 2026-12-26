@@ -87,13 +87,15 @@ const POSES = {
     const [a, b] = t < 0.12 ? [0, 0] : t < 0.3 ? [1, 0] : t < 0.5 ? [0, 1] : t < 0.58 ? [0, 0] : t < 0.72 ? [1, 1] : t < 0.8 ? [0, 0] : [1, 1];
     return { dir, arms: [a, b].map((on) => (on ? low : high)), reach: [a, b].map((on) => (on ? down : up)), bob: a && b ? 2 : 0, lift: t > 0.5 && !(a && b) ? 4 : 0, over: true };
   },
-  // Two quick stabs with the dagger. lean: which way a weapon points then, as in gear.js.
+  // Two quick swipes with the dagger, down across and back up. lean: which way a weapon points then, as in gear.js.
   dds(t, dir) {
-    const out = (t > 0.18 && t < 0.4) || (t > 0.52 && t < 0.78);
-    const main = dir === "up" ? (out ? [1, 14, 6, 5] : [0, 23, -1, 27]) : out ? [1, 25, 5, 30] : [1, 22, 1, 16];
-    return withRight(dir, main, out ? [[7, 1], [14, 2]] : [[-5, 4], [-1, 5]], {
-      lean: { up: 5, down: out ? 180 : 165 }[dir] ?? (out ? 92 : 80),
-      bob: out ? 1 : 0,
+    const part = (from) => Math.max(0, Math.min(1, (t - from) / 0.14));
+    const low = part(SWIPES[0]) - part(SWIPES[1]); // How far through the first, less the second
+    const mix = (a, b) => a.map((n, i) => (Array.isArray(n) ? mix(n, b[i]) : n + (b[i] - n) * low));
+    const main = mix([1, 14, 3, 9], dir === "up" ? [-0.5, 23, 1, 29] : [3, 25, 15, 27]);
+    return withRight(dir, main, mix([[3, -5], [7, -10]], [[6, 3], [12, 7]]), {
+      lean: 14 + ({ up: 125, down: 232 }[dir] ?? 126) * low,
+      bob: low > 0.5 ? 1 : 0,
     });
   },
   // The voidwaker held high, then brought down as the lightning strikes
@@ -129,7 +131,8 @@ const POSES = {
 };
 const SPEC_SECONDS = 1.2; // For a special attack, as SPEC_LENGTH in game.py
 // When each hit of one lands, out of 1, by the weapon
-const SPEC_HITS = { claws: [0.12, 0.3, 0.58, 0.8], dds: [0.2, 0.54], voidwaker: [0.52], godsword: [0.46] };
+const SPEC_HITS = { claws: [0.12, 0.3, 0.58, 0.8], dds: [0.22, 0.54], voidwaker: [0.52], godsword: [0.46] };
+const SWIPES = [0.14, 0.46]; // When each swipe of the dagger starts
 // The godsword's rising spin: when it starts and ends, how much of it is done, and how far up they are
 const SPIN = [0.12, 0.56];
 const AROUND = ["down", "left", "up", "right"];
@@ -248,25 +251,33 @@ function drawClawing(c, seconds, x, y, size, dir) {
     c.globalAlpha = see;
   });
 }
-// The dagger's two stabs: a streak forwards, and a flash of its poison
-function drawStabs(c, seconds, x, y, size, dir) {
+// The dagger's two swipes: a pale crescent each way, with flecks of its poison
+function drawSwipes(c, seconds, x, y, size, dir) {
   const { line, box } = pen(c);
   const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir] ?? [0, 1];
+  const [from, to] = { right: [-75, 55], left: [255, 125], up: [340, 200], down: [200, -5] }[dir] ?? [200, -5];
   const see = c.globalAlpha;
-  SPEC_HITS.dds.forEach((at, i) => {
-    const age = (seconds / SPEC_SECONDS - at) / 0.2;
+  SWIPES.forEach((start, i) => {
+    const age = (seconds / SPEC_SECONDS - start) / 0.3;
     if (age < 0 || age >= 1) return;
-    c.globalAlpha = see * (1 - age);
-    const from = [16 + dx * 14 + (dy < 0 ? 11 : dy ? -11 : 0), 23 + dy * 10 + i * 3];
-    const long = 26 * Math.min(1, age * 4);
-    for (const [gap, color, wide] of [[-3, "#fff3b0", 1.2], [0, "#ffffff", 2], [3, "#fff3b0", 1.2]]) {
-      const start = [from[0] + dy * gap + dx * Math.abs(gap), from[1] + dx * gap + dy * Math.abs(gap)];
-      line(color, x + start[0] * size, y + start[1] * size, x + (start[0] + dx * (long - Math.abs(gap))) * size, y + (start[1] + dy * (long - Math.abs(gap))) * size, wide * size);
+    const swept = Math.min(1, age * 2.2);
+    const fade = 1 - Math.max(0, age - 0.45) / 0.55;
+    const point = (n, r) => {
+      const along = i ? 1 - n : n; // The second goes back the other way, a little higher.
+      const turn = ((from + (to - from) * along) * Math.PI) / 180;
+      return [x + (16 + dx * 8 + Math.cos(turn) * r) * size, y + (25 - i * 5 + dy * 2 + Math.sin(turn) * r * (dy ? 0.8 : 1)) * size];
+    };
+    for (const [r, color, wide] of [[29, "#3fd13a", 1.5], [27, "#fff3b0", 2.5], [25, "#ffffff", 1.5]]) {
+      for (let k = 0; k < 14 * swept; k++) {
+        const [n, m] = [k / 14, Math.min(swept, (k + 1) / 14)];
+        c.globalAlpha = see * fade * (0.15 + 0.85 * (n / swept));
+        line(color, ...point(n, r), ...point(m, r), wide * size * (0.4 + 0.6 * Math.sin(Math.PI * Math.min(1, n + 0.15))));
+      }
     }
-    for (let k = 0; k < 8; k++) {
-      const turn = k * 0.8 + i;
-      const out = 3 + age * 10;
-      box(k % 2 ? "#3fd13a" : "#b6ff8a", x + (from[0] + dx * 26 + Math.cos(turn) * out) * size, y + (from[1] + dy * 26 + Math.sin(turn) * out) * size, 2 * size, 2 * size);
+    c.globalAlpha = see * fade;
+    for (let k = 0; k < 6; k++) {
+      const [a, b] = point(swept * (0.3 + k * 0.13), 30 + age * (6 + (k % 3) * 4));
+      box(k % 2 ? "#3fd13a" : "#b6ff8a", a, b + age * 8 * size, 2 * size, 2 * size);
     }
   });
   c.globalAlpha = see;
