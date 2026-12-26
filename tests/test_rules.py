@@ -432,11 +432,11 @@ def check_no_secrets(lobby, viewer):
     if lobby.sabotage == "lights" and not viewer.imposter:
         vision = 2
     dark = lobby.sabotage == "lights" and not viewer.imposter
-    sight = MAP.sight_from(*viewer.tile, vision) | (frozenset() if dark else MAP.inside.get(viewer.tile, frozenset()))
+    sight = lobby.map.sight_from(*viewer.tile, vision) | (frozenset() if dark else lobby.map.inside.get(viewer.tile, frozenset()))
     if state["teleblock"] and not viewer.imposter:
         assert {tuple(door) for door in state["teleblock"]["doors"]} <= sight
     if state["you"]["table"] is not None:
-        assert any(apart(spot, viewer.tile) <= 1 for spot in MAP.tables)
+        assert any(apart(spot, viewer.tile) <= 1 for spot in lobby.map.tables)
     for shown in state["players"]:
         p = lobby.players[shown["id"]]
         assert p is viewer or (p.alive and p.tile in sight and set(shown["steps"]) <= sight)
@@ -465,6 +465,9 @@ def test_random_games_never_leak_or_get_stuck(batch):
                 lobby.change_setting(host, name, random.choice(setting["choices"]))
         if len(lobby.players) < lobby.players_needed():
             lobby.change_setting(host, "imposters", 0)
+        # Half the games are on each map.
+        lobby.change_setting(host, "map", seed // 2 % 2)
+        open_tiles = [(x, y) for y in range(MAP.height) for x in range(MAP.width) if lobby.map.is_open(x, y)]
         lobby.start(host)
         for _ in range(4000):
             for p in list(lobby.players.values()):
@@ -482,8 +485,8 @@ def test_random_games_never_leak_or_get_stuck(batch):
                 elif roll < 0.67:
                     lobby.open_task(p)
                     lobby.use_trapdoor(p)
-                    lobby.go_and_do(p, random.choice(["task", "report", "bell", "repair", "trapdoor"]), *random.choice(OPEN + [MAP.bell]))
-                    lobby.start_sabotage(p, random.choice(["lights", "dragon", "teleblock"]), random.choice(list(MAP.doors)))
+                    lobby.go_and_do(p, random.choice(["task", "report", "bell", "repair", "trapdoor"]), *random.choice(open_tiles + [lobby.map.bell]))
+                    lobby.start_sabotage(p, random.choice(["lights", "dragon", "teleblock"]), random.choice(list(lobby.map.doors)))
                     lobby.look_at_table(p, random.random() < 0.8)
                     lobby.repair(p)
                 elif roll < 0.70:

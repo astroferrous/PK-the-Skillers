@@ -261,9 +261,9 @@ const SOUNDS = {
 // What each letter of the map's floor sounds like
 const SURFACES = {
   Grass: "gl",
-  Dirt: "p",
-  Sand: "a",
-  Soil: "e",
+  Dirt: "pz",
+  Sand: "af",
+  Soil: "ev",
   Stone: "bqwsr",
   Wood: "dk",
   Rock: "mx",

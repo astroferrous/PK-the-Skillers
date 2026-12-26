@@ -20,6 +20,10 @@ const FLOORS = {
   q: ["#9d927d", "#aea48e", "#7c725f"], // Market cobbles
   h: ["#d5dcd9", "#e4eae7", "#b3bfba"], // Infirmary
   x: ["#4b4550", "#5a5360", "#36313b"], // Slayer cave
+  v: ["#4a4038", "#5a4e43", "#3a322c"], // Wilderness ash
+  z: ["#7a6650", "#8b765d", "#665441"], // and its paths
+  f: ["#dfe8ee", "#f4f8fb", "#bccbd6"], // Snow
+  "*": ["#e8541c", "#ffb13d", "#a8280f"], // Lava
   "~": ["#3b78b5", "#5b97cf", "#2f6699"],
 };
 
@@ -41,6 +45,33 @@ const standing = (name) => (p, c) => {
   c.drawImage(picture(name), 0, 13);
 };
 const TALL = {
+  // A dead tree
+  d({ oval, box, line }) {
+    oval("#00000040", 5, 40, 22, 7);
+    for (const [color, off] of [["#2a211b", 1], ["#5c4c40", 0]]) {
+      line(color, 14 + off, 44, 15 + off, 18, 4);
+      line(color, 15 + off, 26, 5 + off, 14, 2);
+      line(color, 8 + off, 18, 9 + off, 8, 1);
+      line(color, 17 + off, 22, 27 + off, 11, 2);
+      line(color, 24 + off, 14, 23 + off, 4, 1);
+      line(color, 16 + off, 19, 14 + off, 5, 2);
+      line(color, 5 + off, 14, 2 + off, 12, 1);
+    }
+    line("#7d6a5a", 14, 40, 15, 20);
+    for (const [x, y] of [[9, 42], [20, 42]]) box("#2a211b", x, y, 4, 2);
+  },
+  // A skull on a stake
+  o({ oval, box, line }) {
+    oval("#00000040", 7, 41, 18, 5);
+    line("#54351a", 15, 44, 15, 24, 3);
+    line("#7a4f28", 15, 44, 15, 24);
+    oval("#b5aa90", 8, 10, 17, 15);
+    oval("#f0ead8", 8, 9, 15, 14);
+    box("#e3dbc4", 12, 21, 8, 5);
+    for (const x of [11, 17]) box(OUTLINE, x, 15, 4, 4);
+    box(OUTLINE, 15, 20, 2, 2);
+    for (const x of [13, 15, 17]) box("#8b7f68", x, 23, 1, 3);
+  },
   T: leafy("#3f7a2d"),
   // An autumn tree with an axe in it, to tell it from the others
   W(p) {
@@ -463,6 +494,17 @@ function drawFloor({ box, line, slab, oval, specks }, kind, x, y, random, same) 
         slab(tone, i * 8 + (row % 2 ? 0 : 1), row * 8 + 1, 7, 6);
       }
     }
+  } else if (kind === "*") {
+    for (let i = 0; i < 4; i++) {
+      const [a, b, w] = [random(22), random(26), 5 + random(8)];
+      oval(light, a, b, w, 4);
+      oval("#ffe27a", a + 2, b + 1, w - 4, 2);
+    }
+    for (let i = 0; i < 3; i++) oval(dark, random(24), random(27), 5 + random(6), 4);
+    // A scorched shore
+    for (const [dx, dy, at] of [[0, -1, [0, 0, 32, 5]], [0, 1, [0, 28, 32, 4]], [-1, 0, [0, 0, 4, 32]], [1, 0, [28, 0, 4, 32]]]) {
+      if (!same(dx, dy)) box("#2a1c16", ...at);
+    }
   } else if (kind === "~") {
     for (let i = 0; i < 5; i++) {
       const [a, b, w] = [random(24), random(31), 4 + random(6)];
@@ -509,19 +551,23 @@ function drawGround(map) {
     for (let x = 0; x < width; x++) {
       const kind = map.floor[y][x];
       const at = (dx, dy) => map.floor[y + dy]?.[x + dx] ?? kind;
-      drawFloor(pen(c, x * 32, y * 32), kind, x, y, random, (dx, dy) => at(dx, dy) === "~");
+      drawFloor(pen(c, x * 32, y * 32), kind, x, y, random, (dx, dy) => at(dx, dy) === kind);
     }
   }
-  // Grass grows over the edge of the paths, sand and soil.
+  // Grass, ash and snow spread over the edges of barer ground: each of these
+  // over the ones before it.
+  const spreads = "paezxvglf";
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      if (!"pae".includes(map.floor[y][x])) continue;
+      const rank = spreads.indexOf(map.floor[y][x]);
+      if (rank < 0) continue;
       const { box } = pen(c, x * 32, y * 32);
       for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
-        if (map.floor[y + dy]?.[x + dx] !== "g") continue;
+        const edge = map.floor[y + dy]?.[x + dx];
+        if (!edge || !"gvlf".includes(edge) || spreads.indexOf(edge) <= rank) continue;
         for (let i = 0; i < 32; i += 2) {
           const deep = 1 + random(4);
-          const color = FLOORS.g[random(3)];
+          const color = FLOORS[edge][random(3)];
           if (dy) box(color, i, dy < 0 ? 0 : 32 - deep, 2, deep);
           else box(color, dx < 0 ? 0 : 32 - deep, i, deep, 2);
         }
@@ -579,7 +625,7 @@ function drawMinimap(map, scale) {
   map.floor.forEach((row, y) =>
     [...row].forEach((kind, x) => {
       const object = map.objects[y][x];
-      c.fillStyle = "#^_".includes(object) ? "#fff3da" : object === "T" || object === "W" ? "#2c5a20" : object === "=" ? "#6b4524" : FLOORS[kind][0];
+      c.fillStyle = "#^_".includes(object) ? "#fff3da" : object === "T" || object === "W" ? "#2c5a20" : object === "d" ? "#2a211b" : object === "=" ? "#6b4524" : FLOORS[kind][0];
       c.fillRect(x * scale, y * scale, scale, scale);
     }),
   );
@@ -608,9 +654,32 @@ const ROOFS = {
   "Fletcher's hut": { color: "#6f8a3a" },
   Lighthouse: { color: "#c8402f", top: "lamp" },
   Sawmill: { color: "#96673a" },
+  "Ferox Enclave": { color: "#8f8672", top: "coin" },
+  "Lava forge": { color: "#7a3a26", top: "chimney" },
+  "Pirates' hideout": { color: "#3f4a5c", top: "skull" },
+  "Chaos temple": { color: "#7a2a3a", top: "cross" },
+  "Watch room": { color: "#4a7f86", top: "eye" },
+  "Rogues' castle": { color: "#4a5a48" },
+  "Dark fortress": { color: "#3f3a48", top: "swords" },
+  "Fletcher's camp": { color: "#6f8a3a" },
+  "Cook's tent": { color: "#b5533a", top: "chimney" },
+  "Healer's tent": { color: "#d8d4c8", top: "red cross" },
+  "Callisto's den": { color: "#5f5145", rock: true },
+  "Hag's garden": { color: "#9fd6c8", glass: true },
+  "Revenant caves": { color: "#4b4550", rock: true },
+  "Alchemist's hut": { color: "#3f8a5c", top: "chimney" },
+  "Black Knight outpost": { color: "#2f2f38", top: "swords" },
   "Map room": { color: "#4a7f86", top: "eye" },
 };
 const ROOF_TOPS = {
+  skull({ oval, box }) {
+    oval("#8b7f68", -12, -13, 26, 23);
+    oval("#f0ead8", -12, -14, 24, 22);
+    box("#f0ead8", -6, 5, 12, 8);
+    for (const x of [-8, 2]) box(OUTLINE, x, -6, 6, 6);
+    box(OUTLINE, -1, 2, 2, 3);
+    for (const x of [-3, 0, 3]) box("#8b7f68", x, 9, 1, 4);
+  },
   chimney({ slab, box, oval }) {
     slab("#6d675d", -7, -14, 14, 18);
     box("#2a2523", -4, -12, 8, 4);

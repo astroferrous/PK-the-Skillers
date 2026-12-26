@@ -232,7 +232,7 @@ def test_the_page_has_every_outfit():
 def test_custom_outfits():
     lobby, (a, b, *_) = waiting(4)
     look = [size - 1 for size in game.LOOK_SIZES]
-    a.skills = b.skills = [100] * 24
+    a.skills = b.skills = [progress.TASKS_FOR_CAPE] * 25
     lobby.wear(b, look)
     assert lobby.state_for(a)["roster"][1]["outfit"] == look
     with pytest.raises(GameError, match="wearing"):
@@ -240,7 +240,7 @@ def test_custom_outfits():
     for bad in (look[:-1], look + [0], [-1] + look[1:], game.LOOK_SIZES, [True] + look[1:], ["1"] + look[1:], [look], {}, tuple(look)):
         lobby.wear(a, bad)
     assert a.outfit == 0
-    assert lobby.join("Same", list(look), [100] * 24).outfit == 1  # Taken, so they get a ready-made one.
+    assert lobby.join("Same", list(look), [progress.TASKS_FOR_CAPE] * 25).outfit == 1  # Taken, so they get a ready-made one.
     own = [0] * len(look)
     assert lobby.join("Own", own).outfit == own
     assert type(lobby.join("Bad", ["x"]).outfit) is int
@@ -298,7 +298,7 @@ def test_only_a_skill_cape_has_the_cape_emote():
     lobby.wear(b, plain)
     lobby.do_emote(b, "cape")
     assert not a.emote and not b.emote
-    b.skills[23] = 100
+    b.skills[23] = progress.TASKS_FOR_CAPE
     lobby.wear(b, plain[:-1] + [24])
     lobby.do_emote(b, "cape")
     assert b.emote == "cape"
@@ -315,13 +315,13 @@ def test_the_page_has_every_emote_and_cape():
     assert all(len(icon) == 55 and set(icon) <= set("X.|") for _, icon in capes)
     look = re.search(r'key: "cape".*?(\[.*?\])', (static / "characters.js").read_text(encoding="utf-8"))[1]
     assert json.loads(look) == ["None", *(name for name, _ in capes)]
-    assert [name.lower() for name in json.loads(look)[1:]] == [*progress.SKILLS, "max"]
+    assert [name.lower() for name in json.loads(look)[1:]] == [*progress.SKILLS, "max", "fire"]
 
 
 def test_capes_are_earned_by_finishing_real_tasks():
     lobby, players = waiting(4)
     a = players[0]
-    a.skills[progress.SKILLS.index("farming")] = 98
+    a.skills[progress.SKILLS.index("farming")] = progress.TASKS_FOR_CAPE - 2
     cape = [0] * (len(game.LOOK_SIZES) - 1) + [progress.SKILLS.index("farming") + 1]
 
     def finish(p, kind):
@@ -329,10 +329,10 @@ def test_capes_are_earned_by_finishing_real_tasks():
         lobby._finish_task_if_done(p)
 
     finish(a, "herbs")  # Practice in the lobby
-    assert a.skills[progress.SKILLS.index("farming")] == 98 and not a.skilled
+    assert a.skills[progress.SKILLS.index("farming")] == progress.TASKS_FOR_CAPE - 2 and not a.skilled
     lobby.start(a)
     finish(a, "herbs")
-    assert a.skills[progress.SKILLS.index("farming")] == 99 and a.skilled
+    assert a.skills[progress.SKILLS.index("farming")] == progress.TASKS_FOR_CAPE - 1 and a.skilled
     lobby._to_lobby()
     with pytest.raises(GameError, match="earned"):
         lobby.wear(a, cape)
@@ -350,25 +350,26 @@ def test_capes_are_earned_by_finishing_real_tasks():
 
 
 def test_the_max_cape_needs_every_skill():
-    counts = [100] * 24
+    enough = progress.TASKS_FOR_CAPE
+    counts = [enough] * 24 + [0]
     assert progress.may_wear(counts, progress.MAX_CAPE)
-    assert not progress.may_wear([99] + counts[1:], progress.MAX_CAPE)
-    counts[3] = 99
+    assert not progress.may_wear([enough - 1] + counts[1:], progress.MAX_CAPE)
+    counts[3] = enough - 1
     assert progress.add(counts, "ranged") == ("ranged", ["ranged", "max"])
     assert {progress.SKILL_OF.get(kind, kind) for kind in game.ACTIVITIES} == set(progress.SKILLS)
 
 
 def test_progress_cannot_be_made_up():
-    counts = [3] * 24
+    counts = [3] * 25
     token = progress.sign(counts)
     assert progress.read(token) == counts
     text, signature = token.split(":")
-    for bad in (None, 5, [], {}, "", ":", text, token[:-1], "9" + token, text.replace("3", "100") + ":" + signature, "x" * 9999, "\ud800:é"):
-        assert progress.read(bad) == [0] * 24
+    for bad in (None, 5, [], {}, "", ":", text, token[:-1], "9" + token, text.replace("3", "999") + ":" + signature, "x" * 9999, "\ud800:é"):
+        assert progress.read(bad) == [0] * 25
     lobby, _ = waiting(4)
     cape = [0] * (len(game.LOOK_SIZES) - 1) + [1]
     assert lobby.join("Cheat", cape, progress.read("100.100:abc")).outfit == [0] * len(game.LOOK_SIZES)
-    assert lobby.join("Fair", cape, [100] + [0] * 23).outfit == cape
+    assert lobby.join("Fair", cape, [progress.TASKS_FOR_CAPE] + [0] * 24).outfit == cape
 
 
 def visited(kind):
@@ -464,3 +465,26 @@ def test_the_page_can_draw_every_visitor():
             assert f"\n  {view['kind']}: {{" in art
             for name in view["choices"]:
                 assert re.search(rf'^  "?{name}"?[(:]', pictures, re.M), name
+
+
+def test_wins_as_a_pker_earn_the_fire_cape():
+    lobby, (a, b, c, d) = waiting(4)
+    cape = [0] * (len(game.LOOK_SIZES) - 1) + [progress.FIRE_CAPE]
+    enough = progress.WINS_FOR_CAPE
+    a.skills[-1] = enough - 1
+    for winner, wins in (("adventurers", enough - 1), ("imposters", enough)):
+        with pytest.raises(GameError, match="earned"):
+            lobby.wear(a, cape)
+        lobby.start(a)
+        for p in (a, b, c, d):
+            p.imposter = p is a
+            p.inbox.clear()
+        lobby._finish(winner, "Test")
+        assert a.skills[-1] == wins and b.skills[-1] == 0
+        lobby.play_again(a)
+    assert any("Fire cape" in line["text"] for line in d.inbox) and a.skilled
+    lobby.wear(a, cape)
+    assert a.outfit == cape and progress.read(progress.sign(a.skills)) == a.skills
+    assert not progress.may_wear(a.skills, progress.MAX_CAPE)
+    # Someone who only knows the 24 skills keeps them.
+    assert progress.read(progress.sign([7] * 24)) == [7] * 24 + [0]

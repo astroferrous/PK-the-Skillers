@@ -149,6 +149,7 @@ function connect(request) {
     const message = JSON.parse(event.data);
     if (message.type === "welcome") {
       tasksForCape = message.tasksForCape;
+      winsForCape = message.winsForCape;
       progressKept = message.progressKept;
       keepProgress(message.progress, request.type !== "rejoin");
       enter(message);
@@ -254,22 +255,25 @@ for (const key of ["outfit", "look"]) {
 
 // How many tasks of each skill you have finished, as signed by the server.
 // The numbers can be read here, but not changed: it checks them when you join.
-const SKILLS = LOOK.at(-1).options.slice(1, -1);
-let tasksForCape = 100; // As in progress.py, until the server says
+const SKILLS = LOOK.at(-1).options.slice(1, -2); // After them come the Max and Fire capes.
+let tasksForCape = 10; // As in progress.py, until the server says
+let winsForCape = 1;
 let progressKept = true;
 function myProgress() {
   const counts = String(saved("progress") ?? "").split(":")[0].split(".").map(Number);
-  return SKILLS.map((_, i) => counts[i] || 0);
+  return [...SKILLS, "wins"].map((_, i) => counts[i] || 0);
 }
 // Another tab may have got further, so only the server's first word can go down.
 function keepProgress(token, always) {
   const total = (text) => String(text ?? "").split(":")[0].split(".").reduce((sum, n) => sum + Number(n), 0);
   if (always || total(token) > total(saved("progress"))) save("progress", token);
 }
-// By its number in an outfit: 0 is none, and the last needs every skill.
+// By its number in an outfit, where 0 is none
 function capeProgress(cape) {
   const counts = myProgress();
-  if (cape > SKILLS.length) return [counts.filter((n) => n >= tasksForCape).length, SKILLS.length];
+  const wins = counts.pop();
+  if (cape === SKILLS.length + 2) return [Math.min(wins, winsForCape), winsForCape];
+  if (cape === SKILLS.length + 1) return [counts.filter((n) => n >= tasksForCape).length, SKILLS.length];
   return cape ? [Math.min(counts[cape - 1], tasksForCape), tasksForCape] : [0, 0];
 }
 const hasCape = (cape) => capeProgress(cape)[0] >= capeProgress(cape)[1];
@@ -282,7 +286,7 @@ for (const key of ["outfit", "look"]) {
 
 function showSkills() {
   $("skills-help").textContent = progressKept
-    ? "Finish " + tasksForCape + " tasks of a skill to earn its cape. Practising in the lobby doesn't count. Progress is saved in this browser."
+    ? "Finish " + tasksForCape + " tasks of a skill to earn its cape. Practising in the lobby doesn't count. Win " + (winsForCape === 1 ? "a game" : winsForCape + " games") + " as a PKer for the Fire cape. Progress is saved in this browser."
     : "The server isn't saving progress at the moment, so it will be lost when the game restarts.";
   $("skill-list").replaceChildren(
     ...LOOK.at(-1).options.slice(1).map((name, i) => {
@@ -292,7 +296,7 @@ function showSkills() {
       show(icon, capePicture(CAPES[name]));
       const text = document.createElement("div");
       const count = document.createElement("small");
-      count.textContent = done >= needed ? "Cape earned!" : done + " / " + needed + (name === "Max" ? " capes" : "");
+      count.textContent = done >= needed ? "Cape earned!" : done + " / " + needed + ({ Max: " capes", Fire: winsForCape === 1 ? " win" : " wins" }[name] ?? "");
       const bar = document.createElement("div");
       bar.className = "bar";
       bar.append(document.createElement("i"));
@@ -362,7 +366,9 @@ function showDesign() {
   const locked = done < needed;
   $("designer-note").textContent = !locked
     ? ""
-    : cape > SKILLS.length
+    : cape === SKILLS.length + 2
+      ? "Locked: win " + (needed === 1 ? "a game" : needed + " games") + " as a PKer first."
+    : cape === SKILLS.length + 1
       ? "Locked: earn all " + needed + " skill capes first. You have " + done + "."
       : "Locked: " + done + " of " + needed + " " + SKILLS[cape - 1] + " tasks done.";
   $("designer-confirm").disabled = locked;
@@ -429,11 +435,8 @@ $("designer-confirm").addEventListener("click", () => {
 
 // ---------- Lobby ----------
 
-function enter({ code, id, key, tickMs, map, buildings, doors, settings, state }) {
-  const drawing = Boolean(game); // Back after losing connection
-  lostAt = null;
-  $("lost").hidden = true;
-  keepSeat({ code, key });
+// Everything about a map: what the server sent, and the pictures drawn from it
+function readMap({ map, buildings, doors }) {
   const tall = [];
   const stations = [];
   map.objects.forEach((row, y) =>
@@ -442,21 +445,34 @@ function enter({ code, id, key, tickMs, map, buildings, doors, settings, state }
       if (tallSprites[kind]) tall.push({ x, y, sprite: tallSprites[kind] });
     }),
   );
-  game = {
-    code,
-    id,
-    tickMs,
+  const minimap = drawMinimap(map, MINI);
+  $("minimap").width = minimap.width;
+  $("minimap").height = minimap.height;
+  return {
     map,
     buildings: buildings.map((b) => ({ ...b, roof: drawRoof(b, doors[b.name] ?? []), shown: 0 })),
     doors, // The ways into each place that can be teleblocked
-    choosing: false, // Picking a place to teleblock
-    settings, // Every setting and its choices
     tall,
     stations,
     width: map.floor[0].length,
     height: map.floor.length,
     ground: drawGround(map),
-    minimap: drawMinimap(map, MINI),
+    minimap,
+  };
+}
+
+function enter({ code, id, key, tickMs, place, settings, state }) {
+  const drawing = Boolean(game); // Back after losing connection
+  lostAt = null;
+  $("lost").hidden = true;
+  keepSeat({ code, key });
+  game = {
+    code,
+    id,
+    tickMs,
+    ...readMap(place),
+    choosing: false, // Picking a place to teleblock
+    settings, // Every setting and its choices
     players: new Map(),
     visitors: new Map(), // Random events you can see, by whose they are
     deaths: new Map(), // When you saw each player die, by id
@@ -471,8 +487,6 @@ function enter({ code, id, key, tickMs, map, buildings, doors, settings, state }
   history.replaceState(null, "", "/?lobby=" + code); // The address now invites others
   $("lobby-code").textContent = code;
   $("copy").textContent = "Copy invite link";
-  $("minimap").width = game.minimap.width;
-  $("minimap").height = game.minimap.height;
   $("menu").hidden = true;
   $("menu-message").textContent = "";
   $("game").hidden = false;
@@ -495,6 +509,11 @@ function startEmote(player, emote, now) {
 
 function receive(state) {
   const now = performance.now();
+  if (state.place) {
+    // The host changed the map.
+    Object.assign(game, readMap(state.place), { eye: null, aim: null, mark: null, shown: {} });
+    game.players.clear();
+  }
   const seen = new Set();
   const roster = new Map(state.roster.map((r) => [r.id, r]));
   for (const data of state.players) {
@@ -644,6 +663,7 @@ function showWardrobe({ phase, roster }) {
 }
 
 function settingText(name, value) {
+  if (name === "map") return ["Town", "Wilderness"][value];
   if (name === "imposters") return value ? String(value) : "Auto";
   if (["vision", "imposterVision", "killReach"].includes(name)) return value + (value === 1 ? " tile" : " tiles");
   return value ? value + "s" : "None";
@@ -1499,8 +1519,9 @@ function setFold(panel, folded) {
     $("chat-log").scrollTop = $("chat-log").scrollHeight;
   }
 }
-// These stay how you left them. On a phone, the settings start out of the way.
-const folds = saved("folds") ?? (innerWidth <= 560 ? { settings: true } : {});
+// These stay how you left them. On a phone, the settings start out of
+// the way, and so does the chat on a small one.
+const folds = saved("folds") ?? (innerWidth <= 560 ? { settings: true, chat: innerHeight <= 600 } : {});
 for (const id of ["lobby", "corner", "settings", "chat", "meeting", "banner"]) {
   const panel = $(id);
   setFold(panel, Boolean(folds[id]));

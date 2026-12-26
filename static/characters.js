@@ -39,7 +39,7 @@ const LOOK = [
   { key: "legsColor", label: "Legs", options: ["#6f4a22", "#3b3b44", "#2f5583", "#2f5c24", "#7d2219", "#bdb7a6", "#5b2a71", "#97761a", "#17695f", "#a34674", "#8b8b98", "#c98a4a"] },
   { key: "feetColor", label: "Feet", options: ["#3a2a1a", "#1f1b1a", "#8a5a2c", "#7d2219", "#2f5c24", "#2f5583", "#8b8b98", "#d9d4c5"] },
   { key: "skin", label: "Skin", options: ["#e8b88a", "#f4d3b0", "#d39c6a", "#b57a4a", "#8a5632", "#5e3a22", "#7fa84a", "#9fb4c8"] },
-  { key: "cape", label: "Skill cape", options: ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max"] }, // As in emotes.js. Stays last.
+  { key: "cape", label: "Skill cape", options: ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max", "Fire"] }, // As in emotes.js. Stays last.
 ];
 const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "bandana"];
 
@@ -388,8 +388,16 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     if (front) return;
     for (const x of [11, 20]) line(clothDark, x, top + 3, x + (x < 16 ? -2 : 1) + sway, 40);
     line(clothLight, 10, top + 1, 8 + sway, 39);
-    drawIcon(tools, cape.icon, shade(cape.trim, 0.55), 13, 26 + bob);
-    drawIcon(tools, cape.icon, cape.trim, 12, 25 + bob);
+    if (cape.molten) {
+      // Cracks of lava, brighter towards the bottom
+      for (const [x, y, w, h] of [[10, 21, 5, 2], [17, 23, 6, 2], [13, 26, 2, 4], [9, 29, 6, 2], [18, 28, 2, 5], [20, 32, 5, 2], [13, 33, 7, 2], [8, 36, 6, 3], [17, 37, 8, 3]]) {
+        box("#ff8a1f", x, y + bob, w, h);
+        box(y > 30 ? "#fff3a0" : "#ffd23f", x + 1, y + bob, Math.max(1, w - 2), 1);
+      }
+    } else {
+      drawIcon(tools, cape.icon, shade(cape.trim, 0.55), 13, 26 + bob);
+      drawIcon(tools, cape.icon, cape.trim, 12, 25 + bob);
+    }
     box(cape.trim, 9, top - 2, 14, 2);
   };
   if (cape && front) drawCape();

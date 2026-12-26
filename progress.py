@@ -1,4 +1,5 @@
-"""How many tasks of each skill someone has finished, and the capes that earns.
+"""How many tasks of each skill someone has finished, their wins as a PKer, and
+the capes that earns.
 
 Nothing is stored here. Each player's browser keeps their own counts, signed so
 that the server can tell if they were made up.
@@ -17,8 +18,10 @@ SKILLS = [
     "slayer", "farming", "construction", "hunter", "sailing",
 ]  # fmt: skip
 SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not named after their skill
-TASKS_FOR_CAPE = 100
+TASKS_FOR_CAPE = 10
+WINS_FOR_CAPE = 1  # As a PKer. Those are counted after the skills.
 MAX_CAPE = len(SKILLS) + 1
+FIRE_CAPE = MAX_CAPE + 1
 
 ON_RENDER = os.environ.get("RENDER") == "true"
 # Changing the key wipes out everybody's progress. Render makes it, as set out
@@ -26,13 +29,11 @@ ON_RENDER = os.environ.get("RENDER") == "true"
 KEY = os.environ.get("PROGRESS_KEY") or (secrets.token_hex() if ON_RENDER else "only for testing")
 if ON_RENDER and "PROGRESS_KEY" not in os.environ:
     logging.warning("PROGRESS_KEY is not set, so progress will be lost at the next restart.")
-
-
 KEPT = not ON_RENDER or "PROGRESS_KEY" in os.environ
 
 
 def none():
-    return [0] * len(SKILLS)
+    return [0] * (len(SKILLS) + 1)
 
 
 def _signature(text):
@@ -52,7 +53,7 @@ def read(token):
     if not hmac.compare_digest(_signature(text).encode(), signature.encode()):
         return none()
     counts = [int(n) for n in text.split(".")]
-    return (counts + none())[: len(SKILLS)]
+    return (counts + none())[: len(none())]
 
 
 def add(counts, activity):
@@ -61,12 +62,20 @@ def add(counts, activity):
     counts[SKILLS.index(skill)] += 1
     earned = []
     if counts[SKILLS.index(skill)] == TASKS_FOR_CAPE:
-        earned = [skill] + (["max"] if min(counts) >= TASKS_FOR_CAPE else [])
+        earned = [skill] + (["max"] if min(counts[:-1]) >= TASKS_FOR_CAPE else [])
     return skill, earned
+
+
+def add_win(counts):
+    """Counts one more win as a PKer. True if it earned the Fire cape."""
+    counts[-1] += 1
+    return counts[-1] == WINS_FOR_CAPE
 
 
 def may_wear(counts, cape):
     """Whether someone has earned a cape, by its number in the outfit. 0 is none."""
     if cape == MAX_CAPE:
-        return min(counts) >= TASKS_FOR_CAPE
+        return min(counts[:-1]) >= TASKS_FOR_CAPE
+    if cape == FIRE_CAPE:
+        return counts[-1] >= WINS_FOR_CAPE
     return cape == 0 or counts[cape - 1] >= TASKS_FOR_CAPE

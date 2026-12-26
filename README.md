@@ -17,12 +17,13 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 
 - Up to 10 players join a lobby with a four-letter code. The host can start with 4 or more, and change the settings below first. Normally there is one PKer up to 6 players, and two from 7.
 - Emotes (G) play out for everyone who can see you, until you move. Each skill cape has an emote of its own.
-- Finishing 100 tasks of a skill earns its cape, to wear with a custom outfit, and all 24 earn the Max cape. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress.
+- Finishing 10 tasks of a skill earns its cape, to wear with a custom outfit, and all 24 earn the Max cape. Winning a game as a PKer earns the Fire cape. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress.
 - Random events: visitors turn up for players with nothing on. Deal with one and you can run without tiring for a while. Get it wrong, or ignore them, and you end up somewhere else with no energy. The host sets how often they come.
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
 - Buildings have roofs, and the one you are in loses its roof. Hide roofs (H) takes them all off, for you only. The front wall and doorways always stay in view.
-- The table in the map room, on the corner of the bank, tells how many people are in each room (T). It cannot tell who they are, and counts bodies too.
+- The host picks the map: the town, or the Wilderness around Ferox Enclave.
+- The table in the map room, on the corner of the bank (the watch room in the Wilderness), tells how many people are in each room (T). It cannot tell who they are, and counts bodies too.
 - Every player gets a different task list: one simple task, such as picking a lock in the market, and two in two parts, such as building a raft and then sailing it. The parts go in order. There is an activity for each of the 24 skills, each in a place of its own, and six or more players cover them all between them. The yellow arrows show where to go next (E). So do the blue exclamation points on the minimap. Walking away or a meeting cancels the task.
 - PKers get a list of their own to pretend with, but cannot do tasks.
 - PKers kill the nearest skiller in reach (Q), then have to wait. Distance is counted in steps, so walls and counters get in the way. The wait starts again after every meeting.
@@ -77,7 +78,7 @@ The server limits messages, chat, joining and connections. It tells visitors apa
 - `progress.py`: skill progress, and the capes it earns
 - `tasks.py`: the 24 activities, the tasks made from them, and the lists dealt to players
 - `server.py`: the web server and connections
-- `map.json`: the map, as rows of floor and object letters. Any object blocks its tile. `static/mapart.js` shows what each letter draws.
+- `map.json` and `wilderness.json`: the maps, as rows of floor and object letters. Any object blocks its tile. `static/mapart.js` shows what each letter draws.
 - `static/`: the page. All the art is drawn in code, 32 pixels to a tile: `pixels.js` has the tools, `characters.js` the people, `pictures.js` the task windows, `emotes.js` the skill capes and emotes, `visitors.js` the random events, `mapart.js` the map and `scenes.js` the title screen and cut scenes.
 
 Tests: `python -m pytest`

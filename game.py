@@ -25,7 +25,7 @@ MIN_PLAYERS = 4
 OUTFITS = 15  # As many as in static/characters.js. More than MAX_PLAYERS, so there is always a choice.
 # A custom outfit is a list with one choice for each part of LOOK in
 # static/characters.js. These are how many choices each part has.
-LOOK_SIZES = [8, 9, 6, 7, 5, 4, 6, 3, 12, 10, 12, 12, 8, 8, 26]  # The skill cape is last. See progress.py.
+LOOK_SIZES = [8, 9, 6, 7, 5, 4, 6, 3, 12, 10, 12, 12, 8, 8, 27]  # The skill cape is last. See progress.py.
 EMOTES = {"wave", "bow", "cheer", "clap", "laugh", "cry", "think", "angry", "dance", "jig", "spin", "headbang"}
 REPORT_REACH = 2
 BELL_REACH = 2
@@ -49,6 +49,7 @@ def imposters_for(players):
 # What the host can change in the lobby. Times are in seconds, and each is a
 # whole number of ticks.
 SETTINGS = {
+    "map": {"label": "Map", "default": 0, "choices": [0, 1]},  # In the order of MAPS
     "imposters": {"label": "PKers", "default": 0, "choices": [0, 1, 2, 3]},  # 0 goes by the player count
     "vision": {"label": "Skiller vision", "default": 7, "choices": [3, 5, 7, 9, 11]},
     "imposterVision": {"label": "PKer vision", "default": 7, "choices": [3, 5, 7, 9, 11]},
@@ -167,7 +168,7 @@ class GameMap:
             0 <= x < self.width
             and 0 <= y < self.height
             and self.objects[y][x] in " " + TRAPDOORS
-            and self.floor[y][x] != "~"
+            and self.floor[y][x] not in "~*"  # Water and lava
         )
 
     def room_at(self, x, y):
@@ -281,6 +282,9 @@ class GameMap:
             path.append(end)
             end = came_from[end]
         return path[::-1]
+
+
+MAPS = [GameMap.load(), GameMap.load(Path(__file__).with_name("wilderness.json"))]
 
 
 @dataclass
@@ -491,6 +495,11 @@ class Lobby:
             raise GameError("Only the host can change the settings.")
         setting = SETTINGS.get(name) if isinstance(name, str) else None
         if setting and type(value) is int and value in setting["choices"]:
+            if name == "map" and value != self.settings["map"]:
+                self.map = MAPS[value]
+                for p in self.players.values():
+                    p.emote = None
+                    self._to_spawn(p)
             self.settings[name] = value
 
     def players_needed(self):
@@ -602,6 +611,12 @@ class Lobby:
         for p in self.players.values():
             p.visitor = None
             self._stand_still(p)
+            if winner == "imposters" and p.imposter:
+                earned = progress.add_win(p.skills)
+                p.skilled = True
+                p.inbox.append({"name": None, "text": f"Wins as a PKer: {p.skills[-1]}", "ghost": False})
+                if earned:
+                    self.earned.append(f"{p.name} has earned the Fire cape!")
         for text in self.earned:
             self._announce(text)
         self.earned = []

@@ -1,0 +1,349 @@
+{
+ "rooms": [
+  {
+   "name": "Frozen Waste",
+   "left": 2,
+   "top": 2,
+   "right": 9,
+   "bottom": 8
+  },
+  {
+   "name": "Agility course",
+   "left": 13,
+   "top": 4,
+   "right": 18,
+   "bottom": 8
+  },
+  {
+   "name": "Lava forge",
+   "left": 24,
+   "top": 3,
+   "right": 29,
+   "bottom": 7
+  },
+  {
+   "name": "Volcano",
+   "left": 32,
+   "top": 3,
+   "right": 39,
+   "bottom": 9
+  },
+  {
+   "name": "Mage arena",
+   "left": 44,
+   "top": 3,
+   "right": 49,
+   "bottom": 7
+  },
+  {
+   "name": "Pirates' hideout",
+   "left": 54,
+   "top": 4,
+   "right": 59,
+   "bottom": 8
+  },
+  {
+   "name": "Chaos temple",
+   "left": 4,
+   "top": 12,
+   "right": 9,
+   "bottom": 16
+  },
+  {
+   "name": "Ent grove",
+   "left": 12,
+   "top": 12,
+   "right": 19,
+   "bottom": 18
+  },
+  {
+   "name": "West tower",
+   "left": 24,
+   "top": 13,
+   "right": 26,
+   "bottom": 14
+  },
+  {
+   "name": "Watch room",
+   "left": 34,
+   "top": 13,
+   "right": 39,
+   "bottom": 17
+  },
+  {
+   "name": "Rogues' castle",
+   "left": 43,
+   "top": 12,
+   "right": 48,
+   "bottom": 16
+  },
+  {
+   "name": "Black pier",
+   "left": 52,
+   "top": 11,
+   "right": 59,
+   "bottom": 17
+  },
+  {
+   "name": "Bandit camp",
+   "left": 3,
+   "top": 22,
+   "right": 8,
+   "bottom": 26
+  },
+  {
+   "name": "Resource area",
+   "left": 14,
+   "top": 21,
+   "right": 19,
+   "bottom": 25
+  },
+  {
+   "name": "Dark fortress",
+   "left": 44,
+   "top": 22,
+   "right": 49,
+   "bottom": 26
+  },
+  {
+   "name": "Dark crab pier",
+   "left": 52,
+   "top": 20,
+   "right": 59,
+   "bottom": 26
+  },
+  {
+   "name": "Fletcher's camp",
+   "left": 4,
+   "top": 31,
+   "right": 9,
+   "bottom": 35
+  },
+  {
+   "name": "Cook's tent",
+   "left": 13,
+   "top": 30,
+   "right": 18,
+   "bottom": 34
+  },
+  {
+   "name": "Demonic ruins",
+   "left": 23,
+   "top": 30,
+   "right": 30,
+   "bottom": 36
+  },
+  {
+   "name": "East tower",
+   "left": 35,
+   "top": 31,
+   "right": 37,
+   "bottom": 32
+  },
+  {
+   "name": "Healer's tent",
+   "left": 43,
+   "top": 31,
+   "right": 48,
+   "bottom": 35
+  },
+  {
+   "name": "Callisto's den",
+   "left": 54,
+   "top": 30,
+   "right": 59,
+   "bottom": 34
+  },
+  {
+   "name": "Graveyard of Shadows",
+   "left": 2,
+   "top": 38,
+   "right": 9,
+   "bottom": 44
+  },
+  {
+   "name": "Hag's garden",
+   "left": 14,
+   "top": 40,
+   "right": 19,
+   "bottom": 44
+  },
+  {
+   "name": "Revenant caves",
+   "left": 23,
+   "top": 40,
+   "right": 28,
+   "bottom": 44
+  },
+  {
+   "name": "Alchemist's hut",
+   "left": 34,
+   "top": 39,
+   "right": 39,
+   "bottom": 43
+  },
+  {
+   "name": "Black Knight outpost",
+   "left": 43,
+   "top": 40,
+   "right": 48,
+   "bottom": 44
+  },
+  {
+   "name": "Barricades",
+   "left": 54,
+   "top": 40,
+   "right": 59,
+   "bottom": 44
+  },
+  {
+   "name": "Ferox Enclave",
+   "left": 23,
+   "top": 21,
+   "right": 38,
+   "bottom": 25
+  }
+ ],
+ "spawns": [
+  [
+   29,
+   23
+  ],
+  [
+   30,
+   23
+  ],
+  [
+   31,
+   23
+  ],
+  [
+   32,
+   23
+  ],
+  [
+   33,
+   23
+  ],
+  [
+   29,
+   24
+  ],
+  [
+   30,
+   24
+  ],
+  [
+   31,
+   24
+  ],
+  [
+   32,
+   24
+  ],
+  [
+   33,
+   24
+  ]
+ ],
+ "floor": [
+  "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+  "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+  "vvffffffffffffvvvvvvzzvrrrrrrrrzvvvvvvvvzzvyyyyyyyyzvvvvvvvvzzvv",
+  "vvffffffffffaaaaaaaazzvrrrrrrrrzvvvvvvvvzvvyyyyyyyyzvkkkkkkkkzvv",
+  "vvffffffffffaaaaaaaazzvrrrrrrrrzvv****vvzvvyyyyyyyyzvkkkkkkkkzvv",
+  "vvffffffffzzaaaaaaaazzvrrrrrrrrzv******vvvvyyyyyyyyzvkkkkkkkkzvv",
+  "vvffffffffzzaaaaaaaazzvrrrrrrrrzv******vzzvyyyyyyyyzvkkkkkkkkzvv",
+  "vvffffffffffaaaaaaaazzvrrrrrrrrzv*****vvzzvyyyyyyyyzvkkkkkkkkzvv",
+  "vvfffffffffzaaaaaaaazzvrrrrrrrrzvv***vvvzzvyyyyyyyyzvkkkkkkkkzvv",
+  "vvfffffffffzaaaaaaaazzzzzzzzzzzzvvvvvvvvvvzzzzvvvzzvzkkkkkkkkzvv",
+  "vvffffffffffffzzzlzzzzvzzvvzzzzzvvzvvvvvzzzzzzzzvzzvzzzzzzzzzzvv",
+  "vvfcccccccczflllllllllvvvvvvvvzzvvvvvvvvvvqqqqqqqqvvaa~~~~~~~~vv",
+  "vvfcccccccclllllllllllvwwwwwvvzzvcccccccczqqqqqqqqvzaa~~~~~~~~vv",
+  "vvvcccccccclllllllllllvwwwwwvvzzvcccccccczqqqqqqqqzvadddddd~~~vv",
+  "vvvccccccccllllllllllllwwswwvvzzvcccccccczqqqqqqqqzvadddddd~~~vv",
+  "vvvccccccccllllllllllllwwswwvvzzvcccccccczqqqqqqqqzzaa~~~~~~~~vv",
+  "vvvccccccccllllllllllllvvvvvvvzzvcccccccczqqqqqqqqzzaa~~~~~~~~vv",
+  "vvvccccccccllllllllllllvvvvvvvzzvcccccccczqqqqqqqqzzaa~~~~~~~~vv",
+  "vvzzzzzzzzzzlllllllllllzzzzzzzzzzcccccccczzzzzzzzzzzaa~~~~~~~~vv",
+  "vvzzzzzzzzzzzllllllllllzzzzzzzzzzzzzzzzzzzzzzzzzzzzzaa~~~~~~~~vv",
+  "vvvvvvvvvvzzvmmmmmmmmlbbbbbbbbbbbbbbbbbbzzvvvvvvvvzzaa~~~~~~~~vv",
+  "vvaaaaaaaazzvmmmmmmmmzbbbbbbbbbbbbbbbbbbzzvnnnnnnnnzaa~~~~~~~~vv",
+  "vvaaaaaaaazzvmmmmmmmmzbbbbbbbbbbbbbbbbbbzzvnnnnnnnnzaa~~~~~~~~vv",
+  "vvaaaaaaaavzvmmmmmmmmzbbbbbbbbbbbbbbbbbbzzvnnnnnnnnvadddd~~~~~vv",
+  "vvaaaaaaaazvvmmmmmmmmvbbbbbbbbbbbbbbbbbbzzvnnnnnnnnvadddd~~~~~vv",
+  "vvaaaaaaaavvvmmmmmmmmvbbbbbbbbbbbbbbbbbbzzvnnnnnnnnvaa~~~~~~~~vv",
+  "vvaaaaaaaazzvmmmmmmmmvbbbbbbbbbbbbbbbbbbzzvnnnnnnnnzaa~~~~~~~~vv",
+  "vvaaaaaaaazzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzznnnnnnnnzzzzzzzzzzzvv",
+  "vvzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzvvzvzzzzzzzzzzzzzzzzzzzzzvv",
+  "vvvvvvvvvvzzkkkkkkkkzzvxxxxxxvzzvvvvvvvvzzvvvvvvvvzzvmmmmmmmmzvv",
+  "vvvddddddddvkkkkkkkkzzvxxxxxxxxxvvwwwwwvvzhhhhhhhhzzvmmmmmmmmzvv",
+  "vvvddddddddvkkkkkkkkzzxxxxxxxxxxvvwwwwwvzzhhhhhhhhzzvmmmmmmmmzvv",
+  "vvvddddddddzkkkkkkkkzzvxxxxxxxxzvvwwswwvzzhhhhhhhhzzvmmmmmmmmzvv",
+  "vvvddddddddzkkkkkkkkzzvxxxxxxxxvvvwwswwvzzhhhhhhhhzzvmmmmmmmmzvv",
+  "vvvddddddddzkkkkkkkkzzxxxxxxxxxxvvvvvvvvzzhhhhhhhhzzvmmmmmmmmzvv",
+  "vvvddddddddvkkkkkkkkzzxxxxxxxxxxxvvvvvvvzzhhhhhhhhzzvmmmmmmmmzvv",
+  "vvzddddddddezvvzzzzzzzzxxxxxxxxxxzzvvvvvzvhhhhhhhhzzzzzzzzzzzzvv",
+  "vveeeezzzeeezvvvzzzzzzzzzvxxxxzzzzzvvvzvzzzvvvzvvzzzzzzzzzzzzzvv",
+  "vveeeeeeeeeevvvvvvvvvvvvvvxxxxzzvddddddddvvvvvvvvvzzvvvvvvvvzzvv",
+  "vveeeeeeeeeeeeeeeeeeevxxxxxxxxzzvddddddddznnnnnnnnzzvppppppppzvv",
+  "vveeeeeeeeeeeeeeeeeeevxxxxxxxxzzvddddddddznnnnnnnnzzvppppppppzvv",
+  "vveeeeeeeeeeeeeeeeeeezxxxxxxxxzzvddddddddznnnnnnnnzzvppppppppzvv",
+  "vveeeeeeeezzeeeeeeeeezxxxxxxxxzzvddddddddznnnnnnnnzzvppppppppzvv",
+  "vveeeeeeeezzveeeeeeeezxxxxxxxxzzvddddddddznnnnnnnnzzvppppppppzvv",
+  "vveeeeeeeezzveeeeeeeezxxxxxxxxzzvddddddddznnnnnnnnzzvppppppppzvv",
+  "vveeeeeeeezzzeeeeeeeezxxxxxxxxzzzzzzzzzzzznnnnnnnnzzzppppppppzvv",
+  "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+  "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+ ],
+ "objects": [
+  "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "ddd      d             ########            ==  ====           dd",
+  "dd   j      ==  ====   #V    C#    d       =      =  ######## dd",
+  "dd      j   =      =d  #                   = Y  Y =  #c    C# dd",
+  "dd          =  LLL =   #                   =      =  #      # dd",
+  "dd  j       =          #    V #                   =        c# dd",
+  "dd     j    = LLL      #     y#                Y  =d        # dd",
+  "ddd         =      =   ##  ####            ===  ===  #C    u# dd",
+  "dd          ===  ===            d      d             ###  ### dd",
+  "dd                                                            dd",
+  "dd ###  ###                               ###  ###            dd",
+  "dd #  AA  # W   d      ^^Q^^     ######## # i  i #         N  dd",
+  "dd #      #     W      ^   ^     #      # #     z#            dd",
+  "dd # P  P   d     W    ^^ ^^       aa                         dd",
+  "dd #          W        __ __       aa       i            N    dd",
+  "dd #xP  P #                      #      # #    i #            dd",
+  "dd ######## W    W           d   #     y# ########            dd",
+  "dd   o    d    d                 ########                     dd",
+  "dd                                                            dd",
+  "dd           ==  ==== ########  ########        d             dd",
+  "dd==  ====   =O   Ov= #                #d  ########           dd",
+  "dd=I    I=   =        #  BBBB    BBBB  #   #D    D#     F     dd",
+  "dd=      =   =  O                          #      #      F    dd",
+  "dd=          =     O=                                         dd",
+  "dd=   I      =O     = #                #                F     dd",
+  "dd=      =   ====  == ########  ########  d#  D  w#           dd",
+  "dd===  ===o   d           o       G        ###  ###           dd",
+  "dd                                                       d    dd",
+  "dd          ########         o                   d   ######## dd",
+  "dd ###  ### #R   CC#   #  #  ##   ^^Q^^   ###  ###   #  S   # dd",
+  "dd # EE   # #      #              ^   ^   #+    +#   #      # dd",
+  "dd #      #    tt        Z        ^^ ^^   #      #        S   dd",
+  "dd #                   #      #   __ __   #                   dd",
+  "dd #        #R    v#        Z             #          # S   u# dd",
+  "dd #   E  # ###  ###            d         #+ z  +#   ###  ### dd",
+  "dd ########            ## #  o#           ########   d        dd",
+  "dd                                          d  d              dd",
+  "ddo  d  o                        ###  ###                     dd",
+  "dd   X       ###  ### ###  ###   #M    C# ###  ###   ==  ==== dd",
+  "dd      o    # H  H # #U    U#   #      # # K  K #   =J    J= dd",
+  "ddo          #      # #      #            #      #   =      = dd",
+  "dd    X      #                            #                 = dd",
+  "dd x         #                   #    M # #                 = dd",
+  "ddd  o   o   # H  H # #  U   #   ######## #w  K  #   =   J  = dd",
+  "dd           ######## ########            ########   ======== dd",
+  "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+ ]
+}

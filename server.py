@@ -69,6 +69,11 @@ def may_try(app, address):
     return tries.setdefault(address, Allowance(burst=20, per_second=1 / 3)).use()
 
 
+def place(game_map):
+    """What the page needs to know about a map. It never changes."""
+    return {"map": game_map.data, "buildings": game_map.buildings, "doors": game_map.doors}
+
+
 class Client:
     def __init__(self, ws, address):
         self.ws = ws
@@ -78,6 +83,7 @@ class Client:
         self.lobby = None
         self.player = None
         self.ready = False  # True once the welcome has been sent
+        self.map = None  # The one their page has
         self.sending = None
         self.closing = None
 
@@ -86,6 +92,9 @@ class Client:
         if self.sending is None or self.sending.done():
             state = self.lobby.state_for(self.player)
             state["chat"], self.player.inbox = self.player.inbox, []
+            if self.map is not self.lobby.map:
+                self.map = self.lobby.map
+                state["place"] = place(self.map)
             if self.player.skilled:
                 state["progress"], self.player.skilled = progress.sign(self.player.skills), False
             self.sending = asyncio.create_task(self._send(state))
@@ -125,7 +134,7 @@ async def handle(client, app, message):
         else:
             return
         # Set before sending, so a connection lost right now still leaves the lobby.
-        client.lobby, client.player = lobby, player
+        client.lobby, client.player, client.map = lobby, player, lobby.map
         await client.ws.send_json(
             {
                 "type": "welcome",
@@ -133,13 +142,12 @@ async def handle(client, app, message):
                 "id": player.id,
                 "key": player.key,  # For coming back after losing connection
                 "tickMs": int(TICK_SECONDS * 1000),
-                "map": lobby.map.data,
-                "buildings": lobby.map.buildings,
-                "doors": lobby.map.doors,
+                "place": place(lobby.map),
                 "settings": SETTINGS,
                 "progress": progress.sign(player.skills),
                 "progressKept": progress.KEPT,
                 "tasksForCape": progress.TASKS_FOR_CAPE,
+                "winsForCape": progress.WINS_FOR_CAPE,
                 "state": lobby.state_for(player),
             }
         )
