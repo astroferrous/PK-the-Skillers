@@ -24,9 +24,9 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - Finishing 3 tasks of a skill earns its cape, and all 24 earn the Max Cape. Winning a game as a PKer earns the Fire Cape.
 - Weapons and shields are unlocked too. They are only for looks:
   - Dragon dagger: kill a skiller from behind. Dragon scimitar and abyssal whip: kill a skiller. Armadyl godsword: kill 5.
-  - Ancient staff: kill a skiller in a teleblocked place. Magic shortbow: report your own kill.
+  - Ancient staff: kill a skiller in a teleblocked place. Voidwaker: report your own kill.
   - Anti-dragon shield: get burned by the dragon as a skiller. Dragon defender: be alive when a game ends. Elysian spirit shield: do that 3 times.
-- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield and one cape. The shortbow and godsword take both hands, so they rule out a shield.
+- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield and one cape. The godsword takes both hands, so it rules out a shield.
 - All of that counts in games with bots. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress. An admin code, typed in under Skill progress, unlocks everything. Only a hash of it is kept, in `progress.py`.
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of. Two people who follow each other dance round and round, as in the real thing.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.

@@ -5,6 +5,8 @@
 // An outfit with gear on. The same one is always the same object.
 const dressed = new Map();
 function dress(outfit, gear) {
+  // A browser can still have something saved that is no longer in the game.
+  if (gear) gear = { ...gear, weapon: GEAR[gear.weapon] ? gear.weapon : null, shield: GEAR[gear.shield] ? gear.shield : null };
   if (!gear || !(gear.weapon || gear.shield || gear.cape)) return outfit;
   const name = JSON.stringify([outfit, gear.weapon, gear.shield, gear.cape]);
   if (!dressed.has(name)) {
@@ -17,10 +19,10 @@ function dress(outfit, gear) {
 // Each is drawn in steps along it, from the hand to the tip, and across it, away
 // from you. shape and line take those, and paint them wherever the hand is.
 // lean: how far it tips outwards, in degrees, and leanSide the same seen from
-// the side. ahead: how far in front it is held then. mirror: turned over when seen
-// from the front or back. size: of it in the hand. icon: where the hand goes in
-// its 32 by 32 picture, which way it points there, and its size. Or picture draws
-// that. bothHands: how far down the grip the other hand goes.
+// the side. ahead: how far in front it is held then. size: of it in the hand.
+// icon: where the hand goes in its 32 by 32 picture, which way it points there,
+// and its size. Or picture draws that. bothHands: how far down the grip the
+// other hand goes.
 const GEAR = {
   dds: {
     // Held upside down, with the blade down and behind
@@ -62,19 +64,25 @@ const GEAR = {
       for (const [a, w] of [[34.5, 0], [28.5, -6], [28.5, 6]]) shape("#8f3a9c", [a - 1, w - 1], [a + 1, w - 1], [a + 1, w + 1], [a - 1, w + 1]);
     },
   },
-  bow: {
-    lean: 32,
-    ahead: 3,
-    mirror: true,
-    size: 0.85,
-    icon: [20.5, 19.5, 45, 0.92],
-    // The hand is on the wood, with the string well behind it.
-    draw({ line }) {
-      line("#a79aa0", [-13, -7], [13, -7], 1);
-      const wood = [[-17, -5.5], [-13, -7], [-5, -0.5], [5, -0.5], [12, -6], [17.5, -4.5]];
-      for (const [color, off, thick] of [["#125650", -0.4, 3], ["#1f8d82", 0.2, 2], ["#45c2b2", 0.9, 1]]) {
-        wood.slice(1).forEach(([a, w], i) => line(color, [wood[i][0], wood[i][1] + off], [a, w + off], thick));
-      }
+  voidwaker: {
+    lean: 24,
+    leanSide: 52,
+    icon: [10, 22, 45, 0.92],
+    draw({ shape, line }) {
+      // A forked pommel, and a black grip
+      for (const way of [-1, 1]) shape("#8a7f88", [-5, -1], [-5, 1], [-9.5, 4 * way]);
+      shape("#2b2730", [-5, -1.2], [4, -1.2], [4, 1.2], [-5, 1.2]);
+      line("#4d4654", [-4, -0.7], [3, -0.7], 1);
+      // The blade, dark along the back, with a barbed head
+      shape("#4a434d", [5, -2.2], [20, -2.2], [31, 0.6], [20, 5], [21.5, 2.2], [5, 2.2]);
+      shape("#857b86", [18, 0.4], [31, 0.6], [20, 5], [21.5, 2.2], [18, 2.2]);
+      line("#a59ba6", [8, -1.9], [28, -0.4], 1);
+      // Purple light down the middle, brightest by the hilt
+      shape("#5c1784", [6, -0.8], [19, 0.4], [6, 1.8]);
+      shape("#b02be0", [7, -0.6], [14, 0.3], [7, 1]);
+      // The guard, with a spike swept forward on each side
+      for (const way of [-1, 1]) shape("#8a7f88", [3, 0], [3.5, 2.6 * way], [9.5, 6 * way], [7, 2 * way], [6, 0]);
+      line("#b5abb5", [4, -2], [4, 2], 1);
     },
   },
   whip: {

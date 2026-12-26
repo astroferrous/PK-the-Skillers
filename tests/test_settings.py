@@ -412,8 +412,8 @@ def test_progress_cannot_be_made_up():
     assert lobby.join("Fair", None, everything, wants).gear == wants
     for bad in (None, 5, [], "x", {"weapon": 5, "shield": [], "cape": "1"}, {"weapon": "elysian", "shield": "whip", "cape": 99}, {"cape": True}, {"cape": None}):
         assert progress.allowed_gear(everything, bad) == progress.bare()
-    assert progress.allowed_gear(everything, {**wants, "weapon": "bow"})["shield"] in (None, "elysian")
-    both = progress.allowed_gear(everything, {**wants, "weapon": "bow"})
+    assert progress.allowed_gear(everything, {**wants, "weapon": "bow"}) == {**wants, "weapon": None}  # No longer in the game
+    both = progress.allowed_gear(everything, {**wants, "weapon": "godsword"})
     assert not (both["weapon"] and both["shield"])
 
 
@@ -573,10 +573,10 @@ def test_kills_unlock_weapons():
     assert any("Abyssal whip" in line["text"] for line in imp.inbox)
     assert not any("whip" in line["text"] for p in (a, b, c, d) for line in p.inbox)  # It would give them away.
     lobby.report(imp)
-    assert "bow" in unlocked(imp)
-    assert not any("bow" in line["text"] for p in (a, b, c, d) for line in p.inbox)
+    assert "voidwaker" in unlocked(imp)
+    assert not any("oidwaker" in line["text"] for p in (a, b, c, d) for line in p.inbox)
     lobby._finish("imposters", "Test")
-    assert any("P0 has unlocked the Dragon scimitar, Abyssal whip" in line["text"] and "Magic shortbow" in line["text"] for line in b.inbox)
+    assert any("P0 has unlocked the Dragon scimitar, Abyssal whip" in line["text"] and "Voidwaker" in line["text"] for line in b.inbox)
     imp.skills[progress.WINS + 1] = 4
     assert "godsword" not in unlocked(imp)
     progress.achieve(imp.skills, "kills")

@@ -29,7 +29,7 @@ ITEMS = {
     "dds": {"name": "Dragon dagger", "slot": "weapon", "stat": "backstabs", "needed": 1, "how": "Kill a skiller from behind"},
     "scimitar": {"name": "Dragon scimitar", "slot": "weapon", "stat": "kills", "needed": 1, "how": "Kill a skiller"},
     "staff": {"name": "Ancient staff", "slot": "weapon", "stat": "teleblocked", "needed": 1, "how": "Kill a skiller in a teleblocked place"},
-    "bow": {"name": "Magic shortbow", "slot": "weapon", "stat": "selfReports", "needed": 1, "how": "Report your own kill as a PKer", "twoHanded": True},
+    "voidwaker": {"name": "Voidwaker", "slot": "weapon", "stat": "selfReports", "needed": 1, "how": "Report your own kill as a PKer"},
     "whip": {"name": "Abyssal whip", "slot": "weapon", "stat": "kills", "needed": 1, "how": "Kill a skiller"},
     "godsword": {"name": "Armadyl godsword", "slot": "weapon", "stat": "kills", "needed": 5, "how": "Kill 5 skillers", "twoHanded": True},
     "antidragon": {"name": "Anti-dragon shield", "slot": "shield", "stat": "burned", "needed": 1, "how": "Get burned by the dragon as a skiller"},

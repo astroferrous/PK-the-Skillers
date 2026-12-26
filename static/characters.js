@@ -424,8 +424,8 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     if (s.weapon && i === right && (front || (side && !i)) && !inFront) {
       weaponInFront = () => holding(i, [x, y], true); // Over any hat, so it goes on last
     } else if (s.weapon && i === right) {
-      const { lean, leanSide = lean, ahead = 0, mirror } = GEAR[s.weapon];
-      drawWeapon(tools, s.weapon, x + (side && !gripped ? ahead + (i ? 2 : 0) : 0), tip, (side || i ? 1 : -1) * (mirror && !side ? -1 : 1), side ? leanSide : lean);
+      const { lean, leanSide = lean, ahead = 0 } = GEAR[s.weapon];
+      drawWeapon(tools, s.weapon, x + (side && !gripped ? ahead + (i ? 2 : 0) : 0), tip, side || i ? 1 : -1, side ? leanSide : lean);
       if (!back) fingers(x, tip); // Round it
       if (gripped && !back) fingers(...gripArm(1 - i)[2]);
     }
