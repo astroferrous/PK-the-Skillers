@@ -661,6 +661,7 @@ function enter({ code, id, key, tickMs, place, settings, state }) {
     settings, // Every setting and its choices
     players: new Map(),
     visitors: new Map(), // Random events you can see, by whose they are
+    clawed: [], // Claw specs you saw land lately
     splashes: [], // Ice barrages you saw miss lately
     deaths: new Map(), // When you saw each player die, by id
     you: state.you,
@@ -691,7 +692,7 @@ function startEmote(player, emote, now) {
   // The same one carries on, so that a late tick does not make it jump.
   if (player.emote?.kind === emote.kind && Math.abs(player.emote.start - start) < game.tickMs) return;
   player.emote = { kind: emote.kind, start };
-  if (emote.ticks > 1 || emote.kind === "barrage") return; // The ice has a sound of its own.
+  if (emote.ticks > 1 || ["barrage", "claws"].includes(emote.kind)) return; // Those have sounds of their own.
   const name = emote.kind === "cape" ? "capeEmote" : emote.kind === "clap" || emote.kind === "cheer" ? "clap" : "emote";
   const me = game.state.players.find((p) => p.id === game.id);
   sound.play(name, player.id === game.id ? 1 : 0.6 * nearness(name, player.route.at(-1), me));
@@ -727,6 +728,7 @@ function receive(state) {
     Object.assign(player, { outfit, name, imposter, ghost: data.ghost });
     player.frozenAt = data.frozen ? (player.frozenAt ?? now) : null;
     startEmote(player, data.emote, now);
+    if (data.facing) player.dir = data.facing[0] ? (data.facing[0] > 0 ? "right" : "left") : data.facing[1] < 0 ? "up" : "down";
     if (data.swung) player.swungAt = now;
     // Walk on from wherever the player is drawn right now, so an early or
     // late tick never makes anyone jump.
@@ -749,6 +751,10 @@ function receive(state) {
     if (splash && !before.casts.some((c) => c.id === id)) game.splashes.push({ x, y, at: now });
   }
   game.splashes = game.splashes.filter(({ at }) => now - at < SPLASH_SHOWS * 1000);
+  for (const { id, by, target, hits } of state.specs) {
+    if (!before.specs.some((s) => s.id === id)) game.clawed.push({ by, target, hits, at: now });
+  }
+  game.clawed = game.clawed.filter(({ at }) => now - at < 2600);
   followBoss(state, before, now);
   if (state.progress) keepProgress(state.progress);
   const visitors = new Map(state.visitors.map((v) => [v.id, v]));
@@ -2490,7 +2496,7 @@ function draw(now) {
     if (player && !sprite) {
       const { kind, start } = player.emote;
       const seconds = still ? 0.3 : Math.max(0, now - start) / 1000;
-      const { sprite: acting, lift } = emoting(player.outfit, kind, seconds);
+      const { sprite: acting, lift } = emoting(player.outfit, kind, seconds, player.dir);
       drawPerson(c, acting, left, top - Math.round(lift) * (scale / FINE), scale / FINE);
       drawAround(c, player.outfit, kind, seconds, left, top - Math.round(lift) * (scale / FINE), scale / FINE);
       if (!still) drawParticles(c, player.outfit, "down", now / 1000 + player.id, left, top, scale / FINE);
@@ -2508,6 +2514,25 @@ function draw(now) {
     drawBreath(c, breath.kind, kbdMouths(kbd), bx + size / 2, by + size / 2, size, kbd.unit, still ? 0.9 : (now - breath.burstAt) / 1000);
   }
   if (kbd) for (const { amount, at, dx, dy } of game.boss.hits) drawHit(c, amount, kbd.x + (48 + dx) * kbd.unit, kbd.y + (34 + dy) * kbd.unit, kbd.unit, (now - at) / 1000);
+
+  // Claw specs: the slashes, and the four hits over whoever got them
+  for (const { by, target, hits, at } of game.clawed) {
+    const clawing = game.players.get(by);
+    if (clawing?.emote?.kind === "claws" && !still) {
+      const { x, y } = position(clawing, now);
+      if (!roofOver(Math.round(x), Math.round(y))) drawSlashes(c, (now - at) / 1000, sx(x * TILE), sy(y * TILE - 10), scale / FINE, clawing.dir);
+    }
+    const player = game.players.get(target);
+    if (!player) continue;
+    const { x, y } = position(player, now);
+    if (roofOver(Math.round(x), Math.round(y))) continue;
+    hits.forEach((hit, i) => {
+      const age = (now - at) / 1000 - SLASHES[i] * SPEC_SECONDS;
+      if (age < 0 || age >= 1.2) return;
+      const [a, b] = [[0, -7], [-7, 0], [7, 0], [0, 7]][i];
+      drawHit(c, hit, sx(x * TILE + 8 + a), sy(y * TILE + 3 + b), (scale / FINE) * 0.75, age);
+    });
+  }
 
   // Doors that a PKer has teleblocked
   for (const [x, y] of game.state.teleblock?.doors ?? []) {
@@ -2845,6 +2870,7 @@ $("game").addEventListener("contextmenu", (event) => {
     ...(thing ? [option(thing.verb, thing.name, () => goAndDo(thing, spot))] : []),
     ...(game.you.killWait ? [] : people.filter((p) => game.you.targets.some(({ id }) => id === p.id))).map(({ id, name }) => option("Attack", name, () => send({ type: "kill", id }))),
     ...(!game.you.barrage || game.you.barrage.used || game.you.barrage.seconds ? [] : people.filter((p) => game.you.barrage.targets.some(({ id }) => id === p.id))).map(({ id, name }) => option("Ice barrage", name, () => send({ type: "freeze", id }))),
+    ...(game.state.phase === "lobby" && myGear()?.weapon === "claws" ? people : []).map(({ id, name }) => option("Claw spec", name, () => send({ type: "spec", id }))),
     ...people.map(({ id, name }) => option("Follow", name, () => send({ type: "follow", id }))),
     option("Walk here", "", () => walkTo(spot)),
     option("Cancel", "", () => {}),

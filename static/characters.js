@@ -390,6 +390,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       shoulder = [16 + lean, 20 + bob];
       elbow = [shoulder[0] + 7 * Math.sin(angle), shoulder[1] + 7 * Math.cos(angle)];
       hand = [elbow[0] + 7 * Math.sin(angle + crook), elbow[1] + 7 * Math.cos(angle + crook)];
+      if (still && pose.reach) [elbow, hand] = pose.reach[i].map(([a, b]) => [shoulder[0] + a, shoulder[1] + b]);
     } else {
       const way = i ? -1 : 1; // Towards the middle
       const x = i ? 26.5 : 5.5;
@@ -818,7 +819,7 @@ function spriteOf(outfit, dir = "down", gone = null, running = false) {
 
 // The same for one picture of an emote
 function poseSprite(outfit, name, frame, pose) {
-  const key = [outfit, name, frame].join("|");
+  const key = [outfit, name, frame, pose.dir].join("|");
   if (!sprites.has(key)) {
     if (sprites.size > 2000) sprites.clear();
     const canvas = newCanvas(32 + 2 * ROOM_LEFT, 48 + ROOM_TOP);

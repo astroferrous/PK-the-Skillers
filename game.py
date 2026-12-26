@@ -98,6 +98,7 @@ AWAY_IN_GAME = ticks(60)
 AWAY_IN_LOBBY = ticks(15)
 EMOTE_LENGTH = ticks(6)
 CAST_LENGTH = 3  # Ticks that casting ice barrage shows
+SPEC_LENGTH = 2  # Ticks that a claw spec takes to act out
 SPLASH_CHANCE = 0.2  # How often ice barrage misses
 BOTS_ALONE = ticks(12)  # Discussion time once only bots are left
 LAST_WORDS = 4  # Ticks a visitor stays once you have dealt with them
@@ -337,6 +338,7 @@ class Player:
     errand: tuple | None = None  # What to do on arrival, and to which tile
     path: deque = field(default_factory=deque)
     following: int | None = None  # The id of the player they walk after
+    specing: int | None = None  # And whom they will claw on getting there, for fun in the lobby
     steps: list = field(default_factory=list)  # Tiles crossed in the last tick
     running: bool = True
     energy: float = MAX_ENERGY
@@ -395,6 +397,27 @@ class Cast:
     y: int
     splash: bool
     at: int  # The tick
+
+
+@dataclass
+class Spec:
+    """A dragon claw special attack, which is only for show."""
+
+    id: str
+    by: int
+    target: int
+    hits: list
+    at: int  # The tick
+
+
+def claw_hits():
+    """Four hits, as in the real thing: each half of the last, from the first to land."""
+    first = next((i for i in range(4) if random.random() < 0.7), None)
+    if first is None:
+        return [0, 0, 1, 1]
+    most = random.randint(16, 48)
+    left = [[most, most // 2, most // 4, most // 4 + 1], [most, most // 2, most // 2 + 1], [most, most + 1], [most + 8]][first]
+    return [0] * first + left
 
 
 @dataclass
@@ -473,6 +496,7 @@ class Lobby:
         self.boss_slain = False
         self.bodies = []
         self.casts = []  # The latest ice barrages
+        self.specs = []  # And claw specs
         self.votes = {}  # Voter id: the id they voted for, or None to skip
         self.meeting = None
         self.found = None  # Who found which body, if that is what the meeting is about
@@ -742,7 +766,7 @@ class Lobby:
         player.emote = None
         player.goal = None
         player.errand = None
-        player.following = None
+        player.following = player.specing = None
         player.path.clear()
         player.steps = []
 
@@ -845,7 +869,7 @@ class Lobby:
         if 0 <= x < self.map.width and 0 <= y < self.map.height:
             player.goal = (x, y)
             player.errand = None
-            player.following = None
+            player.following = player.specing = None
             player.task = None  # Walking away gives up on it.
             player.at_table = player.at_orb = player.at_bank = False
 
@@ -891,10 +915,42 @@ class Lobby:
         if self.phase in ("meeting", "result") or target in (None, player) or not self.can_see(player, target):
             return
         player.following = target.id
+        player.specing = None
         player.goal = None
         player.errand = None
         player.task = None
         player.at_table = player.at_orb = player.at_bank = False
+
+    def claw_spec(self, player, target_id):
+        """Run up to someone and claw them, in the lobby. It does nothing to them."""
+        if self.phase != "lobby" or player.gear["weapon"] != "claws":
+            return
+        self.follow(player, target_id)
+        if player.following is not None and player.following == target_id:
+            player.specing = target_id
+
+    def _tick_specs(self):
+        self.specs = [spec for spec in self.specs if self.tick_count - spec.at < SPEC_LENGTH]
+        for player in self.players.values():
+            if player.specing is None or player.emote == "claws":
+                continue
+            target = self.players.get(player.specing)
+            if target is None or player.gear["weapon"] != "claws":
+                player.specing = None
+                continue
+            if player.following is not None:
+                if player.tile != target.tile and [tuple(t) for t in self.map.find_path(player.tile, target.tile)] != [target.tile]:
+                    continue  # Still on the way
+                player.following = None
+                player.path.clear()
+                if player.steps:
+                    continue  # Those are drawn first, so strike on the next tick, even if they run.
+            self._stand_still(player)
+            dx, dy = target.x - player.x, target.y - player.y
+            if dx or dy:
+                player.facing = ((dx > 0) - (dx < 0), 0) if dx else (0, (dy > 0) - (dy < 0))
+            player.emote, player.emote_at = "claws", self.tick_count
+            self.specs.append(Spec(f"{self.tick_count}-{player.id}", player.id, target.id, claw_hits(), self.tick_count))
 
     def do_emote(self, player, kind):
         """Act something out, for anyone who can see. Moving cuts it short."""
@@ -1506,6 +1562,8 @@ class Lobby:
             if player.task is not None:
                 player.task.tick()
                 self._finish_task_if_done(player)
+        if self.phase == "lobby":
+            self._tick_specs()
         for player in list(self.players.values()):
             if player.errand and not player.path and not player.steps:
                 try:
@@ -1546,7 +1604,7 @@ class Lobby:
         dances = {}
         for a in self.players.values():
             b = self.players.get(a.following)
-            if not b or b.following != a.id or a.id > b.id or not (self.can_see(a, b) and self.can_see(b, a)):
+            if not b or b.following != a.id or a.id > b.id or a.specing or b.specing or not (self.can_see(a, b) and self.can_see(b, a)):
                 continue
             if max(abs(a.x - b.x), abs(a.y - b.y)) > 1:
                 continue  # They walk up to each other first.
@@ -1610,7 +1668,7 @@ class Lobby:
             # As people are drawn, sideways unless they go straight up or down
             player.facing = ((bx > ax) - (bx < ax), 0) if bx != ax else (0, (by > ay) - (by < ay))
             player.x, player.y = player.steps[-1]
-        if player.steps or self.tick_count - player.emote_at >= (CAST_LENGTH if player.emote == "barrage" else EMOTE_LENGTH):
+        if player.steps or self.tick_count - player.emote_at >= {"barrage": CAST_LENGTH, "claws": SPEC_LENGTH}.get(player.emote, EMOTE_LENGTH):
             player.emote = None
         endless = self.settings["imposterEnergy" if player.imposter else "energy"] and self.phase == "play"
         if endless or not player.alive:
@@ -1679,6 +1737,7 @@ class Lobby:
                     "steps": [t for t in p.steps if p is player or sees_all or t in sight],
                     "ghost": sees_all and not p.alive,
                     "emote": {"kind": p.emote, "ticks": self.tick_count - p.emote_at} if p.emote else None,
+                    "facing": p.facing if p.emote == "claws" else None,
                     "frozen": p.frozen > 0 or p.iced > 0,
                     "swung": p.swung == self.tick_count and self.boss is not None,
                 }
@@ -1695,6 +1754,7 @@ class Lobby:
                 for cast in self.casts
                 if sees_all or (cast.x, cast.y) in sight
             ],
+            "specs": [{"id": spec.id, "by": spec.by, "target": spec.target, "hits": spec.hits} for spec in self.specs] if self.phase == "lobby" else [],
             "visitors": [
                 {"id": p.id, "kind": p.visitor.view()["kind"], "x": p.visitor_tile[0], "y": p.visitor_tile[1]}
                 for p in self.players.values()

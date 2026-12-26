@@ -133,6 +133,7 @@ const GEAR = {
   claws: {
     pair: true,
     lean: 180,
+    size: 0.78,
     picture({ poly, line }) {
       // One hanging down and one reaching to the right, three talons each
       const claw = (at) => {

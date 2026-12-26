@@ -1472,3 +1472,75 @@ def test_the_dragons_health_never_says_who_is_dead():
     lobby.tick()
     other, _ = with_dragon()
     assert lobby.boss.full == other.boss.full
+
+
+def test_claw_specs_are_only_for_fun_in_the_lobby():
+    lobby = Lobby("TEST", MAP)
+    a, b, c, _ = (lobby.join(f"P{i}") for i in range(4))
+    put(a, 18, 18)
+    put(b, 24, 18)
+    put(c, 6, 9)
+    look = lambda: {p["id"]: p["emote"] and p["emote"]["kind"] for p in lobby.state_for(c)["players"]}
+    lobby.claw_spec(a, b.id)
+    assert a.following is None  # Not without the claws
+    a.gear = {"weapon": "claws", "shield": None, "cape": 0}
+    for bad in (None, a.id, 99, "2", []):
+        lobby.claw_spec(a, bad)
+        assert a.specing is None
+    lobby.claw_spec(a, b.id)
+    lobby.follow(b, a.id)  # Which would otherwise start a dance
+    b.following = None
+    for _ in range(10):
+        lobby.tick()
+        if lobby.specs:
+            break
+        assert not a.emote
+    state = lobby.state_for(c)
+    (spec,) = state["specs"]
+    assert spec["target"] == b.id and len(spec["hits"]) == 4 and look()[a.id] == "claws"
+    assert game.apart(a.tile, b.tile) == 1 and a.facing == (1, 0) and not a.steps and b.tile == (24, 18) and b.alive
+    # Once only, and not again until they ask
+    for _ in range(6):
+        lobby.tick()
+    assert not lobby.specs and not any(look().values()) and a.specing is None and a.following is None
+    lobby.claw_spec(a, b.id)
+    lobby.tick()
+    assert lobby.specs
+    # Going elsewhere or only following calls it off.
+    for change in (lambda: lobby.walk(a, 20, 18), lambda: lobby.follow(a, c.id), lambda: lobby.leave(b)):
+        put(a, 18, 18)
+        lobby._stand_still(a)
+        lobby.specs.clear()
+        lobby.claw_spec(a, b.id)
+        change()
+        for _ in range(30):
+            lobby.tick()
+            assert not lobby.specs
+    lobby.join("P4")
+    lobby.start(lobby.players[lobby.host])
+    lobby.claw_spec(a, c.id)
+    lobby.tick()
+    assert a.specing is None and not lobby.specs and lobby.state_for(a)["specs"] == []
+
+
+def test_a_claw_spec_catches_someone_once_they_stop():
+    lobby = Lobby("TEST", MAP)
+    a, b = lobby.join("A"), lobby.join("B")
+    a.gear = {"weapon": "claws", "shield": None, "cape": 0}
+    put(a, 18, 18)
+    put(b, 20, 18)
+    lobby.claw_spec(a, b.id)
+    lobby.walk(b, 30, 18)
+    for _ in range(9):
+        lobby.tick()
+        if lobby.specs:
+            break
+    assert a.emote == "claws" and lobby.specs[0].target == b.id and b.tile == (30, 18)
+
+
+def test_claw_hits_look_like_the_real_ones():
+    for seed in range(500):
+        random.seed(seed)
+        hits = game.claw_hits()
+        assert len(hits) == 4 and all(type(hit) is int and 0 <= hit <= 60 for hit in hits)
+        assert sum(hits) > 0

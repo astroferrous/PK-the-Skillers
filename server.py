@@ -178,6 +178,8 @@ async def handle(client, app, message):
         lobby.go_and_do(player, message.get("action"), message.get("x"), message.get("y"))
     elif kind == "follow":
         lobby.follow(player, message.get("id"))
+    elif kind == "spec":
+        lobby.claw_spec(player, message.get("id"))
     elif kind == "emote":
         lobby.do_emote(player, message.get("kind"))
     elif kind == "run":

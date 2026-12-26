@@ -187,6 +187,14 @@ const SOUNDS = {
     noise("highpass", 5000, 1500, 0, 0.12, 0.25);
     tone("triangle", 150, 45, 0.06, 0.3, 0.4);
   },
+  claws({ noise, tone }) {
+    // As the four of them land, in emotes.js
+    for (const at of [0.14, 0.36, 0.7, 0.96]) {
+      noise("bandpass", 1800, 4200, at, 0.12, 0.35);
+      noise("lowpass", 900, 250, at + 0.05, 0.09, 0.45);
+      tone("sawtooth", 420, 160, at + 0.03, 0.08, 0.05);
+    }
+  },
   barrage({ noise, tone }) {
     noise("highpass", 2500, 7000, 0, 0.35, 0.16);
     for (const [i, note] of [1568, 2093, 2637, 3136].entries()) tone("triangle", note, note * 0.97, 0.12 + i * 0.05, 0.3, 0.09);
@@ -437,6 +445,10 @@ function soundsFor(before, state, id) {
     for (const { id: cast, x, y, splash } of state.casts) {
       if (!before.casts.some((c) => c.id === cast)) from(splash ? "splash" : "barrage", "barrage", [[x, y]]);
     }
+  }
+  for (const { id: spec, target } of state.specs) {
+    const at = state.players.find((p) => p.id === target);
+    if (at && !before.specs.some((s) => s.id === spec)) from("claws", "blow", [[at.x, at.y]]);
   }
   if (phase === before.phase && you.trapdoorWait > was.trapdoorWait) heard.push("trapdoor");
   const parts = (y) => y.tasks.reduce((sum, t) => sum + t.done, 0);

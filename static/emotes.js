@@ -46,6 +46,7 @@ const EMOTES = {
 
 // Where the body goes, for t from 0 to 1 through one go. Arms are the elbow and
 // the hand on the left of the picture; the other side is a mirror image.
+// reach: the same seen from the side, for each arm, from the shoulder.
 // over: the arms pass in front of the face. lift: how far off the ground.
 const wave2 = (t, times = 1) => Math.sin(t * times * 2 * Math.PI);
 const REST = [5.5, 26, 5.5, 33];
@@ -79,21 +80,31 @@ const POSES = {
   chop: (t) => ({ arms: t < 0.5 ? [[2, 15, 5, 6], [2, 15, 5, 6]] : [[3, 26, 13, 29], [3, 26, 13, 29]], bob: t < 0.5 ? 0 : 1 }),
   juggle: (t) => ({ arms: [[3, 26, 8, 25 + 3 * wave2(t, 2)], [3, 26, 8, 25 - 3 * wave2(t, 2)]] }),
   barrage: () => ({ arms: [[1, 21, 7, 13], [1, 21, 7, 13]] }), // Not one anybody can pick
+  // Nor this: one claw, then the other, then both twice, towards where they face
+  claws(t, dir) {
+    const [high, low] = [[1, 13, 6, 5], dir === "up" ? [-0.5, 24, -1, 31] : [3, 25, 14, 30]]; // Not over their own back
+    const [up, down] = [[[3, -6], [6, -12]], [[6, 3], [12, 5]]];
+    const [a, b] = t < 0.12 ? [0, 0] : t < 0.3 ? [1, 0] : t < 0.5 ? [0, 1] : t < 0.58 ? [0, 0] : t < 0.72 ? [1, 1] : t < 0.8 ? [0, 0] : [1, 1];
+    return { dir, arms: [a, b].map((on) => (on ? low : high)), reach: [a, b].map((on) => (on ? down : up)), bob: a && b ? 2 : 0, lift: t > 0.5 && !(a && b) ? 4 : 0, over: true };
+  },
   sneak: (t) => ({ dir: t < 0.5 ? "right" : "left", bob: 1 }),
   flip: (t) => ({ ...POSES.spin(t), lift: 12 * Math.sin(Math.PI * t) }),
   drink: (t) => ({ arms: [REST, [2, 23, 14, t < 0.7 ? 16 : 24]], head: [0, t < 0.7 ? -1 : 0], over: true }),
   sway: (t) => ({ arms: [[1, 20, -2, 21 + 3 * wave2(t)], [1, 20, -2, 21 - 3 * wave2(t)]], head: [2 * wave2(t), 0] }),
 };
+const SPEC_SECONDS = 1.2; // For a claw spec, as SPEC_LENGTH in game.py
+const SLASHES = [0.12, 0.3, 0.58, 0.8]; // When each of its four lands, out of 1
 const POSE_SPEED = { bow: 0.4, think: 0.6, spin: 1.6, flip: 1.2, pray: 0.5, sneak: 0.6, sway: 0.6, dance: 1.2, drink: 0.6 }; // Goes a second
 
 const poseName = (outfit, kind) => (kind === "cape" ? (capeOf(outfit)?.pose ?? "cheer") : kind);
 
 // Someone doing an emote, seconds after it began, with how far up they are
 const FRAMES = 12;
-function emoting(outfit, kind, seconds) {
+function emoting(outfit, kind, seconds, dir) {
   const name = poseName(outfit, kind);
-  const frame = Math.floor(((seconds * (POSE_SPEED[name] ?? 1)) % 1) * FRAMES);
-  const pose = POSES[name](frame / FRAMES);
+  const spec = name === "claws"; // Only once through, and in finer steps
+  const frame = spec ? Math.floor(Math.min(0.99, seconds / SPEC_SECONDS) * 50) : Math.floor(((seconds * (POSE_SPEED[name] ?? 1)) % 1) * FRAMES);
+  const pose = POSES[name](frame / (spec ? 50 : FRAMES), dir);
   return { sprite: poseSprite(outfit, name, frame, pose), lift: pose.lift ?? 0 };
 }
 
@@ -164,6 +175,31 @@ function drawAround(c, outfit, kind, seconds, x, y, size) {
       at(i % 2 ? cape.trim : "#ffffff", 16 + Math.sin(i * 2.4) * 26, 44 - up * 50, up > 0.7 ? 1 : 2, up > 0.7 ? 1 : 2);
     }
   }
+}
+// The red streaks of a claw spec, by someone whose 32 by 48 picture is at x, y.
+// They go on after everyone, so as to show over whoever is being clawed.
+function drawSlashes(c, seconds, x, y, size, dir) {
+  const { line } = pen(c);
+  // Three red streaks after each slash, on the side they face
+  const [ahead, down] = { left: [-20, 0], right: [20, 0], up: [0, -20], down: [0, 8] }[dir] ?? [0, 8];
+  SLASHES.forEach((at, i) => {
+    const age = (seconds / SPEC_SECONDS - at) / 0.17;
+    if (age < 0 || age >= 1) return;
+    const see = c.globalAlpha;
+    for (const way of i < 2 ? [i ? -1 : 1] : [1, -1]) {
+      for (const gap of [-5, 0, 5]) {
+        // From the top on one side to the bottom on the other, bulging outwards
+        const point = (t) => [x + (16 + ahead + gap + way * (11 - 22 * t) + Math.sin(t * Math.PI) * 5 * way) * size, y + (24 + down + (t - 0.5) * 32 - gap * way * 0.5) * size];
+        for (let k = 0; k < 8; k++) {
+          const t = k / 8;
+          if (t > age * 2.5) break;
+          c.globalAlpha = see * (1 - age) * (0.35 + 0.65 * t);
+          line(gap ? "#e0301c" : "#ffb09a", ...point(t), ...point(t + 0.125), (gap ? 1.6 : 1.2) * size);
+        }
+      }
+    }
+    c.globalAlpha = see;
+  });
 }
 // Ice barrage where it lands, over someone whose 32 by 48 picture is at x, y.
 // seconds since then. A block of ice shoots up around all of them, and stays.
