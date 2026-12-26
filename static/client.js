@@ -1860,9 +1860,12 @@ addEventListener("keydown", (event) => {
 });
 
 // The right-click menu, which a long press also opens on most phones
-view.addEventListener("contextmenu", (event) => {
+$("game").addEventListener("contextmenu", (event) => {
+  // The browser's own menu is only of use for typing, such as to paste.
+  if (event.target.tagName === "INPUT" && event.target.type !== "range") return;
   event.preventDefault();
-  if (!game || !camera) return;
+  // This menu opens under the mouse, so clicking again often lands on it.
+  if (event.target !== view && !$("options").contains(event.target)) return;
   const spot = tileAt(event);
   const now = performance.now();
   const people = [...game.players.values()].filter((player) => {

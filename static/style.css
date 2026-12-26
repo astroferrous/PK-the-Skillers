@@ -853,7 +853,13 @@ select {
   display: grid;
   gap: 8px;
 }
+/* Clicks between the buttons go to the map. */
+#actions,
+#sabotages {
+  pointer-events: none;
+}
 #actions button {
+  pointer-events: auto;
   min-height: 52px;
   min-width: 170px;
   font-size: 22px;
