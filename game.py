@@ -1,6 +1,7 @@
 """Game rules: the map, pathfinding, lobbies and the tick. No networking here."""
 
 import json
+import logging
 import random
 import secrets
 from collections import Counter, deque
@@ -1103,7 +1104,10 @@ class Lobby:
                 self._finish_task_if_done(player)
         for player in list(self.players.values()):
             if player.errand and not player.path and not player.steps:
-                self._arrive(player)
+                try:
+                    self._arrive(player)
+                except GameError as error:  # Nobody to raise it to, as this is the clock.
+                    player.inbox.append({"name": None, "text": str(error), "ghost": False})
         if self.phase == "play":
             self.play_ticks += 1
             for player in self.players.values():
@@ -1335,6 +1339,9 @@ class Lobbies:
 
     def tick(self):
         for lobby in list(self.by_code.values()):
-            lobby.tick()
+            try:
+                lobby.tick()
+            except Exception:  # One broken lobby must not stop the clock for the others.
+                logging.exception("Lobby %s failed to tick", lobby.code)
             if lobby.empty_ticks >= self.KEEP_EMPTY_TICKS:
                 del self.by_code[lobby.code]

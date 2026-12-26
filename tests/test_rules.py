@@ -845,3 +845,26 @@ def test_the_summary_counts_and_waits_for_the_end():
     assert (rows[a.id]["votes"], rows[a.id]["rightVotes"]) == (1, 1) and rows[c.id]["votes"] == 0
     lobby.play_again(imp)
     assert lobby.state_for(a)["summary"] is None
+
+
+def test_a_visitor_on_the_way_to_a_task_does_not_stop_the_clock():
+    lobbies = game.Lobbies(game.MAPS[0])
+    lobby = lobbies.create()
+    players = [lobby.join(name) for name in "ABCDE"]
+    lobby.start(players[0])
+    player = next(p for p in players if not p.imposter)
+    lobby.go_and_do(player, "task", *lobby.map.stations[lobby.next_part(player, player.tasks[0])][0])
+    player.visitor = game.EVENTS[0]()
+    player.visitor.left = 10**6
+    for _ in range(150):
+        lobbies.tick()
+    assert player.task is None
+    assert any(line["text"] == "Deal with your visitor first." for line in player.inbox)
+
+
+def test_one_broken_lobby_does_not_stop_the_others(monkeypatch):
+    lobbies = game.Lobbies(game.MAPS[0])
+    broken, fine = lobbies.create(), lobbies.create()
+    monkeypatch.setattr(broken, "tick", lambda: 1 / 0)
+    lobbies.tick()
+    assert fine.tick_count == 1
