@@ -106,23 +106,20 @@ const POSES = {
       lift: !down && t > 0.3 ? 4 : 0,
     });
   },
-  // The godsword: a leap, spinning right round with it held out, then slammed down
+  // The godsword: from a crouch, spinning right round and up, with it swiping from the ground to overhead
   godsword(t, towards) {
-    const down = t > SPIN[1];
-    const spun = Math.min(3, Math.floor(((t - SPIN[0]) / (SPIN[1] - SPIN[0])) * 4)); // Quarters of the way round
-    const spinning = spun >= 0 && !down;
-    const dir = spinning ? AROUND[(AROUND.indexOf(towards) + spun + 1) % 4] : towards;
-    const side = dir === "left" || dir === "right";
-    const main = down ? (dir === "up" ? [-0.5, 22, -1, 27] : [3, 25, 14, 29]) : spinning ? [0, 21, 3, 24] : [0, 15, 4, 12];
-    const pose = withRight(dir, main, down ? [[6, 3], [12, 6]] : spinning ? [[6, 2], [12, 3]] : [[2, -4], [8, -8]], {
-      lean: down ? { up: 55, down: 140 }[dir] ?? 110 : spinning ? { up: 78, down: 100 }[dir] ?? 88 : side ? -42 : 24,
-      bob: down ? 2 : 0,
+    const u = spun(t);
+    const spinning = u > 0 && u < 1;
+    const dir = spinning ? AROUND[(AROUND.indexOf(towards) + Math.floor(u * 4) + 1) % 4] : towards;
+    const pose = withRight(dir, [0, 26 - 11 * u, 3, 31 - 21 * u], [[5, 4 - 7 * u], [11, 9 - 18 * u]], {
+      lean: 128 - 112 * u,
+      bob: t < SPIN[0] ? 3 : 0,
       lift: leap(t),
     });
     // The other hand, on the grip below it
     const i = dir === "up" || dir === "left" ? 0 : 1;
-    pose.arms[i] = down ? (dir === "up" ? [3, 24, 9, 28] : [3, 24, 14, 25]) : spinning ? [3, 24, 22, 24] : [4, 23, 26, 17];
-    pose.reach[i] = down ? [[4, 5], [8, 5]] : spinning ? [[4, 4], [8, 3]] : [[4, 1], [10, -4]];
+    pose.arms[i] = [3, 25 - 3 * u, 21 + 5 * u, 28 - 12 * u];
+    pose.reach[i] = [[3, 6 - 4 * u], [8, 7 - 12 * u]];
     return pose;
   },
   sneak: (t) => ({ dir: t < 0.5 ? "right" : "left", bob: 1 }),
@@ -132,11 +129,12 @@ const POSES = {
 };
 const SPEC_SECONDS = 1.2; // For a special attack, as SPEC_LENGTH in game.py
 // When each hit of one lands, out of 1, by the weapon
-const SPEC_HITS = { claws: [0.12, 0.3, 0.58, 0.8], dds: [0.2, 0.54], voidwaker: [0.52], godsword: [0.5] };
-// The godsword's leap: when its spin starts and ends, and how far up they are
-const SPIN = [0.08, 0.46];
+const SPEC_HITS = { claws: [0.12, 0.3, 0.58, 0.8], dds: [0.2, 0.54], voidwaker: [0.52], godsword: [0.46] };
+// The godsword's rising spin: when it starts and ends, how much of it is done, and how far up they are
+const SPIN = [0.12, 0.56];
 const AROUND = ["down", "left", "up", "right"];
-const leap = (t) => (t < SPIN[1] ? Math.round(16 * Math.sin((t / SPIN[1]) * Math.PI)) : 0);
+const spun = (t) => Math.max(0, Math.min(1, (t - SPIN[0]) / (SPIN[1] - SPIN[0])));
+const leap = (t) => (t > SPIN[0] && t < 0.72 ? Math.round(18 * Math.sin(((t - SPIN[0]) / (0.72 - SPIN[0])) * Math.PI)) : 0);
 // A pose with one arm moving, the one with the weapon in it
 function withRight(dir, main, reach, more) {
   const i = dir === "up" || dir === "left" ? 1 : 0;
@@ -273,54 +271,40 @@ function drawStabs(c, seconds, x, y, size, dir) {
   });
   c.globalAlpha = see;
 }
-// The godsword's slam: a broad golden arc, and light bursting from where it lands
+// The godsword's blue trail, winding up round them from the ground to over
+// their head, and a flash rising off whoever it hits
 function drawJudgement(c, seconds, x, y, size, dir) {
-  const age = (seconds / SPEC_SECONDS - SPEC_HITS.godsword[0] + 0.06) / 0.4;
-  const { line, box, oval } = pen(c);
+  const { line, box } = pen(c);
   const see = c.globalAlpha;
-  const round = (seconds / SPEC_SECONDS - SPIN[0]) / (SPIN[1] - SPIN[0]);
-  if (round > 0 && round < 1) {
-    // The blade's trail as they spin, where it passes in front of them
-    const middle = 26 - leap(seconds / SPEC_SECONDS);
-    const start = { down: 90, left: 180, up: 270, right: 0 }[dir] ?? 90;
-    for (let k = 0; k < 22; k++) {
-      const turn = (n) => ((start + round * 400 - n * 9) * Math.PI) / 180;
-      const [a, b] = [turn(k), turn(k + 1)];
-      if (Math.sin(a) < 0) continue;
-      for (const [r, color, wide] of [[40, "#ffd23f", 3], [36, "#fff6c8", 2]]) {
-        c.globalAlpha = see * (1 - k / 22) * 0.85;
-        line(color, x + (16 + Math.cos(a) * r) * size, y + (middle + Math.sin(a) * r * 0.3) * size, x + (16 + Math.cos(b) * r) * size, y + (middle + Math.sin(b) * r * 0.3) * size, wide * size);
+  const t = seconds / SPEC_SECONDS;
+  const u = spun(t);
+  const fade = Math.max(0, 1 - Math.max(0, t - SPIN[1]) / 0.26); // It hangs in the air a moment.
+  const start = { down: 90, left: 180, up: 270, right: 0 }[dir] ?? 90;
+  if (u > 0 && fade > 0) {
+    const steps = 48;
+    const point = (n, r) => {
+      const turn = ((start + 40 + n * 360) * Math.PI) / 180;
+      return [16 + Math.cos(turn) * r, 45 - n * 62 + Math.sin(turn) * r * 0.3];
+    };
+    for (let k = 0; k < steps * u; k++) {
+      const [n, m] = [k / steps, Math.min(u, (k + 1) / steps)];
+      const turn = ((start + 40 + n * 360) * Math.PI) / 180;
+      if (Math.sin(turn) < 0 && Math.abs(Math.cos(turn)) < 0.42 && n < 0.75) continue; // Behind them
+      c.globalAlpha = see * fade * (0.25 + 0.75 * (n / u) ** 1.5);
+      for (const [r, color, wide] of [[41, "#1f4fb0", 4], [38, "#4aa3ff", 4], [35, "#d8f0ff", 2]]) {
+        const [[a, b], [e, f]] = [point(n, r), point(m, r)];
+        line(color, x + a * size, y + b * size, x + e * size, y + f * size, wide * size);
       }
     }
-    c.globalAlpha = see;
   }
-  if (age < 0 || age >= 1) return;
-  const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir] ?? [0, 1];
-  // From over the shoulder round to the ground, or from side to side
-  const [from, to] = { right: [-110, 35], left: [-70, -215], up: [-190, 10], down: [190, -10] }[dir] ?? [190, -10];
-  const swept = Math.min(1, age * 5);
-  const point = (t, r) => {
-    const turn = ((from + (to - from) * t) * Math.PI) / 180;
-    return [x + (16 + dx * 6 + Math.cos(turn) * r) * size, y + (24 + dy * 4 + Math.sin(turn) * r * (dy ? 0.75 : 1)) * size];
-  };
-  for (const [r, color, wide] of [[41, "#c98a1a", 3], [38, "#ffd23f", 4], [35, "#fff6c8", 2], [31, "#9fd8ff", 1.5]]) {
-    for (let k = 0; k < 16; k++) {
-      if (k / 16 >= swept) break;
-      c.globalAlpha = see * (1 - age) * (0.2 + 0.8 * (k / 16)); // Fading towards where it began
-      line(color, ...point(k / 16, r), ...point((k + 1) / 16, r), wide * size);
-    }
-  }
-  if (swept === 1) {
-    const out = (age - 0.2) / 0.8;
-    const [mx, my] = [16 + dx * 32, 40 + (dy < 0 ? -34 : dy * 26)];
-    const wide = 14 + out * 40;
-    c.globalAlpha = see * (1 - out) * 0.45;
-    oval("#ffd23f", x + (mx - wide / 2) * size, y + (my - wide / 6) * size, wide * size, (wide / 3) * size);
-    c.globalAlpha = see * (1 - out);
-    for (let i = 0; i < 18; i++) {
-      const turn = i * 2.4;
-      const far = 5 + out * (16 + (i % 4) * 5);
-      box(["#fff6c8", "#ffd23f", "#9fd8ff"][i % 3], x + (mx + Math.cos(turn) * far) * size, y + (my + Math.sin(turn) * far * 0.6 - Math.sin(out * Math.PI) * 12) * size, 3 * size, 3 * size);
+  const age = (t - SPEC_HITS.godsword[0]) / 0.36;
+  if (age >= 0 && age < 1) {
+    const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir] ?? [0, 1];
+    c.globalAlpha = see * (1 - age);
+    for (let i = 0; i < 20; i++) {
+      const across = Math.sin(i * 2.4) * (8 + age * 12);
+      const up = age * (20 + (i % 5) * 9);
+      box(["#ffffff", "#8fd0ff", "#2f74d8"][i % 3], x + (16 + dx * 32 + across) * size, y + (36 + dy * 32 - (i % 7) * 3 - up) * size, 2 * size, (i % 2 ? 5 : 3) * size);
     }
   }
   c.globalAlpha = see;
