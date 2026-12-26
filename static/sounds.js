@@ -232,6 +232,17 @@ const SOUNDS = {
       noise("lowpass", 1800, 200, 0.7 + i * 0.5, 0.35, 0.22); // One pop for each firework
     }
   },
+  emote({ tone }) {
+    tone("triangle", 520, 700, 0, 0.09, 0.12);
+    tone("triangle", 700, 880, 0.08, 0.1, 0.1);
+  },
+  clap({ noise }) {
+    for (let i = 0; i < 8; i++) noise("bandpass", 1500 + (i % 3) * 250, 1200, i * 0.24, 0.05, 0.22);
+  },
+  capeEmote({ tone }) {
+    [523, 659, 784, 1047].forEach((note, i) => tone("triangle", note, note, i * 0.09, 0.3, 0.14));
+    for (let i = 0; i < 6; i++) tone("sine", 1500 + i * 220, 1500 + i * 220, 0.4 + i * 0.07, 0.2, 0.04);
+  },
   pkVictory({ tone, noise }) {
     // A grim march over drums, then the graves come up
     tune(tone, "sawtooth", [147, 147, 0, 147, 175, 0, 165, 147, 0, 131, 139, 147, 0, 220, 208, 147], 0.2, 0.1);

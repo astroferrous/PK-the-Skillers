@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import random
 import re
@@ -249,3 +250,64 @@ def test_the_page_has_every_choice_for_custom_outfits():
     art = (Path(__file__).parents[1] / "static" / "characters.js").read_text(encoding="utf-8")
     found = [len(json.loads(options)) for options in re.findall(r"\{ key: .*? options: (\[.*?\]) \}", art)]
     assert found == game.LOOK_SIZES
+
+
+def test_emotes_last_until_you_move_and_only_show_to_those_who_see_you():
+    lobby, (a, b, c, d) = waiting(4)
+    shown = lambda viewer, p: next((q["emote"] for q in lobby.state_for(viewer)["players"] if q["id"] == p.id), "unseen")
+    for bad in (None, "fly", 3, ["wave"], {}, True):
+        lobby.do_emote(a, bad)
+        assert shown(b, a) is None
+    lobby.do_emote(a, "wave")
+    lobby.tick()
+    assert shown(b, a) == {"kind": "wave", "ticks": 1}
+    lobby.walk(a, a.x, a.y + 1)
+    lobby.tick()
+    assert a.steps and shown(b, a) is None
+    # It ends by itself, and stops you walking.
+    lobby.walk(a, a.x, a.y - 1)
+    lobby.do_emote(a, "dance")
+    at = a.tile
+    for _ in range(game.EMOTE_LENGTH - 1):
+        lobby.tick()
+    assert a.tile == at and shown(b, a)["kind"] == "dance"
+    lobby.tick()
+    assert shown(b, a) is None
+    # Out of sight, nobody is told.
+    lobby.start(a)
+    a.x, a.y = next((x, y) for x in range(lobby.map.width) for y in range(lobby.map.height) if lobby.map.is_open(x, y) and not lobby.can_see(b, dataclasses.replace(a, x=x, y=y)))
+    lobby.do_emote(a, "cheer")
+    assert a.emote and (b.imposter or shown(b, a) == "unseen")
+    # Not in the middle of something else
+    a.task = object()
+    lobby.do_emote(a, "cry")
+    assert a.emote == "cheer" and a.task
+    a.task = None
+    lobby._call_meeting("Test")
+    lobby.do_emote(a, "cry")
+    assert a.emote is None
+
+
+def test_only_a_skill_cape_has_the_cape_emote():
+    lobby, (a, b, *_) = waiting(4)
+    plain = [0] * len(game.LOOK_SIZES)
+    lobby.do_emote(a, "cape")
+    lobby.wear(b, plain)
+    lobby.do_emote(b, "cape")
+    assert not a.emote and not b.emote
+    lobby.wear(b, plain[:-1] + [24])
+    lobby.do_emote(b, "cape")
+    assert b.emote == "cape"
+    lobby.wear(b, plain)
+    assert b.emote is None
+
+
+def test_the_page_has_every_emote_and_cape():
+    static = Path(__file__).parents[1] / "static"
+    art = (static / "emotes.js").read_text(encoding="utf-8")
+    listed = art[art.index("const EMOTES = {") : art.index("// Where the body goes")]
+    assert set(re.findall(r"(\w+): \"", listed)) == game.EMOTES
+    capes = re.findall(r'^  (\w+): \{ color: .*icon: "(.*?)"', art, re.M)
+    assert all(len(icon) == 55 and set(icon) <= set("X.|") for _, icon in capes)
+    look = re.search(r'key: "cape".*?(\[.*?\])', (static / "characters.js").read_text(encoding="utf-8"))[1]
+    assert json.loads(look) == ["None", *(name for name, _ in capes)]

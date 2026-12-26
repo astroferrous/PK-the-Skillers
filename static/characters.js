@@ -39,6 +39,7 @@ const LOOK = [
   { key: "legsColor", label: "Legs", options: ["#6f4a22", "#3b3b44", "#2f5583", "#2f5c24", "#7d2219", "#bdb7a6", "#5b2a71", "#97761a", "#17695f", "#a34674", "#8b8b98", "#c98a4a"] },
   { key: "feetColor", label: "Feet", options: ["#3a2a1a", "#1f1b1a", "#8a5a2c", "#7d2219", "#2f5c24", "#2f5583", "#8b8b98", "#d9d4c5"] },
   { key: "skin", label: "Skin", options: ["#e8b88a", "#f4d3b0", "#d39c6a", "#b57a4a", "#8a5632", "#5e3a22", "#7fa84a", "#9fb4c8"] },
+  { key: "cape", label: "Skill cape", options: ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing"] }, // As in emotes.js. Stays last.
 ];
 const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "bandana"];
 
@@ -198,7 +199,8 @@ const STEPS = 8; // Pictures in one full stride of two steps
 
 // A person with their feet at the bottom. dir: "down", "up", "left" or
 // "right". step: null standing, or how far through a stride, from 0 to 1.
-function drawBody(canvas, s, dir, step = null, running = false) {
+// pose: from POSES in emotes.js, for someone standing still.
+function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   const c = canvas.getContext("2d");
   c.save();
   if (dir === "left") {
@@ -221,7 +223,7 @@ function drawBody(canvas, s, dir, step = null, running = false) {
   const gown = s.legs === "Skirt" || s.legs === "Robe";
 
   // You rise as one leg passes the other, twice a stride.
-  const bob = still ? 0 : -Math.round((1 - Math.cos(step * 4 * Math.PI)) * (running ? 1 : 0.5));
+  const bob = still ? (pose.bob ?? 0) : -Math.round((1 - Math.cos(step * 4 * Math.PI)) * (running ? 1 : 0.5));
   const lean = side && running && !still ? 1 : 0;
 
   // An arm or a leg through some points. colorAt says what covers it, from 0
@@ -264,7 +266,7 @@ function drawBody(canvas, s, dir, step = null, running = false) {
     return shade(leg, tone);
   };
   const feet = [0, 1].map((i) => {
-    if (still) return { x: side ? (i ? 2 : -1) : 0, up: 0, tilt: 0, forward: 0, bend: 0 };
+    if (still) return { x: side ? (i ? 2 : -1) : 0, up: pose.legs?.[i] ?? 0, tilt: 0, forward: 0, bend: 0 };
     const at = (step + i / 2) % 1;
     const reach = running ? 8 : 5.5;
     const forward = Math.cos(at * 2 * Math.PI); // 1 in front, -1 behind
@@ -347,6 +349,11 @@ function drawBody(canvas, s, dir, step = null, running = false) {
       shoulder = [x, 19 + bob];
       hand = [x + way * inward * amount, 33 + bob - raised * amount];
       elbow = [x - way * amount * 0.6, (shoulder[1] + hand[1]) / 2];
+      if (still && pose.arms) {
+        const [ex, ey, hx, hy] = pose.arms[i];
+        const mirror = (at) => (i ? 32 - at : at);
+        [elbow, hand] = [[mirror(ex), ey + bob], [mirror(hx), hy + bob]];
+      }
     }
     limb([shoulder, elbow, hand], 5, armColor(tone));
     if (s.arms === "Shoulder guards") {
@@ -359,6 +366,33 @@ function drawBody(canvas, s, dir, step = null, running = false) {
   };
   // Whether an arm or leg is on the far side of the body
   const behind = (forward, i) => (side ? i === 1 : (front ? forward : -forward) < -0.01);
+
+  // ----- Skill cape: behind you, so it goes on first or last -----
+  const cape = CAPES[s.cape];
+  const drawCape = () => {
+    const [cloth, clothDark, clothLight] = [cape.color, shade(cape.color, 0.68), shade(cape.color, 1.25)];
+    const swing = still ? 0 : Math.sin(step * 4 * Math.PI) + (running ? 4 : 2);
+    const top = 19 + bob;
+    if (side) {
+      const out = Math.max(0, swing) * 1.4;
+      poly(cape.trim, [12, top - 1], [15, top], [12, 43], [4 - out, 43 - out / 2], [7 - out / 3, 28 + bob]);
+      poly(cloth, [12, top], [14, top], [11, 41], [5.5 - out, 41 - out / 2], [8 - out / 3, 28 + bob]);
+      line(clothDark, 12, top + 4, 9 - out / 2, 40);
+      box(cape.trim, 11, top - 2, 7, 2);
+      return;
+    }
+    const sway = still ? 0 : Math.round(Math.sin(step * 2 * Math.PI) * 1.5);
+    poly(cape.trim, [8, top - 1], [24, top - 1], [28 + sway, 43], [4 + sway, 43]);
+    poly(cloth, [9, top - 1], [23, top - 1], [26 + sway, 41], [6 + sway, 41]);
+    poly(clothDark, [20, top], [23, top], [26 + sway, 41], [22 + sway, 41]);
+    if (front) return;
+    for (const x of [11, 20]) line(clothDark, x, top + 3, x + (x < 16 ? -2 : 1) + sway, 40);
+    line(clothLight, 10, top + 1, 8 + sway, 39);
+    drawIcon(tools, cape.icon, shade(cape.trim, 0.55), 13, 26 + bob);
+    drawIcon(tools, cape.icon, cape.trim, 12, 25 + bob);
+    box(cape.trim, 9, top - 2, 14, 2);
+  };
+  if (cape && front) drawCape();
 
   for (const i of [0, 1]) if (behind(still ? 0 : -feet[i].forward, i)) drawArm(i);
   for (const i of [0, 1].sort((a, b) => behind(feet[b].forward, b) - behind(feet[a].forward, a))) drawLeg(i);
@@ -464,8 +498,18 @@ function drawBody(canvas, s, dir, step = null, running = false) {
   }
 
   c.translate(-lean, -bob);
-  for (const i of [0, 1]) if (!behind(still ? 0 : -feet[i].forward, i)) drawArm(i);
-  c.translate(lean * 2, bob);
+  if (cape && side) drawCape();
+  const nearArms = () => {
+    for (const i of [0, 1]) if (!behind(still ? 0 : -feet[i].forward, i)) drawArm(i);
+  };
+  if (!pose.over || !front) nearArms();
+  if (cape && back) drawCape();
+  if (cape && front) {
+    box(cape.trim, 9, 18 + bob, 14, 2); // The collar
+    box(shade(cape.trim, 0.65), 9, 20 + bob, 14, 1);
+  }
+  const [nodX, nodY] = (still && pose.head) || [0, 0];
+  c.translate(lean * 2 + Math.round(nodX), bob + Math.round(nodY));
 
   // ----- Head -----
   box(skinDark, 13, 16, 6, 3);
@@ -588,6 +632,10 @@ function drawBody(canvas, s, dir, step = null, running = false) {
     }
   }
   drawHat(tools, s, dir);
+  if (pose.over && front) {
+    c.translate(-Math.round(nodX), -bob - Math.round(nodY));
+    nearArms();
+  }
   c.restore();
   outline(canvas);
 }
@@ -604,6 +652,18 @@ function spriteOf(outfit, dir = "down", gone = null, running = false) {
     if (sprites.size > 2000) sprites.clear(); // Trying on outfits adds up.
     const canvas = newCanvas(32 + 2 * ROOM_LEFT, 48 + ROOM_TOP);
     drawBody(canvas, styleOf(outfit), dir, n === null ? null : n / STEPS, running);
+    sprites.set(key, canvas);
+  }
+  return sprites.get(key);
+}
+
+// The same for one picture of an emote
+function poseSprite(outfit, name, frame, pose) {
+  const key = [outfit, name, frame].join("|");
+  if (!sprites.has(key)) {
+    if (sprites.size > 2000) sprites.clear();
+    const canvas = newCanvas(32 + 2 * ROOM_LEFT, 48 + ROOM_TOP);
+    drawBody(canvas, styleOf(outfit), pose.dir ?? "down", null, false, pose);
     sprites.set(key, canvas);
   }
   return sprites.get(key);

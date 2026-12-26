@@ -16,6 +16,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 ## How it plays
 
 - Up to 10 players join a lobby with a four-letter code. The host can start with 4 or more, and change the settings below first. Normally there is one PKer up to 6 players, and two from 7.
+- Emotes (G) play out for everyone who can see you, until you move. A custom outfit can include a skill cape, one for each of the 24 skills, and each has an emote of its own.
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
 - Buildings have roofs, and the one you are in loses its roof. Hide roofs (H) takes them all off, for you only. The front wall and doorways always stay in view.
@@ -73,7 +74,7 @@ The server limits messages, chat, joining and connections. It tells visitors apa
 - `tasks.py`: the 24 activities, the tasks made from them, and the lists dealt to players
 - `server.py`: the web server and connections
 - `map.json`: the map, as rows of floor and object letters. Any object blocks its tile. `static/mapart.js` shows what each letter draws.
-- `static/`: the page. All the art is drawn in code, 32 pixels to a tile: `pixels.js` has the tools, `characters.js` the people, `pictures.js` the task windows, `mapart.js` the map and `scenes.js` the title screen and cut scenes.
+- `static/`: the page. All the art is drawn in code, 32 pixels to a tile: `pixels.js` has the tools, `characters.js` the people, `pictures.js` the task windows, `emotes.js` the skill capes and emotes, `mapart.js` the map and `scenes.js` the title screen and cut scenes.
 
 Tests: `python -m pytest`
 

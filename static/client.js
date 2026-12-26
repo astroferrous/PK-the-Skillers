@@ -241,6 +241,12 @@ function save(key, value) {
   }
 }
 
+// Custom outfits saved before there were skill capes get none.
+for (const key of ["outfit", "look"]) {
+  const old = saved(key);
+  if (Array.isArray(old) && old.length === LOOK.length - 1) save(key, [...old, 0]);
+}
+
 function isLook(look) {
   return Array.isArray(look) && look.length === LOOK.length && LOOK.every(({ options }, i) => options[look[i]] !== undefined);
 }
@@ -309,6 +315,7 @@ LOOK.forEach(({ label, options }, i) => {
     button.setAttribute("aria-label", name + " " + what.toLowerCase());
     button.addEventListener("click", () => {
       design.look[i] = (design.look[i] + step + options.length) % options.length;
+      if (LOOK[i].key === "cape") design.turn = 2; // To see it
       showDesign();
     });
     return button;
@@ -337,7 +344,7 @@ $("turn-right").addEventListener("click", () => {
   showDesign();
 });
 $("shuffle").addEventListener("click", () => {
-  design.look = LOOK.map(({ options }) => Math.floor(Math.random() * options.length));
+  design.look = LOOK.map(({ key, options }) => (key === "cape" && Math.random() < 0.5 ? 0 : Math.floor(Math.random() * options.length)));
   showDesign();
 });
 $("designer-cancel").addEventListener("click", () => $("designer").close());
@@ -399,6 +406,19 @@ function enter({ code, id, key, tickMs, map, buildings, doors, settings, state }
   if (!drawing) requestAnimationFrame(draw);
 }
 
+// Picks up someone's emote from the server, part-way through if need be
+function startEmote(player, emote, now) {
+  if (!emote) {
+    player.emote = null;
+    return;
+  }
+  const start = now - emote.ticks * game.tickMs;
+  // The same one carries on, so that a late tick does not make it jump.
+  if (player.emote?.kind === emote.kind && Math.abs(player.emote.start - start) < game.tickMs) return;
+  player.emote = { kind: emote.kind, start };
+  if (emote.ticks <= 1) sound.play(emote.kind === "cape" ? "capeEmote" : emote.kind === "clap" || emote.kind === "cheer" ? "clap" : "emote", player.id === game.id ? 1 : 0.6);
+}
+
 function receive(state) {
   const now = performance.now();
   const seen = new Set();
@@ -412,9 +432,11 @@ function receive(state) {
       player = { id: data.id, route: [[data.x, data.y]], start: now, dir: "down" };
       game.players.set(data.id, player);
       Object.assign(player, { outfit, name, imposter, ghost: data.ghost });
+      startEmote(player, data.emote, now);
       continue;
     }
     Object.assign(player, { outfit, name, imposter, ghost: data.ghost });
+    startEmote(player, data.emote, now);
     // Walk on from wherever the player is drawn right now, so an early or
     // late tick never makes anyone jump.
     const here = position(player, now);
@@ -434,6 +456,7 @@ function receive(state) {
   if (!state.bodies.length) game.deaths.clear();
   game.state = state;
   game.you = state.you;
+  if (["meeting", "result"].includes(state.phase) && !$("emotes").hidden) showEmotes(false);
   if (state.you.goal) game.aim = null;
   $("run").setAttribute("aria-pressed", String(state.you.running));
   $("run-label").textContent = (state.you.running ? "Running: " : "Walking: ") + state.you.energy + "%";
@@ -1504,6 +1527,7 @@ function walking(player, x, y, moving, now) {
   }
   const going = now - (player.moved ?? -Infinity) < 120;
   if (!going) player.gone = 0; // Set off on the same foot every time.
+  if (!going && player.emote) return null; // They are drawn acting it out.
   return spriteOf(player.outfit, player.dir, going ? player.gone : null, player.running);
 }
 
@@ -1626,7 +1650,14 @@ function draw(now) {
       c.fillRect(left + 2.5 * scale, top + 22 * scale, 11 * scale, 2.5 * scale);
       c.fillRect(left + 3.5 * scale, top + 21.5 * scale, 9 * scale, 3.5 * scale);
     }
-    if (player) drawPerson(c, sprite, left, top, scale / FINE);
+    if (player && !sprite) {
+      const { kind, start } = player.emote;
+      const seconds = still ? 0.3 : Math.max(0, now - start) / 1000;
+      const { sprite: acting, lift } = emoting(player.outfit, kind, seconds);
+      drawPerson(c, acting, left, top - Math.round(lift) * (scale / FINE), scale / FINE);
+      drawAround(c, player.outfit, kind, seconds, left, top - Math.round(lift) * (scale / FINE), scale / FINE);
+      c.globalAlpha = 1;
+    } else if (player) drawPerson(c, sprite, left, top, scale / FINE);
     else c.drawImage(sprite, left, top, 16 * scale, 24 * scale);
   }
 
@@ -2006,6 +2037,49 @@ $("chat-form").addEventListener("submit", (event) => {
   if ($("chat-text").value.trim()) send({ type: "chat", text: $("chat-text").value });
   $("chat-text").value = "";
 });
+
+// ---------- Emotes ----------
+
+$("emotes").append(
+  ...[...Object.entries(EMOTES), ["cape", "Skill cape"]].map(([kind, label]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.emote = kind;
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [40, 56];
+    button.append(canvas, label);
+    button.addEventListener("click", () => {
+      send({ type: "emote", kind });
+      showEmotes(false);
+    });
+    return button;
+  }),
+);
+function showEmotes(open = $("emotes").hidden) {
+  if (["meeting", "result"].includes(game?.state.phase)) open = false;
+  $("emotes").hidden = !open;
+  $("emote-button").setAttribute("aria-expanded", String(open));
+  if (!open || !game) return;
+  const { outfit } = game.state.roster.find((r) => r.id === game.id);
+  for (const button of $("emotes").children) {
+    const { emote } = button.dataset;
+    const c = button.firstChild.getContext("2d");
+    c.clearRect(0, 0, 40, 56);
+    if (emote === "cape") {
+      const cape = capeOf(outfit);
+      button.disabled = !cape;
+      button.title = cape ? "" : "Wear a skill cape first: Change outfit, Custom outfit";
+      c.drawImage(capePicture(cape ?? CAPES.Attack), 4, 12);
+    } else c.drawImage(emoting(outfit, emote, 0.15).sprite, 0, 0);
+  }
+}
+$("emote-button").addEventListener("click", () => showEmotes());
+addEventListener("keydown", (event) => {
+  if (!game || $("designer").open || ["INPUT", "SELECT"].includes(event.target.tagName)) return;
+  if (event.key === "Escape") showEmotes(false);
+  if (event.key.toLowerCase() === "g" && !event.ctrlKey && !event.metaKey && !event.altKey) showEmotes();
+});
+
 $("copy").addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(location.origin + "/?lobby=" + game.code);

@@ -23,7 +23,8 @@ MIN_PLAYERS = 4
 OUTFITS = 15  # As many as in static/characters.js. More than MAX_PLAYERS, so there is always a choice.
 # A custom outfit is a list with one choice for each part of LOOK in
 # static/characters.js. These are how many choices each part has.
-LOOK_SIZES = [8, 9, 6, 7, 5, 4, 6, 3, 12, 10, 12, 12, 8, 8]
+LOOK_SIZES = [8, 9, 6, 7, 5, 4, 6, 3, 12, 10, 12, 12, 8, 8, 25]  # The skill cape is last, and 0 is none.
+EMOTES = {"wave", "bow", "cheer", "clap", "laugh", "cry", "think", "angry", "dance", "jig", "spin", "headbang"}
 REPORT_REACH = 2
 BELL_REACH = 2
 MAX_CHAT = 80
@@ -73,6 +74,7 @@ MOST_DOORS = 8  # Places with more ways in than this cannot be teleblocked
 # How long a player's character waits for them after they lose connection
 AWAY_IN_GAME = ticks(60)
 AWAY_IN_LOBBY = ticks(15)
+EMOTE_LENGTH = ticks(6)
 MAX_INBOX = 100
 DARK_VISION = 2
 
@@ -290,6 +292,8 @@ class Player:
     away: int | None = None  # Ticks left to come back, after losing connection
     key: str = field(default_factory=lambda: secrets.token_urlsafe(16))  # Lets only them come back
     blocked: bool = False  # Held up at a teleblocked door
+    emote: str | None = None  # What they are acting out, if anything
+    emote_at: int = 0  # The tick they started it
     at_table: bool = False  # Looking at the map table
     kill_wait: int = 0
     trapdoor_wait: int = 0
@@ -453,6 +457,7 @@ class Lobby:
         if any(p.outfit == outfit for p in self.players.values()):
             raise GameError("Someone else is wearing that.")
         player.outfit = outfit
+        player.emote = None  # It may have been for a cape they took off.
 
     def change_setting(self, player, name, value):
         if self.phase != "lobby":
@@ -537,6 +542,7 @@ class Lobby:
         player.task = None
         player.at_table = False
         player.blocked = False
+        player.emote = None
         player.goal = None
         player.errand = None
         player.following = None
@@ -621,6 +627,18 @@ class Lobby:
         player.errand = None
         player.task = None
         player.at_table = False
+
+    def do_emote(self, player, kind):
+        """Act something out, for anyone who can see. Moving cuts it short."""
+        if self.phase in ("meeting", "result") or player.task or player.at_table:
+            return
+        if type(kind) is not str or kind not in EMOTES | {"cape"}:
+            return
+        if kind == "cape" and not (type(player.outfit) is list and player.outfit[-1]):
+            return  # Only for someone wearing one
+        self._stand_still(player)
+        player.emote = kind
+        player.emote_at = self.tick_count
 
     def can_see(self, player, other):
         if other is player or self.phase in ("lobby", "over") or not player.alive:
@@ -1018,6 +1036,8 @@ class Lobby:
             player.steps.append(player.path.popleft())
         if player.steps:
             player.x, player.y = player.steps[-1]
+        if player.steps or self.tick_count - player.emote_at >= EMOTE_LENGTH:
+            player.emote = None
         if len(player.steps) == 2:
             player.energy = max(0, player.energy - RUN_COST)
             if player.energy < RUN_COST:
@@ -1078,6 +1098,7 @@ class Lobby:
                     # Leave out where they came from if that was out of sight.
                     "steps": [t for t in p.steps if p is player or sees_all or t in sight],
                     "ghost": sees_all and not p.alive,
+                    "emote": {"kind": p.emote, "ticks": self.tick_count - p.emote_at} if p.emote else None,
                 }
                 for p in self.players.values()
                 if self.can_see(player, p)

@@ -9,6 +9,7 @@
     <script defer src="/static/pixels.js"></script>
     <script defer src="/static/characters.js"></script>
     <script defer src="/static/pictures.js"></script>
+    <script defer src="/static/emotes.js"></script>
     <script defer src="/static/mapart.js"></script>
     <script defer src="/static/scenes.js"></script>
     <script defer src="/static/sounds.js"></script>
@@ -107,6 +108,7 @@
           <span id="run-label"></span>
           <span class="bar"><i id="energy"></i></span>
         </button>
+        <button id="emote-button" type="button" aria-expanded="false" aria-controls="emotes">Emotes (G)</button>
         <button id="sound" type="button"></button>
         <label id="volume-row">Volume <input id="volume" type="range" min="0" max="100" step="5" /></label>
         <button id="roofs" type="button"></button>
@@ -181,6 +183,7 @@
         <p id="scene-hint" hidden>Click to skip</p>
       </section>
 
+      <section id="emotes" class="panel hud" aria-label="Emotes" hidden></section>
       <section id="chat" class="panel hud" aria-label="Chat">
         <div class="head"><h2>Chat <span id="unread"></span></h2><button class="fold" type="button" aria-label="Chat"></button></div>
         <div id="chat-log" role="log"></div>
