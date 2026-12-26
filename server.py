@@ -1,12 +1,13 @@
 """Web server: serves the page and carries messages between players and lobbies.
 
 Run with: python server.py
-It only listens on this computer.
+It only listens on this computer, unless it is running on Render.
 """
 
 import argparse
 import asyncio
 import json
+import os
 import time
 from collections import Counter
 from pathlib import Path
@@ -21,6 +22,7 @@ LOBBIES = web.AppKey("lobbies", Lobbies)
 CLIENTS = web.AppKey("clients", set)
 TRIES = web.AppKey("tries", dict)
 
+ON_RENDER = os.environ.get("RENDER") == "true"  # Render, our host, sets this itself.
 TAKEN_OVER = 4001  # Tells a page that its player has moved to another one
 MAX_CONNECTIONS = 500
 MAX_CONNECTIONS_EACH = 20  # Per address, so one household can still play together
@@ -48,9 +50,10 @@ class Allowance:
 
 
 def address_of(request):
-    # A Cloudflare Tunnel connects from this computer and names the real
-    # visitor in a header. Anyone else could fake that header, so ignore it.
-    if request.remote in ("127.0.0.1", "::1"):
+    # Cloudflare names the real visitor in a header. It is in front of everything
+    # on Render, and its Tunnel connects from this computer. Anyone else could
+    # fake that header, so ignore it.
+    if ON_RENDER or request.remote in ("127.0.0.1", "::1"):
         return request.headers.get("CF-Connecting-IP", request.remote)
     return request.remote
 
@@ -263,5 +266,10 @@ def make_app():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=8780)
-    web.run_app(make_app(), host="127.0.0.1", port=parser.parse_args().port)
+    parser.add_argument("--port", type=int, default=int(os.environ["PORT"]) if ON_RENDER else 8780)
+    web.run_app(
+        make_app(),
+        host="0.0.0.0" if ON_RENDER else "127.0.0.1",
+        port=parser.parse_args().port,
+        shutdown_timeout=5,  # Lobbies end when it stops, so do not wait for them.
+    )

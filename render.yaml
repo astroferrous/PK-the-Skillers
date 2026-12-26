@@ -1,0 +1,13 @@
+# How Render, our host, runs the game. It updates whenever main is pushed, which
+# closes any open lobbies. Lobbies live in memory, so never run more than one.
+services:
+  - type: web
+    name: pk-the-skillers
+    runtime: python
+    plan: free
+    region: oregon
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    healthCheckPath: /
+    autoDeployTrigger: commit

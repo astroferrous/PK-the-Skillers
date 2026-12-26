@@ -11,6 +11,8 @@ python server.py
 
 Open http://localhost:8780, enter a name and create a lobby. To add players, send them the invite link, which ends in `?lobby=CODE`, or open more tabs and join with the code. The server only listens on this computer.
 
+It also runs on Render, as set out in `render.yaml`. There it listens to everyone, on the port Render gives it.
+
 ## How it plays
 
 - Up to 10 players join a lobby with a four-letter code. The host can start with 4 or more, and change the settings below first. Normally there is one PKer up to 6 players, and two from 7.
@@ -60,7 +62,7 @@ The server decides everything, and `state_for` in `game.py` is the only place th
 
 ## Limits
 
-The server limits messages, chat, joining and connections. Behind a Cloudflare Tunnel it tells visitors apart by the `CF-Connecting-IP` header, which it trusts only from this computer.
+The server limits messages, chat, joining and connections. It tells visitors apart by Cloudflare's `CF-Connecting-IP` header, which it trusts only on Render, and from this computer, where a Cloudflare Tunnel connects.
 
 
 ## Files

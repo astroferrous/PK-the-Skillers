@@ -7,6 +7,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 from game import MAX_ENERGY, MAX_PLAYERS, GameError, GameMap, Lobbies, Lobby
+import server
 from server import TAKEN_OVER, make_app
 
 
@@ -218,6 +219,16 @@ def test_too_many_connections_from_one_address():
             assert (await client.get("/play")).status == 503
 
     asyncio.run(scenario())
+
+
+def test_who_can_reach_the_server_and_whose_word_it_takes(monkeypatch):
+    class Request:
+        remote = "198.51.100.7"
+        headers = {"CF-Connecting-IP": "203.0.113.5"}
+
+    assert not server.ON_RENDER and server.address_of(Request) == "198.51.100.7"
+    monkeypatch.setattr(server, "ON_RENDER", True)
+    assert server.address_of(Request) == "203.0.113.5"
 
 
 def test_other_sites_cannot_connect():
