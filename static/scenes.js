@@ -394,7 +394,22 @@ function drawSkull({ box, oval }, x, y) {
   box(OUTLINE, x + 16, y - 12, 1, 2);
 }
 
-// The PKers have won: they dance on a heap of loot outside the bank, while the
+// A stack of coins standing at x, y. None of them sit quite straight.
+function drawCoins({ oval, box }, x, y, count, seed) {
+  for (let i = 0; i < count; i++) {
+    const left = Math.round(x) - 8 + [0, 1, 0, -1, 0, 0, 1][(i * 3 + seed) % 7];
+    const top = Math.round(y) - 7 - i * 4;
+    oval("#5e430c", left - 1, top - 1, 18, 10); // Edge
+    oval("#b98a1c", left, top + 2, 16, 6);
+    box("#e0b83a", left + 3, top + 5, 2, 2); // Light down one side
+    oval("#ffd23f", left, top, 16, 6);
+    if (i < count - 1) continue;
+    oval("#c9982a", left + 3, top + 1, 10, 4); // The face of the top one
+    oval("#ffe98a", left + 4, top + 1, 8, 3);
+  }
+}
+
+// The PKers have won: they dance among stacks of gold outside the bank, while the
 // skillers' graves come up in front and their ghosts drift off. The bank is on
 // fire if it was the dragon that did it.
 function drawPkVictory(canvas, skillers, pkers, t, burning) {
@@ -459,33 +474,47 @@ function drawPkVictory(canvas, skillers, pkers, t, burning) {
     c.globalAlpha = 1;
   }
 
-  // The loot, everything the skillers were carrying
-  const heap = Math.min(width - 20, 110 + pkers.length * 40);
-  const top = ground - 4;
-  oval("#00000060", middle - heap / 2 - 8, top + 26, heap + 16, 18);
-  for (const [color, wide, y, high] of [["#7a5a12", 1, 0, 40], ["#c9982a", 0.96, 2, 35], ["#e0b83a", 0.84, 3, 25]]) oval(color, middle - (heap * wide) / 2, top + y, heap * wide, high);
-  const random = numbers(11);
-  for (let i = 0; i < heap * 0.9; i++) {
-    const angle = random(628) / 100;
-    const far = Math.sqrt(random(100) / 100);
-    const x = Math.round(middle + Math.cos(angle) * far * heap * 0.46);
-    const y = Math.round(top + 19 + Math.sin(angle) * far * 16);
-    box("#97761a", x, y + 1, 5, 2);
-    box(Math.sin(t * 3 + i * 1.3) > 0.96 ? "#ffffff" : random(3) ? "#ffd23f" : "#ffe98a", x, y, 5, 2);
-  }
-  // Runes, a gem or two and a cooked fish in among it
-  const loot = ["law rune", "nature rune", "fire rune", "cooked"];
-  loot.forEach((name, i) => c.drawImage(picture(name), Math.round(middle + (i - 1.5) * heap * 0.24 - 10), top + 16 + (i % 2) * 5, 20, 20));
-
-  // The PKers on top
+  // Stacks of gold behind and beside the PKers, who dance on the ground among
+  // them, with lower ones in front
+  const feet = ground + 16;
+  const crowd = pkers.length * 46;
+  const span = Math.min(width - 12, crowd + 170);
+  backdrop(c, "gold behind " + pkers.length, width, height, (p) => {
+    p.oval("#00000060", middle - span / 2 - 6, ground - 4, span + 12, 34);
+    for (const [row, base] of [ground + 2, ground + 9].entries()) {
+      for (let i = 0, x = middle - span / 2 + 10 + row * 9; x <= middle + span / 2 - 10; i++, x += 18) {
+        const out = Math.abs(x - middle) - crowd / 2;
+        if (row && out < 6) continue; // Room to dance
+        // Tallest just beside them, and lower towards the ends
+        const tall = out < 0 ? 9 : 17 - out / 6;
+        drawCoins(p, x, base, Math.max(3, Math.round(tall - row * 4 + ((i * 7 + row * 3) % 5) - 2)), i + row);
+      }
+    }
+  });
   pkers.forEach((outfit, i) => {
     const x = Math.round(middle + (i - (pkers.length - 1) / 2) * 46 - 16);
     const jump = Math.abs(Math.sin(t * 4.2 + i * 1.1)) * 14;
-    const y = Math.round(top - 28 - jump);
-    oval("#00000050", x + 5 + jump / 6, top + 14, 22 - jump / 3, 6);
+    const y = Math.round(feet - 45 - jump);
+    oval("#00000050", x + 5 + jump / 6, feet - 3, 22 - jump / 3, 6);
     drawPerson(c, spriteOf(outfit, "down", jump > 5 ? (i % 2 ? 0.5 : 1.5) : null, true), x, y);
     drawSkull({ box, oval }, x, y);
   });
+  backdrop(c, "gold in front " + pkers.length, width, height, (p) => {
+    for (let i = 0, x = middle - span / 2 + 16; x <= middle + span / 2 - 16; i++, x += 21) {
+      const beside = Math.abs(x - middle) > crowd / 2;
+      drawCoins(p, x, ground + 24 + (i % 2) * 5, (beside ? 4 : 1) + ((i * 5) % 3), i);
+    }
+  });
+  // Glints, here and there
+  for (let i = 0; i < 16; i++) {
+    const shine = Math.sin(t * 3 + i * 2.4);
+    if (shine < 0.8) continue;
+    const side = i % 2 ? 1 : -1;
+    const x = Math.round(middle + side * (crowd / 2 + 8 + ((i * 29) % Math.max(1, Math.round((span - crowd) / 2 - 20)))));
+    const y = ground + 8 - ((i * 11) % 34);
+    box("#ffffff", x - 2, y, 5, 1);
+    box("#ffffff", x, y - 2, 1, 5);
+  }
 
   // A grave for each skiller, one after another, and then their ghosts
   const each = 40;
