@@ -104,6 +104,7 @@ const TRAPDOOR_LETTERS = "xyzuvw"; // On the map
 const BELL_LETTER = "G";
 const TABLE_LETTER = "a";
 const TAKEN_OVER = 4001; // As in server.py
+const UPDATING = 4002; // The server is stopping, usually for a new version
 
 let socket = null;
 let game = null; // Set while in a lobby
@@ -158,6 +159,10 @@ function connect(request) {
     if (socket !== ws) return; // Already left
     socket = null;
     if (event.code === TAKEN_OVER) refused = "You are playing in another tab now.";
+    if (event.code === UPDATING) {
+      refused = "The game is restarting...";
+      getUpdate();
+    }
     if (refused) {
       lostAt = null;
       if (request.type === "rejoin" || game) keepSeat(null);
@@ -179,6 +184,25 @@ function connect(request) {
     lostAt = null;
     showMenu(was ? "You lost connection to the lobby." : "Could not reach the server.");
   });
+}
+
+// Loads the new version once it answers. Lobbies do not outlive the old one.
+const UPDATED = "The game just restarted, which closed every lobby. Create a new one to carry on.";
+async function getUpdate() {
+  for (let tries = 0; tries < 40; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    if (socket) return; // Already in a new lobby
+    const answer = await fetch("/", { cache: "no-store" }).catch(() => null);
+    if (!answer?.ok || socket) continue;
+    sessionStorage.setItem("updated", "yes");
+    location.replace("/");
+    return;
+  }
+  $("menu-message").textContent = "Could not reach the server.";
+}
+if (sessionStorage.getItem("updated")) {
+  sessionStorage.removeItem("updated");
+  $("menu-message").textContent = UPDATED;
 }
 
 function send(message) {

@@ -11,7 +11,7 @@ python server.py
 
 Open http://localhost:8780, enter a name and create a lobby. To add players, send them the invite link, which ends in `?lobby=CODE`, or open more tabs and join with the code. The server only listens on this computer.
 
-It also runs on Render, as set out in `render.yaml`. There it listens to everyone, on the port Render gives it.
+It also runs on Render, as set out in `render.yaml`. There it listens to everyone, on the port Render gives it. Pushing to `main` restarts it, which closes every lobby and tells the players so, unless only the tests or this file changed.
 
 ## How it plays
 

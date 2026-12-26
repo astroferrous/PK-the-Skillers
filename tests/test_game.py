@@ -8,7 +8,7 @@ from aiohttp.test_utils import TestClient, TestServer
 sys.path.insert(0, str(Path(__file__).parents[1]))
 from game import MAX_ENERGY, MAX_PLAYERS, GameError, GameMap, Lobbies, Lobby
 import server
-from server import TAKEN_OVER, make_app
+from server import TAKEN_OVER, UPDATING, make_app
 
 
 def small_map(*rows):
@@ -229,6 +229,27 @@ def test_who_can_reach_the_server_and_whose_word_it_takes(monkeypatch):
     assert not server.ON_RENDER and server.address_of(Request) == "198.51.100.7"
     monkeypatch.setattr(server, "ON_RENDER", True)
     assert server.address_of(Request) == "203.0.113.5"
+
+
+def test_everyone_is_told_when_the_server_stops():
+    async def scenario():
+        client = TestClient(TestServer(make_app()))
+        await client.start_server()
+        sockets = [await client.ws_connect("/play") for _ in range(3)]
+        await sockets[0].send_json({"type": "create", "name": "A"})
+        await next_of(sockets[0], "welcome")
+
+        async def ending(ws):
+            while (last := await ws.receive()).type.name == "TEXT":
+                pass
+            return last.data
+
+        async with asyncio.timeout(5):
+            codes, _ = await asyncio.gather(asyncio.gather(*map(ending, sockets)), client.server.close())
+        assert codes == [UPDATING] * 3
+        await client.close()
+
+    asyncio.run(scenario())
 
 
 def test_other_sites_cannot_connect():

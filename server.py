@@ -24,6 +24,7 @@ TRIES = web.AppKey("tries", dict)
 
 ON_RENDER = os.environ.get("RENDER") == "true"  # Render, our host, sets this itself.
 TAKEN_OVER = 4001  # Tells a page that its player has moved to another one
+UPDATING = 4002  # Tells a page that the server is stopping, usually for a new version
 MAX_CONNECTIONS = 500
 MAX_CONNECTIONS_EACH = 20  # Per address, so one household can still play together
 
@@ -243,6 +244,11 @@ async def ticking(app):
     task.cancel()
 
 
+async def say_goodbye(app):
+    # Render has the new version running before it stops this one.
+    await asyncio.gather(*(client.ws.close(code=UPDATING) for client in list(app[CLIENTS])), return_exceptions=True)
+
+
 async def index(request):
     return web.FileResponse(STATIC / "index.html")
 
@@ -257,6 +263,7 @@ def make_app():
     app[CLIENTS] = set()
     app[TRIES] = {}
     app.cleanup_ctx.append(ticking)
+    app.on_shutdown.append(say_goodbye)
     app.on_response_prepare.append(always_check_for_updates)
     app.router.add_get("/", index)
     app.router.add_get("/play", play)

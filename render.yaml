@@ -11,3 +11,7 @@ services:
     startCommand: python server.py
     healthCheckPath: /
     autoDeployTrigger: commit
+    buildFilter:
+      ignoredPaths: # Nothing the game runs on, so not worth closing lobbies for
+        - "*.md"
+        - tests/**
