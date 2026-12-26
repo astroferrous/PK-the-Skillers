@@ -1228,6 +1228,10 @@ def test_ice_barrage_in_the_lobby_is_only_for_show(monkeypatch):
     put(a, 22, 18)
     put(b, 24, 18)
     put(c, 6, 9)
+    lobby.freeze(a)
+    assert not lobby.casts and lobby.state_for(a)["you"]["barrage"] is None  # Not without the staff
+    for p in (a, b):
+        p.gear = {"weapon": "staff", "shield": None, "cape": 0}
     looks = lambda: {p["id"]: p["frozen"] for p in lobby.state_for(c)["players"]}
     assert [t["id"] for t in lobby.state_for(a)["you"]["barrage"]["targets"]] == [b.id]
     lobby.freeze(a)
@@ -1483,13 +1487,13 @@ def test_claw_specs_are_only_for_fun_in_the_lobby():
     put(b, 24, 18)
     put(c, 6, 9)
     look = lambda: {p["id"]: p["emote"] and p["emote"]["kind"] for p in lobby.state_for(c)["players"]}
-    lobby.claw_spec(a, b.id)
+    lobby.spec(a, b.id)
     assert a.following is None  # Not without the claws
     a.gear = {"weapon": "claws", "shield": None, "cape": 0}
     for bad in (None, a.id, 99, "2", []):
-        lobby.claw_spec(a, bad)
+        lobby.spec(a, bad)
         assert a.specing is None
-    lobby.claw_spec(a, b.id)
+    lobby.spec(a, b.id)
     lobby.follow(b, a.id)  # Which would otherwise start a dance
     b.following = None
     for _ in range(10):
@@ -1505,7 +1509,7 @@ def test_claw_specs_are_only_for_fun_in_the_lobby():
     for _ in range(6):
         lobby.tick()
     assert not lobby.specs and not any(look().values()) and a.specing is None and a.following is None
-    lobby.claw_spec(a, b.id)
+    lobby.spec(a, b.id)
     lobby.tick()
     assert lobby.specs
     # Going elsewhere or only following calls it off.
@@ -1513,14 +1517,14 @@ def test_claw_specs_are_only_for_fun_in_the_lobby():
         put(a, 18, 18)
         lobby._stand_still(a)
         lobby.specs.clear()
-        lobby.claw_spec(a, b.id)
+        lobby.spec(a, b.id)
         change()
         for _ in range(30):
             lobby.tick()
             assert not lobby.specs
     lobby.join("P4")
     lobby.start(lobby.players[lobby.host])
-    lobby.claw_spec(a, c.id)
+    lobby.spec(a, c.id)
     lobby.tick()
     assert a.specing is None and not lobby.specs and lobby.state_for(a)["specs"] == []
 
@@ -1531,7 +1535,7 @@ def test_a_claw_spec_catches_someone_once_they_stop():
     a.gear = {"weapon": "claws", "shield": None, "cape": 0}
     put(a, 18, 18)
     put(b, 20, 18)
-    lobby.claw_spec(a, b.id)
+    lobby.spec(a, b.id)
     lobby.walk(b, 30, 18)
     for _ in range(9):
         lobby.tick()
@@ -1680,3 +1684,25 @@ def test_jads_attack_is_only_seen_from_near_him():
     lobby.tick()
     assert lobby.state_for(a)["boss"]["attack"]["on"] == [{"id": a.id, "blocked": None}]
     assert lobby.state_for(far)["boss"]["attack"] is None
+
+
+@pytest.mark.parametrize("weapon, hits", [("claws", 4), ("dds", 2), ("voidwaker", 1)])
+def test_each_weapon_has_a_spec_of_its_own(weapon, hits):
+    lobby = Lobby("TEST", MAP)
+    a, b = lobby.join("A"), lobby.join("B")
+    put(a, 18, 18)
+    put(b, 19, 18)
+    for other in (None, "whip", "staff"):
+        a.gear = {"weapon": other, "shield": None, "cape": 0}
+        lobby.spec(a, b.id)
+        assert a.specing is None
+    a.gear = {"weapon": weapon, "shield": None, "cape": 0}
+    lobby.spec(a, b.id)
+    lobby.tick()
+    (spec,) = lobby.state_for(b)["specs"]
+    assert spec["kind"] == a.emote == weapon and len(spec["hits"]) == hits
+    for _ in range(game.SPEC_LENGTH):
+        lobby.tick()
+    assert a.emote is None and not lobby.specs and b.alive
+    if weapon == "voidwaker":
+        assert all(game.SPECS[weapon]()[0] > 0 for _ in range(200))

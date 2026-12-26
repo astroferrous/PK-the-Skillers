@@ -221,8 +221,9 @@ function drawHat({ box, oval, round, poly, line }, { hat, hatMain: main, hatTrim
 
 // Sprites leave room round a 32 by 48 person for tall hats, long strides and
 // raised weapons. Draw them with drawPerson, which allows for it.
-const ROOM_LEFT = 14;
+const ROOM_LEFT = 30;
 const ROOM_TOP = 30;
+const ROOM_BELOW = 24; // Only when acting something out
 const STEPS = 8; // Pictures in one full stride of two steps
 
 // A person with their feet at the bottom. dir: "down", "up", "left" or
@@ -430,7 +431,8 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       weaponInFront = () => holding(i, [x, y], true); // Over any hat, so it goes on last
     } else if (s.weapon && i === right) {
       const { lean, leanSide = lean, ahead = 0 } = GEAR[s.weapon];
-      drawWeapon(tools, s.weapon, x + (side && !gripped ? ahead + (i ? 2 : 0) : 0), tip, side || i ? 1 : -1, side ? leanSide : lean);
+      const tilt = pose.lean ?? (side ? leanSide : lean);
+      drawWeapon(tools, s.weapon, x + (side && !gripped ? ahead + (i ? 2 : 0) : 0), tip, side || i ? 1 : -1, tilt);
       if (!back) fingers(x, tip); // Round it
       if (gripped && !back) fingers(...gripArm(1 - i)[2]);
     }
@@ -822,7 +824,7 @@ function poseSprite(outfit, name, frame, pose) {
   const key = [outfit, name, frame, pose.dir].join("|");
   if (!sprites.has(key)) {
     if (sprites.size > 2000) sprites.clear();
-    const canvas = newCanvas(32 + 2 * ROOM_LEFT, 48 + ROOM_TOP);
+    const canvas = newCanvas(32 + 2 * ROOM_LEFT, 48 + ROOM_TOP + ROOM_BELOW);
     drawBody(canvas, styleOf(outfit), pose.dir ?? "down", null, false, pose);
     sprites.set(key, canvas);
   }

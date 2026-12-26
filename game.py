@@ -98,7 +98,7 @@ AWAY_IN_GAME = ticks(60)
 AWAY_IN_LOBBY = ticks(15)
 EMOTE_LENGTH = ticks(6)
 CAST_LENGTH = 3  # Ticks that casting ice barrage shows
-SPEC_LENGTH = 2  # Ticks that a claw spec takes to act out
+SPEC_LENGTH = 2  # Ticks that a special attack takes to act out
 SPLASH_CHANCE = 0.2  # How often ice barrage misses
 BOTS_ALONE = ticks(12)  # Discussion time once only bots are left
 LAST_WORDS = 4  # Ticks a visitor stays once you have dealt with them
@@ -338,7 +338,7 @@ class Player:
     errand: tuple | None = None  # What to do on arrival, and to which tile
     path: deque = field(default_factory=deque)
     following: int | None = None  # The id of the player they walk after
-    specing: int | None = None  # And whom they will claw on getting there, for fun in the lobby
+    specing: int | None = None  # And whom they will use their special attack on getting there, for fun in the lobby
     steps: list = field(default_factory=list)  # Tiles crossed in the last tick
     running: bool = True
     energy: float = MAX_ENERGY
@@ -403,11 +403,12 @@ class Cast:
 
 @dataclass
 class Spec:
-    """A dragon claw special attack, which is only for show."""
+    """A special attack, which is only for show."""
 
     id: str
     by: int
     target: int
+    kind: str  # The weapon
     hits: list
     at: int  # The tick
 
@@ -420,6 +421,15 @@ def claw_hits():
     most = random.randint(16, 48)
     left = [[most, most // 2, most // 4, most // 4 + 1], [most, most // 2, most // 2 + 1], [most, most + 1], [most + 8]][first]
     return [0] * first + left
+
+
+# The weapons with a special attack for fun, and how hard each hits. How they
+# look is in static/emotes.js.
+SPECS = {
+    "claws": claw_hits,
+    "dds": lambda: [random.randint(1, 48) if random.random() < 0.8 else 0 for _ in range(2)],
+    "voidwaker": lambda: [random.randint(35, 105)],  # Which never misses
+}
 
 
 @dataclass
@@ -500,7 +510,7 @@ class Lobby:
         self.boss_slain = False
         self.bodies = []
         self.casts = []  # The latest ice barrages
-        self.specs = []  # And claw specs
+        self.specs = []  # And special attacks
         self.votes = {}  # Voter id: the id they voted for, or None to skip
         self.meeting = None
         self.found = None  # Who found which body, if that is what the meeting is about
@@ -825,9 +835,9 @@ class Lobby:
         """The skillers a PKer could cast ice barrage on, nearest first.
 
         It only has to see them, so counters do not get in the way. In the lobby,
-        anyone can cast it on anyone, just for show.
+        anyone with the ancient staff can cast it on anyone, just for show.
         """
-        fun = self.phase == "lobby"
+        fun = self.phase == "lobby" and player.gear["weapon"] == "staff"
         if not self.settings["freezeTime"] or not (fun or (self._can_act(player) and player.imposter)):
             return []
         sight = self.sight(player)
@@ -927,9 +937,9 @@ class Lobby:
         player.task = None
         player.at_table = player.at_orb = player.at_bank = False
 
-    def claw_spec(self, player, target_id):
-        """Run up to someone and claw them, in the lobby. It does nothing to them."""
-        if self.phase != "lobby" or player.gear["weapon"] != "claws":
+    def spec(self, player, target_id):
+        """Run up to someone and use a special attack, in the lobby. It does nothing to them."""
+        if self.phase != "lobby" or player.gear["weapon"] not in SPECS:
             return
         self.follow(player, target_id)
         if player.following is not None and player.following == target_id:
@@ -938,10 +948,11 @@ class Lobby:
     def _tick_specs(self):
         self.specs = [spec for spec in self.specs if self.tick_count - spec.at < SPEC_LENGTH]
         for player in self.players.values():
-            if player.specing is None or player.emote == "claws":
+            if player.specing is None or player.emote in SPECS:
                 continue
             target = self.players.get(player.specing)
-            if target is None or player.gear["weapon"] != "claws":
+            weapon = player.gear["weapon"]
+            if target is None or weapon not in SPECS:
                 player.specing = None
                 continue
             if player.following is not None:
@@ -955,8 +966,8 @@ class Lobby:
             dx, dy = target.x - player.x, target.y - player.y
             if dx or dy:
                 player.facing = ((dx > 0) - (dx < 0), 0) if dx else (0, (dy > 0) - (dy < 0))
-            player.emote, player.emote_at = "claws", self.tick_count
-            self.specs.append(Spec(f"{self.tick_count}-{player.id}", player.id, target.id, claw_hits(), self.tick_count))
+            player.emote, player.emote_at = weapon, self.tick_count
+            self.specs.append(Spec(f"{self.tick_count}-{player.id}", player.id, target.id, weapon, SPECS[weapon](), self.tick_count))
 
     def do_emote(self, player, kind):
         """Act something out, for anyone who can see. Moving cuts it short."""
@@ -1716,7 +1727,7 @@ class Lobby:
             # As people are drawn, sideways unless they go straight up or down
             player.facing = ((bx > ax) - (bx < ax), 0) if bx != ax else (0, (by > ay) - (by < ay))
             player.x, player.y = player.steps[-1]
-        if player.steps or self.tick_count - player.emote_at >= {"barrage": CAST_LENGTH, "claws": SPEC_LENGTH}.get(player.emote, EMOTE_LENGTH):
+        if player.steps or self.tick_count - player.emote_at >= {"barrage": CAST_LENGTH, **dict.fromkeys(SPECS, SPEC_LENGTH)}.get(player.emote, EMOTE_LENGTH):
             player.emote = None
         endless = self.settings["imposterEnergy" if player.imposter else "energy"] and self.phase == "play"
         if endless or not player.alive:
@@ -1786,7 +1797,7 @@ class Lobby:
                     "ghost": sees_all and not p.alive,
                     "emote": {"kind": p.emote, "ticks": self.tick_count - p.emote_at} if p.emote else None,
                     "prayer": p.prayer,
-                    "facing": p.facing if p.emote == "claws" else None,
+                    "facing": p.facing if p.emote in SPECS else None,
                     "frozen": p.frozen > 0 or p.iced > 0,
                     "swung": p.swung == self.tick_count and self.boss is not None,
                 }
@@ -1803,7 +1814,7 @@ class Lobby:
                 for cast in self.casts
                 if sees_all or (cast.x, cast.y) in sight
             ],
-            "specs": [{"id": spec.id, "by": spec.by, "target": spec.target, "hits": spec.hits} for spec in self.specs] if self.phase == "lobby" else [],
+            "specs": [{"id": spec.id, "by": spec.by, "target": spec.target, "kind": spec.kind, "hits": spec.hits} for spec in self.specs] if self.phase == "lobby" else [],
             "visitors": [
                 {"id": p.id, "kind": p.visitor.view()["kind"], "x": p.visitor_tile[0], "y": p.visitor_tile[1]}
                 for p in self.players.values()
@@ -1842,7 +1853,7 @@ class Lobby:
                     "seconds": seconds(player.freeze_wait),
                     "targets": [{"id": p.id, "name": p.name} for p in self.freeze_targets(player)],
                 }
-                if self.settings["freezeTime"] and (self.phase == "lobby" or (player.imposter and self._can_act(player)))
+                if self.settings["freezeTime"] and ((self.phase == "lobby" and player.gear["weapon"] == "staff") or (player.imposter and self._can_act(player)))
                 else None,
                 "frozen": seconds(player.frozen),
                 "canFight": self.boss_in_reach(player) and not player.fighting,

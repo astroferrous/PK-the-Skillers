@@ -58,7 +58,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - The world map (W) fills the screen, with every building named, your next steps and where you are. Click it to walk. It never shows anyone else. In a meeting it only shows the rooms, and where you were when it was called.
 - Sound can be muted (M) or turned down with the slider. The browser remembers both. Footsteps, emotes, kills, repairs and teleblocks get quieter with distance, and cannot be heard from far away. You only hear people you can see, so that sounds give nothing away. Alarms, the bell and the dragon reach everyone.
 
-In the lobby, everyone can pick an outfit that nobody else is wearing or design their own, do any of the tasks for fun, use the trapdoors and cast ice barrage on each other (Z for the nearest, or right-click someone), which only looks real there. Anyone wielding the dragon claws can also right-click someone to run up and claw spec them. Those do not count towards the game.
+In the lobby, everyone can pick an outfit that nobody else is wearing or design their own, do any of the tasks for fun, use the trapdoors and, with the ancient staff, cast ice barrage on each other (Z for the nearest, or right-click someone), which only looks real there. With the dragon claws, dragon dagger or voidwaker, right-click someone and choose Spec to run up and use its special attack on them, also only for show. Those do not count towards the game.
 
 ### Lobby settings
 

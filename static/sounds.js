@@ -195,6 +195,19 @@ const SOUNDS = {
       tone("sawtooth", 420, 160, at + 0.03, 0.08, 0.05);
     }
   },
+  dds({ noise, tone }) {
+    for (const at of [0.24, 0.65]) {
+      noise("highpass", 3500, 6500, at, 0.09, 0.3);
+      tone("triangle", 900, 300, at + 0.02, 0.1, 0.12);
+      noise("lowpass", 800, 250, at + 0.05, 0.08, 0.4);
+    }
+  },
+  voidwaker({ noise, tone }) {
+    tone("sawtooth", 90, 420, 0, 0.6, 0.08, 0.3);
+    noise("highpass", 6000, 1200, 0.62, 0.18, 0.4);
+    noise("lowpass", 900, 80, 0.66, 0.7, 0.9);
+    tone("sawtooth", 240, 40, 0.62, 0.5, 0.18);
+  },
   barrage({ noise, tone }) {
     noise("highpass", 2500, 7000, 0, 0.35, 0.16);
     for (const [i, note] of [1568, 2093, 2637, 3136].entries()) tone("triangle", note, note * 0.97, 0.12 + i * 0.05, 0.3, 0.09);
@@ -473,9 +486,9 @@ function soundsFor(before, state, id) {
       if (!before.casts.some((c) => c.id === cast)) from(splash ? "splash" : "barrage", "barrage", [[x, y]]);
     }
   }
-  for (const { id: spec, target } of state.specs) {
+  for (const { id: spec, target, kind } of state.specs) {
     const at = state.players.find((p) => p.id === target);
-    if (at && !before.specs.some((s) => s.id === spec)) from("claws", "blow", [[at.x, at.y]]);
+    if (at && !before.specs.some((s) => s.id === spec)) from(kind, "blow", [[at.x, at.y]]);
   }
   if (phase === before.phase && you.trapdoorWait > was.trapdoorWait) heard.push("trapdoor");
   const parts = (y) => y.tasks.reduce((sum, t) => sum + t.done, 0);

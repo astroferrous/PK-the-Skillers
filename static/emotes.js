@@ -87,13 +87,39 @@ const POSES = {
     const [a, b] = t < 0.12 ? [0, 0] : t < 0.3 ? [1, 0] : t < 0.5 ? [0, 1] : t < 0.58 ? [0, 0] : t < 0.72 ? [1, 1] : t < 0.8 ? [0, 0] : [1, 1];
     return { dir, arms: [a, b].map((on) => (on ? low : high)), reach: [a, b].map((on) => (on ? down : up)), bob: a && b ? 2 : 0, lift: t > 0.5 && !(a && b) ? 4 : 0, over: true };
   },
+  // Two quick stabs with the dagger. lean: which way a weapon points then, as in gear.js.
+  dds(t, dir) {
+    const out = (t > 0.18 && t < 0.4) || (t > 0.52 && t < 0.78);
+    const main = dir === "up" ? (out ? [1, 14, 6, 5] : [0, 23, -1, 27]) : out ? [3, 26, 13, 31] : [1, 22, 1, 16];
+    return withRight(dir, main, out ? [[7, 1], [14, 2]] : [[-5, 4], [-1, 5]], {
+      lean: { up: 5, down: out ? 180 : 165 }[dir] ?? (out ? 92 : 80),
+      bob: out ? 1 : 0,
+    });
+  },
+  // The voidwaker held high, then brought down as the lightning strikes
+  voidwaker(t, dir) {
+    const down = t > 0.5;
+    const main = !down ? [1, 12, 4, 3] : dir === "up" ? [-0.5, 22, -2, 28] : [3, 25, 12, 29];
+    return withRight(dir, main, down ? [[6, 3], [12, 6]] : [[8, -3], [12, -11]], {
+      lean: (down ? { up: 60, down: 176 }[dir] ?? 108 : { up: 8, down: 8 }[dir] ?? -8) + (down ? 0 : Math.round(t * 20) % 2 ? 3 : 0),
+      bob: down ? 2 : 0,
+      lift: !down && t > 0.3 ? 4 : 0,
+    });
+  },
   sneak: (t) => ({ dir: t < 0.5 ? "right" : "left", bob: 1 }),
   flip: (t) => ({ ...POSES.spin(t), lift: 12 * Math.sin(Math.PI * t) }),
   drink: (t) => ({ arms: [REST, [2, 23, 14, t < 0.7 ? 16 : 24]], head: [0, t < 0.7 ? -1 : 0], over: true }),
   sway: (t) => ({ arms: [[1, 20, -2, 21 + 3 * wave2(t)], [1, 20, -2, 21 - 3 * wave2(t)]], head: [2 * wave2(t), 0] }),
 };
-const SPEC_SECONDS = 1.2; // For a claw spec, as SPEC_LENGTH in game.py
-const SLASHES = [0.12, 0.3, 0.58, 0.8]; // When each of its four lands, out of 1
+const SPEC_SECONDS = 1.2; // For a special attack, as SPEC_LENGTH in game.py
+// When each hit of one lands, out of 1, by the weapon
+const SPEC_HITS = { claws: [0.12, 0.3, 0.58, 0.8], dds: [0.2, 0.54], voidwaker: [0.52] };
+// A pose with one arm moving, the one with the weapon in it
+function withRight(dir, main, reach, more) {
+  const i = dir === "up" || dir === "left" ? 1 : 0;
+  const pair = (one, other) => (i ? [other, one] : [one, other]);
+  return { dir, arms: pair(main, REST), reach: pair(reach, [[1, 7], [2, 14]]), over: true, ...more };
+}
 const POSE_SPEED = { bow: 0.4, think: 0.6, spin: 1.6, flip: 1.2, pray: 0.5, sneak: 0.6, sway: 0.6, dance: 1.2, drink: 0.6 }; // Goes a second
 
 const poseName = (outfit, kind) => (kind === "cape" ? (capeOf(outfit)?.pose ?? "cheer") : kind);
@@ -102,7 +128,7 @@ const poseName = (outfit, kind) => (kind === "cape" ? (capeOf(outfit)?.pose ?? "
 const FRAMES = 12;
 function emoting(outfit, kind, seconds, dir) {
   const name = poseName(outfit, kind);
-  const spec = name === "claws"; // Only once through, and in finer steps
+  const spec = name in SPEC_HITS; // Only once through, and in finer steps
   const frame = spec ? Math.floor(Math.min(0.99, seconds / SPEC_SECONDS) * 50) : Math.floor(((seconds * (POSE_SPEED[name] ?? 1)) % 1) * FRAMES);
   const pose = POSES[name](frame / (spec ? 50 : FRAMES), dir);
   return { sprite: poseSprite(outfit, name, frame, pose), lift: pose.lift ?? 0 };
@@ -178,11 +204,11 @@ function drawAround(c, outfit, kind, seconds, x, y, size) {
 }
 // The red streaks of a claw spec, by someone whose 32 by 48 picture is at x, y.
 // They go on after everyone, so as to show over whoever is being clawed.
-function drawSlashes(c, seconds, x, y, size, dir) {
+function drawClawing(c, seconds, x, y, size, dir) {
   const { line } = pen(c);
   // Three red streaks after each slash, on the side they face
   const [ahead, down] = { left: [-20, 0], right: [20, 0], up: [0, -20], down: [0, 8] }[dir] ?? [0, 8];
-  SLASHES.forEach((at, i) => {
+  SPEC_HITS.claws.forEach((at, i) => {
     const age = (seconds / SPEC_SECONDS - at) / 0.17;
     if (age < 0 || age >= 1) return;
     const see = c.globalAlpha;
@@ -200,6 +226,69 @@ function drawSlashes(c, seconds, x, y, size, dir) {
     }
     c.globalAlpha = see;
   });
+}
+// The dagger's two stabs: a streak forwards, and a flash of its poison
+function drawStabs(c, seconds, x, y, size, dir) {
+  const { line, box } = pen(c);
+  const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir] ?? [0, 1];
+  const see = c.globalAlpha;
+  SPEC_HITS.dds.forEach((at, i) => {
+    const age = (seconds / SPEC_SECONDS - at) / 0.2;
+    if (age < 0 || age >= 1) return;
+    c.globalAlpha = see * (1 - age);
+    const from = [16 + dx * 14 + (dy < 0 ? 11 : dy ? -4 : 0), 23 + dy * 10 + i * 3];
+    const long = 26 * Math.min(1, age * 4);
+    for (const [gap, color, wide] of [[-3, "#fff3b0", 1.2], [0, "#ffffff", 2], [3, "#fff3b0", 1.2]]) {
+      const start = [from[0] + dy * gap + dx * Math.abs(gap), from[1] + dx * gap + dy * Math.abs(gap)];
+      line(color, x + start[0] * size, y + start[1] * size, x + (start[0] + dx * (long - Math.abs(gap))) * size, y + (start[1] + dy * (long - Math.abs(gap))) * size, wide * size);
+    }
+    for (let k = 0; k < 8; k++) {
+      const turn = k * 0.8 + i;
+      const out = 3 + age * 10;
+      box(k % 2 ? "#3fd13a" : "#b6ff8a", x + (from[0] + dx * 26 + Math.cos(turn) * out) * size, y + (from[1] + dy * 26 + Math.sin(turn) * out) * size, 2 * size, 2 * size);
+    }
+  });
+  c.globalAlpha = see;
+}
+// The voidwaker's purple lightning, on whoever it is used on
+function drawVoid(c, seconds, x, y, size) {
+  const { line, box, oval } = pen(c);
+  const t = seconds / SPEC_SECONDS;
+  const see = c.globalAlpha;
+  const at = SPEC_HITS.voidwaker[0];
+  if (t < at) {
+    // It gathers over them
+    for (let i = 0; i < 10; i++) {
+      const turn = i * 2.4 + seconds * 6;
+      const out = (1 - t / at) * 20 + 3;
+      box(i % 2 ? "#e07bff" : "#8a2fd0", x + (16 + Math.cos(turn) * out) * size, y + (-14 + Math.sin(turn) * out * 0.5) * size, 2 * size, 2 * size);
+    }
+    return;
+  }
+  const age = (t - at) / 0.42;
+  if (age >= 1) return;
+  if (age < 0.7) {
+    const random = numbers(Math.floor(age * 9) + 5);
+    c.globalAlpha = see * (1 - age / 0.7);
+    for (const start of [-12, 0, 12]) {
+      const bolt = [[16 + start, -70]];
+      for (let k = 1; k < 7; k++) bolt.push([16 + start * (1 - k / 6) + random(15) - 7, -70 + k * 17]);
+      bolt.push([16, 44]);
+      for (const [color, wide] of [["#5c1784", 5], ["#c04dff", 3], ["#ffe6ff", 1]]) {
+        bolt.slice(1).forEach(([a, b], k) => line(color, x + bolt[k][0] * size, y + bolt[k][1] * size, x + a * size, y + b * size, wide * size * (start ? 0.6 : 1)));
+      }
+    }
+  }
+  c.globalAlpha = see * (1 - age) * 0.5;
+  const wide = 20 + age * 34;
+  oval("#8a2fd0", x + (16 - wide / 2) * size, y + (44 - wide / 6) * size, wide * size, (wide / 3) * size);
+  c.globalAlpha = see * (1 - age);
+  for (let i = 0; i < 18; i++) {
+    const turn = i * 2.4;
+    const out = 6 + age * (14 + (i % 4) * 6);
+    box(["#5c1784", "#c04dff", "#ffd6ff"][i % 3], x + (16 + Math.cos(turn) * out) * size, y + (26 + Math.sin(turn) * out - age * 16) * size, 3 * size, 3 * size);
+  }
+  c.globalAlpha = see;
 }
 // Ice barrage where it lands, over someone whose 32 by 48 picture is at x, y.
 // seconds since then. A block of ice shoots up around all of them, and stays.
