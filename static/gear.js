@@ -17,8 +17,10 @@ function dress(outfit, gear) {
 // Each is drawn in steps along it, from the hand to the tip, and across it, away
 // from you. shape and line take those, and paint them wherever the hand is.
 // lean: how far it tips outwards, in degrees, and leanSide the same seen from
-// the side. ahead: how far in front it is held then. size: of it in the hand. icon: where the hand goes in its
-// 32 by 32 picture, which way it points there, and its size. Or picture draws that.
+// the side. ahead: how far in front it is held then. mirror: a weapon is
+// turned over when seen from the front or back, and a shield from the front. size: of it in the hand. icon: where the hand goes in
+// its 32 by 32 picture, which way it points there, and its size. Or picture draws
+// that.
 const GEAR = {
   dds: {
     lean: 24,
@@ -61,6 +63,7 @@ const GEAR = {
   bow: {
     lean: 32,
     ahead: 3,
+    mirror: true,
     size: 0.85,
     icon: [20.5, 19.5, 45, 0.92],
     // The hand is on the wood, with the string well behind it.
@@ -82,11 +85,11 @@ const GEAR = {
       poly("#7d3034", [22, 23], [30, 28.5], [22, 32], [24, 28]);
       poly("#a84c50", [23, 24.5], [28, 28], [24, 28]);
     },
-    // Out from the hand, over, and down in a wave to the barb
+    // A thin lash: up from the hand, over, down in a wave, and curling up at the barb
     draw({ shape, line }) {
-      const lash = [[2, 0], [6, 3], [6.5, 7], [3, 10], [-2, 10.5], [-6, 9], [-10, 9.5]];
-      lash.slice(1).forEach((to, i) => line(i % 2 ? "#2a201d" : "#8a3438", lash[i], to, 2));
-      shape("#a03c40", [-9, 6.5], [-9, 13], [-15, 9.5]);
+      const lash = [[3, 0], [7, 2], [8.5, 5], [7, 8], [3, 9.5], [-2, 8], [-6, 6], [-10, 6], [-13, 8.5], [-13.5, 12], [-11, 15], [-8, 15.5]];
+      lash.slice(1).forEach((to, i) => line(i % 2 ? "#4a3a36" : "#a23c42", lash[i], to, 1));
+      for (const w of [13.5, 17.5]) line("#a23c42", [-6, 15.5], [-8, w], 1);
       shape("#3a2422", [-4, -1.2], [3, -1.2], [3, 1.2], [-4, 1.2]);
       shape("#6b2a2e", [-5.5, -1.6], [-4, -1.6], [-4, 1.6], [-5.5, 1.6]);
     },
@@ -118,7 +121,7 @@ const GEAR = {
   defender: {
     shield: true, // Though it is held like a dagger
     lean: 28,
-    size: 0.82,
+    size: 0.56,
     icon: [20.5, 11.5, 225, 1],
     draw({ shape, line }) {
       shape("#e03320", [7, -2.6], [13, -2.4], [24, 0], [13, 2.4], [7, 2.6]);
@@ -135,7 +138,7 @@ const GEAR = {
       shape("#2a1512", [5, -1], [7, -1], [7, 1], [5, 1]);
     },
   },
-  elysian: { shield: true, wide: 28, tall: 32, size: 0.72, icon: 0.94, draw({ area }) {
+  elysian: { shield: true, mirror: true, wide: 28, tall: 32, size: 0.86, icon: 0.94, draw({ area }) {
     // A wing: a horn at the top, two fingers behind and a long tail
     area("#2f8fae", [27, 0], [26, 7], [24, 13], [22, 18], [17, 24], [11, 29], [1, 32], [7, 27], [11, 21], [12, 17], [9, 18], [4, 17], [2, 14], [3, 9], [9, 10], [9, 7], [4, 5], [5, 2], [11, 3], [15, 5], [20, 5]);
     area("#17607b", [27, 0], [26, 7], [24, 13], [22, 18], [17, 24], [11, 29], [1, 32], [12, 25], [18, 17], [22, 8]);
@@ -162,12 +165,13 @@ function drawWeapon({ poly, line }, key, x, y, way, lean = GEAR[key].lean, size 
   });
 }
 
-// A shield with its middle at x, y. thin squeezes it, for seeing it from the side.
+// A shield with its middle at x, y. thin squeezes it, for seeing it from the side,
+// and turns it over if negative.
 function drawShield({ poly, line, box }, key, x, y, thin = 1, size = GEAR[key].size ?? 1) {
   const { wide, tall = 17 } = GEAR[key];
   const [left, top] = [x - (wide * thin * size) / 2, y - (tall * size) / 2];
   GEAR[key].draw({
-    block: (color, a, b, w, h) => box(color, left + a * thin * size, top + b * size, Math.max(1, w * thin * size), h * size),
+    block: (color, a, b, w, h) => box(color, left + (thin < 0 ? a + w : a) * thin * size, top + b * size, Math.max(1, w * Math.abs(thin) * size), h * size),
     area: (color, ...points) => poly(color, ...points.map(([a, b]) => [left + a * thin * size, top + b * size])),
     scratch: (color, a, b, c, d) => line(color, left + a * thin * size, top + b * size, left + c * thin * size, top + d * size, size > 1.2 ? 2 : 1),
   });

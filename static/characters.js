@@ -399,17 +399,20 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   };
   // ----- Weapon in the right hand, and shield on the left arm -----
   const right = back || flipped ? 1 : 0;
-  const holding = (i, [x, y]) => {
+  let weaponInFront = () => {};
+  const holding = (i, [x, y], inFront = false) => {
     const tip = Math.round(y);
-    if (s.weapon && i === right) {
-      const { lean, leanSide = lean, ahead = 0 } = GEAR[s.weapon];
-      drawWeapon(tools, s.weapon, x + (side ? ahead + (i ? 2 : 0) : 0), tip, side || i ? 1 : -1, side ? leanSide : lean);
+    if (s.weapon && i === right && front && !inFront) {
+      weaponInFront = () => holding(i, [x, y], true); // Over any hat, so it goes on last
+    } else if (s.weapon && i === right) {
+      const { lean, leanSide = lean, ahead = 0, mirror } = GEAR[s.weapon];
+      drawWeapon(tools, s.weapon, x + (side ? ahead + (i ? 2 : 0) : 0), tip, (side || i ? 1 : -1) * (mirror && !side ? -1 : 1), side ? leanSide : lean);
       if (!back) round(s.hands.includes("loves") ? (s.glove ?? s.shoe) : skin, Math.round(x) - 2, tip - 1, 4, 3, 1); // Fingers round it
     }
     if (s.shield && i !== right && GEAR[s.shield].lean) {
       drawWeapon(tools, s.shield, x + (side && i ? 2 : 0), tip, side || i ? 1 : -1, side ? 60 : GEAR[s.shield].lean);
       if (!back) round(s.hands.includes("loves") ? (s.glove ?? s.shoe) : skin, Math.round(x) - 2, tip - 1, 4, 3, 1);
-    } else if (s.shield && i !== right) drawShield(tools, s.shield, side ? x + (i ? 3 : 1) : x + (i ? 1 : -1), y - 4, side ? 0.7 : 1);
+    } else if (s.shield && i !== right) drawShield(tools, s.shield, side ? x + (i ? 3 : 1) : x + (i ? 1 : -1), y - 4, side ? 0.7 : front && GEAR[s.shield].mirror ? -1 : 1);
   };
   // Whether an arm or leg is on the far side of the body
   const behind = (forward, i) => (side ? i === 1 : (front ? forward : -forward) < -0.01);
@@ -763,7 +766,10 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   if (pose.over && front) {
     c.translate(-Math.round(nodX), -bob - Math.round(nodY));
     nearArms();
+    c.translate(Math.round(nodX), bob + Math.round(nodY));
   }
+  c.translate(-Math.round(nodX), -bob - Math.round(nodY));
+  weaponInFront();
   c.restore();
   outline(canvas);
 }
