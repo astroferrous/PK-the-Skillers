@@ -489,6 +489,7 @@ def test_random_games_never_leak_or_get_stuck(batch):
                     lobby.go_and_do(p, random.choice(["task", "report", "bell", "repair", "trapdoor"]), *random.choice(open_tiles + [lobby.map.bell]))
                     lobby.start_sabotage(p, random.choice(["lights", "dragon", "teleblock"]), random.choice(list(lobby.map.doors)))
                     lobby.look_at_table(p, random.random() < 0.8)
+                    lobby.look_into_orb(p, random.random() < 0.5)
                     lobby.repair(p)
                 elif roll < 0.70:
                     lobby.click_task(p, random.choice([0, 1, 2, 5, "melee", "net", "pot", "jump", "chop", "heat", "hammer", "feed", None]))
@@ -1028,3 +1029,35 @@ def test_a_meeting_leaves_everyone_where_they_were_until_it_is_over():
         lobby.tick()
         me = next(p for p in lobby.state_for(a)["players"] if p["id"] == a.id)
         assert lobby.phase == "meeting" and (me["x"], me["y"]) == was
+
+
+def test_the_magic_ball_shows_who_is_alive():
+    lobby, (imp, a, b, c, d) = started()
+    here = lobby.map.path_beside(MAP.spawns[0], MAP.orbs[0])[-1]
+    put(a, *here)
+    for p, x in ((imp, 6), (b, 7), (c, 8), (d, 9)):
+        put(p, x, 9)
+    lobby.look_into_orb(b, True)  # Nowhere near it
+    assert lobby.state_for(b)["you"]["vitals"] is None and not lobby.state_for(b)["you"]["canOrb"]
+    assert lobby.state_for(a)["you"]["canOrb"] and lobby.state_for(a)["you"]["vitals"] is None
+    lobby.look_into_orb(a, True)
+    assert [v["alive"] for v in lobby.state_for(a)["you"]["vitals"]] == [True] * 5
+    lobby.kill(imp)
+    dead = [p for p in (b, c, d) if not p.alive]
+    assert len(dead) == 1
+    seen = lobby.state_for(a)["you"]["vitals"]
+    # Who, but nothing about where, or who did it
+    assert [v for v in seen if not v["alive"]] == [{"id": dead[0].id, "alive": False}]
+    # Nobody else is told, and neither is the rest of the page.
+    assert lobby.state_for(imp)["you"]["vitals"] is None
+    assert not any(r["out"] or r["imposter"] for r in lobby.state_for(a)["roster"])
+    lobby.walk(a, 24, 18)
+    assert lobby.state_for(a)["you"]["vitals"] is None  # Walking off ends it.
+    put(a, *here)
+    lobby.look_into_orb(a, True)
+    lobby._call_meeting("Test")
+    assert lobby.state_for(a)["you"]["vitals"] is None
+    lobby._resume()
+    put(dead[0], *here)
+    lobby.look_into_orb(dead[0], True)  # Ghosts can see for themselves.
+    assert lobby.state_for(dead[0])["you"]["vitals"] is None

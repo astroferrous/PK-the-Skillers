@@ -139,6 +139,7 @@ class GameMap:
         }
         self.tables = self._all("a")
         self.pools = self._all("e")
+        self.orbs = self._all("g")
         # Rooms with walls all round, which are the ones with a roof. Each is
         # everything from wall to wall.
         self.buildings = []
@@ -333,6 +334,7 @@ class Player:
     thirsty: bool = False  # Has finished a task since their last energy pool
     pool_wait: int = 0  # What PKers have instead, having no tasks to finish
     at_table: bool = False  # Looking at the map table
+    at_orb: bool = False  # Looking into the magic ball
     kill_wait: int = 0
     trapdoor_wait: int = 0
     bell_used: bool = False
@@ -647,7 +649,7 @@ class Lobby:
 
     def _stand_still(self, player):
         player.task = None
-        player.at_table = False
+        player.at_table = player.at_orb = False
         player.blocked = False
         player.emote = None
         player.goal = None
@@ -704,7 +706,7 @@ class Lobby:
             player.errand = None
             player.following = None
             player.task = None  # Walking away gives up on it.
-            player.at_table = False
+            player.at_table = player.at_orb = False
 
     def go_and_do(self, player, action, x, y):
         """Walk up to something on the map, then use it.
@@ -712,7 +714,7 @@ class Lobby:
         What happens on arrival goes through the same checks as the buttons, so
         this never tells anyone whether something out of sight is there.
         """
-        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool"):
+        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool", "orb"):
             return
         self.walk(player, x, y)
         if player.goal is not None:
@@ -731,6 +733,8 @@ class Lobby:
             self.ring_bell(player)
         elif action == "table":
             self.look_at_table(player, True)
+        elif action == "orb":
+            self.look_into_orb(player, True)
         elif action == "pool":
             self.use_pool(player)
         else:
@@ -745,11 +749,11 @@ class Lobby:
         player.goal = None
         player.errand = None
         player.task = None
-        player.at_table = False
+        player.at_table = player.at_orb = False
 
     def do_emote(self, player, kind):
         """Act something out, for anyone who can see. Moving cuts it short."""
-        if self.phase in ("meeting", "result") or player.task or player.at_table:
+        if self.phase in ("meeting", "result") or player.task or player.at_table or player.at_orb:
             return
         if type(kind) is not str or kind not in EMOTES | {"cape"}:
             return
@@ -871,10 +875,13 @@ class Lobby:
 
     def table_in_reach(self, player):
         """Whether a player can use the map table, in a game or just for fun before it."""
+        return self._beside(player, self.map.tables)
+
+    def _beside(self, player, spots):
         if not (self.phase == "lobby" or self._can_act(player)):
             return False
         sight = self.sight(player)
-        return any(apart(spot, player.tile) <= 1 and spot in sight for spot in self.map.tables)
+        return any(apart(spot, player.tile) <= 1 and spot in sight for spot in spots)
 
     def look_at_table(self, player, looking):
         """The map table tells how many people are in each room, but not who."""
@@ -883,6 +890,17 @@ class Lobby:
         elif self.table_in_reach(player):
             self._stand_still(player)
             player.at_table = True
+
+    def look_into_orb(self, player, looking):
+        """The magic ball shows who is alive, from the moment anyone dies."""
+        if not looking:
+            player.at_orb = False
+        elif self._beside(player, self.map.orbs):
+            self._stand_still(player)
+            player.at_orb = True
+
+    def vitals(self):
+        return [{"id": p.id, "alive": p.alive} for p in self.players.values() if not p.watching]
 
     def at_pool(self, player):
         """Whether they are beside an energy pool. Ghosts never need one."""
@@ -988,7 +1006,7 @@ class Lobby:
             if player.away is not None:
                 continue
             player.task = None
-            player.at_table = False
+            player.at_table = player.at_orb = False
             beside = [
                 (player.x + dx, player.y + dy) for dx, dy in DIRECTIONS if self.map.can_step(player.x, player.y, dx, dy)
             ]
@@ -1236,7 +1254,7 @@ class Lobby:
             for player in self.players.values():
                 player.stats["tiles"] += len(player.steps)
                 # Neither walking nor working. Nobody expects it of the dead.
-                busy = player.steps or player.task or player.at_table or player.visitor
+                busy = player.steps or player.task or player.at_table or player.at_orb or player.visitor
                 player.stats["wasted"] += player.alive and not busy
             self.bell_wait = max(0, self.bell_wait - 1)
             if self.teleblock:
@@ -1447,6 +1465,8 @@ class Lobby:
                 "blocked": player.blocked,
                 "canTable": not player.at_table and self.table_in_reach(player),
                 "table": self.head_count() if player.at_table else None,
+                "canOrb": not player.at_orb and self._beside(player, self.map.orbs),
+                "vitals": self.vitals() if player.at_orb else None,
             },
         }
 

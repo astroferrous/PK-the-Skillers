@@ -104,6 +104,7 @@ const TRAPDOOR_LETTERS = "xyzuvw"; // On the map
 const BELL_LETTER = "G";
 const TABLE_LETTER = "a";
 const POOL_LETTER = "e";
+const ORB_LETTER = "g";
 const TAKEN_OVER = 4001; // As in server.py
 const UPDATING = 4002; // The server is stopping, usually for a new version
 
@@ -764,6 +765,7 @@ function receive(state) {
   showTask(state);
   showVisitor(state);
   showPlan(state);
+  showVitals(state);
   showMeeting(state);
   showBanner(state, before);
   showScene(state, before);
@@ -1476,6 +1478,7 @@ function showActions({ phase, you, sabotage, teleblock }) {
   $("repair").hidden = !you.repair;
   $("repair").textContent = sabotage?.kind === "dragon" ? "Fire the ballista (F)" : "Relight the brazier (F)";
   $("table").hidden = !you.canTable;
+  $("orb").hidden = !you.canOrb;
   $("pool").hidden = !you.atPool;
   $("pool").disabled = !you.poolReady || you.energy >= 100;
   $("pool").textContent = !you.poolReady
@@ -1965,7 +1968,44 @@ function showPlan({ you }) {
   });
 }
 
+// The magic ball: everyone's heartbeat, or a flat line
+function showVitals({ you, roster }) {
+  $("vitals").hidden = !you.vitals;
+  if (!you.vitals) {
+    delete game.shown.vitals;
+    return;
+  }
+  when("vitals", [you.vitals, roster.map((r) => [r.name, r.outfit, r.away])], () => {
+    $("vitals-list").replaceChildren(
+      ...you.vitals.map(({ id, alive }) => {
+        const entry = roster.find((r) => r.id === id);
+        const row = document.createElement("li");
+        row.className = alive ? "alive" : "dead";
+        const face = newCanvas(32, 24); // Head and shoulders
+        drawPerson(face.getContext("2d"), spriteOf(entry.outfit), 0, 0);
+        const text = document.createElement("div");
+        const name = document.createElement("span");
+        name.textContent = entry.name + (id === game.id ? " (you)" : "");
+        const state = document.createElement("small");
+        state.textContent = alive ? "Alive" : "Dead";
+        const line = document.createElement("i");
+        line.className = "pulse";
+        text.append(name, state, line);
+        row.append(face, text);
+        return row;
+      }),
+    );
+  });
+}
+function closeVitals() {
+  if (!game || $("vitals").hidden) return;
+  send({ type: "orb", on: false });
+  $("vitals").hidden = true;
+}
+$("vitals-close").addEventListener("click", closeVitals);
+
 function closePlan() {
+  closeVitals();
   if (!game || $("plan").hidden) return;
   if (game.choosing) game.choosing = false;
   else send({ type: "table", on: false });
@@ -2390,6 +2430,7 @@ function thingAt({ x, y }) {
     const station = ACTIVITY_OBJECTS[kind];
     if (station && needed.includes(station)) return thing("task", ...ACTIVITY_VERBS[station]);
     if (kind === TABLE_LETTER && (!playing || you.alive)) return thing("table", "Study", "Map table");
+    if (kind === ORB_LETTER && (!playing || you.alive)) return thing("orb", "Look into", "Magic ball");
     if (kind === POOL_LETTER && (!playing || you.alive)) return thing("pool", "Drink", "Energy pool");
     if (kind === BELL_LETTER && playing && you.alive) return thing("bell", "Ring", "Bell");
     if (kind && TRAPDOOR_LETTERS.includes(kind) && row === Math.floor(y) && (!playing || (you.imposter && you.alive))) {
@@ -2569,6 +2610,7 @@ for (const [id, key, type = id] of [
   ["teleblock", "3"],
   ["events", "4", "sabotage"],
   ["table", "t"],
+  ["orb", "t"],
   ["pool", "c"],
 ]) {
   const message = type === "sabotage" ? { type, kind: id } : { type, on: true };

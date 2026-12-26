@@ -81,6 +81,22 @@ const TALL = {
     p.line("#ffffff", 17, 32, 17, 38);
   },
   // The bell
+  // The magic ball, on a stand with a cloth
+  g({ box, slab, oval, poly, round }) {
+    oval("#00000040", 3, 41, 26, 6);
+    slab("#54351a", 13, 32, 6, 11);
+    slab("#6b4524", 8, 41, 16, 4);
+    poly("#4a2a78", [4, 27], [28, 27], [30, 37], [24, 34], [19, 38], [13, 34], [8, 38], [2, 36]);
+    slab("#6a3fa8", 4, 25, 24, 5);
+    for (const x of [7, 14, 21]) box("#e0b83a", x, 27, 3, 1);
+    round("#a87a12", 10, 22, 12, 4, 1);
+    round("#e0b83a", 11, 21, 10, 3, 1);
+    oval("#4b3a9c", 6, 3, 20, 20);
+    oval("#7f6be0", 7, 4, 17, 17);
+    oval("#b7a8ff", 9, 6, 11, 10);
+    poly("#e9e2ff", [11, 16], [15, 11], [19, 14], [22, 10], [20, 17], [14, 18]);
+    oval("#ffffff", 10, 6, 5, 4);
+  },
   G({ box, slab, oval, poly, ball }) {
     oval("#00000040", 1, 42, 30, 5);
     for (const x of [2, 26]) slab("#6b4524", x, 9, 4, 37);

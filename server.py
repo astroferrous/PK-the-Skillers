@@ -198,6 +198,8 @@ async def handle(client, app, message):
         lobby.start_sabotage(player, message.get("kind"), message.get("place"))
     elif kind == "table":
         lobby.look_at_table(player, message.get("on") is True)
+    elif kind == "orb":
+        lobby.look_into_orb(player, message.get("on") is True)
     elif kind == "leave":
         client.lobby = client.player = None
         client.ready = False

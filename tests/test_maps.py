@@ -45,7 +45,7 @@ class TestEveryMap:
         assert len(set(m.spawns)) == 10 and set(m.spawns) <= tiles and len({m.room_at(*s) for s in m.spawns}) == 1
 
     def test_everything_on_it_can_be_used(self, m):
-        spots = [spot for places in [*m.stations.values(), *m.repairs.values(), m.tables, m.pools, [m.bell]] for spot in places]
+        spots = [spot for places in [*m.stations.values(), *m.repairs.values(), m.tables, m.pools, m.orbs, [m.bell]] for spot in places]
         assert all(m.stations.values()) and m.tables
         for spot in spots:
             end = (m.path_beside(m.spawns[0], spot) or [m.spawns[0]])[-1]
@@ -59,6 +59,9 @@ class TestEveryMap:
     def test_it_has_three_energy_pools_well_apart(self, m):
         assert len(m.pools) == 3 and not any(m.room_at(*spot) for spot in m.pools)
         assert min(apart(a, b) for a in m.pools for b in m.pools if a != b) >= 15
+
+    def test_the_magic_ball_is_in_the_bank(self, m):
+        assert [m.room_at(*spot) for spot in m.orbs] == [m.room_at(*m.spawns[0])]
 
     def test_trapdoors_join_different_places(self, m):
         assert len(m.trapdoors) == 2 * len(TRAPDOORS)
