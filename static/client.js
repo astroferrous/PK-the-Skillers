@@ -323,6 +323,8 @@ $("designer-confirm").addEventListener("click", () => {
   $("designer").close();
 });
 
+// ---------- Lobby ----------
+
 function enter({ code, id, key, tickMs, map, buildings, doors, settings, state }) {
   const drawing = Boolean(game); // Back after losing connection
   lostAt = null;
