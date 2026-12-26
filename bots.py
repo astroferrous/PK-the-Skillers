@@ -99,6 +99,7 @@ class Bot:
         self.excuse = None  # Where a PKer will say they were
         self.reacting = None  # Ticks until they do something about a body
         self.fleeing = 0
+        self.itching = 0  # Ticks the last PKer has been ready to kill
         self.duty = None  # What they are off to repair, and for which sabotage
         self.ignoring = None  # The sabotage they leave to others
         self.answer_in = None
@@ -251,23 +252,30 @@ class Bot:
     def hunt(self):
         lobby, me = self.crew.lobby, self.me
         victims = [p for p in lobby._living() if p.id in self.visible and not p.imposter]
-        bold = 2.5 if sum(p.imposter for p in lobby.players.values()) == 1 else 1  # Nobody else will do it.
+        crew = [p for p in lobby._living() if not p.imposter]
+        last = len(lobby._living()) - len(crew) == 1  # Nobody else will do it.
+        desperate = last and len(crew) <= 4
+        # The longer they wait for the perfect moment, the less perfect it has to be.
+        self.itching = self.itching + 1 if last and me.kill_wait == 0 else 0
+        bold = (2.5 if last else 1) * min(4, 1 + self.itching / 80)
+        wins = 2 * (len(lobby._living()) - len(crew)) >= len(lobby._living()) - 1  # One more kill is all it takes.
+        company = 2 if desperate or self.itching > 100 else 1  # How many they will tag along with
         if self.fleeing > 0:
             self.fleeing -= 1
         elif me.kill_wait == 0:
             target = lobby.kill_target(me)
             if target:
                 watching = len(victims) - 1
-                if random.random() < bold * (0.18 if watching == 0 else 0.015 if watching == 1 else 0.001):
+                if random.random() < bold * (0.18 if watching == 0 or wins else 0.015 if watching == 1 else 0.001):
                     lobby.kill(me)
                     if lobby.phase == "play":
                         self.get_away()
                     return
-            if len(victims) == 1 and me.following is None and random.random() < bold * 0.12:
-                lobby.follow(me, victims[0].id)
+            if 1 <= len(victims) <= company and me.following is None and random.random() < bold * 0.12:
+                lobby.follow(me, min(victims, key=lambda p: apart(p.tile, me.tile)).id)
                 self.pretending = 0
         if me.following is not None:
-            if me.kill_wait > 0 or len(victims) != 1 or random.random() < 0.02:
+            if me.kill_wait > 0 or not 1 <= len(victims) <= company or random.random() < 0.02:
                 me.following = None
             else:
                 return
@@ -275,6 +283,9 @@ class Bot:
             kind = random.choice(["lights", "lights", "dragon", "teleblock", "events"])
             lobby.start_sabotage(me, kind, random.choice(list(lobby.map.doors)))
         if me.errand or me.path:
+            return
+        if self.itching and not victims and (desperate or self.itching > 100):
+            self.search()
             return
         if self.pretending > 0:
             self.pretending -= 1
@@ -284,6 +295,19 @@ class Bot:
         if self.kind:
             self.excuse, self.last_work = lobby.map.room_at(*self.spot) or self.excuse, self.kind
         self.go_to_station(random.choice(parts), None)
+
+    def search(self):
+        """Go looking for skillers, starting with where one was last seen."""
+        lobby, me = self.crew.lobby, self.me
+        self.pretending = 0
+        trails = [self.seen[p.id][-1] for p in lobby._living() if not p.imposter and self.seen[p.id]]
+        fresh = [t for t in trails if lobby.tick_count - t[0] < 100 and apart(t[1], me.tile) > 4]
+        if fresh and random.random() < 0.7:
+            spot = max(fresh, key=lambda t: t[0])[1]
+            stations = lobby.map.stations
+            self.go_to_station(min(stations, key=lambda k: min(apart(s, spot) for s in stations[k])), None)
+        else:
+            self.go_to_station(random.choice(list(ACTIVITIES)), None)
 
     def get_away(self):
         lobby, me = self.crew.lobby, self.me

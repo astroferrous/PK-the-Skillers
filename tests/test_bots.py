@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parents[1]))
 import game
 from bots import NAMES, Claim
-from game import GameError, Lobby
+from game import ticks, GameError, Lobby
 
 
 def with_bots(count=6, seed=1, game_map=0, start=True):
@@ -194,3 +194,24 @@ def test_bots_only_catch_a_killer_they_can_see():
         p.bot.look()
     assert near.bot.witnessed == killer.id
     assert far.bot.witnessed is None and not far.bot.suspicion[killer.id]
+
+
+@pytest.mark.parametrize("partner", [False, True])
+def test_the_last_pker_keeps_hunting(partner):
+    """With three skillers left, and whether or not another PKer was voted out."""
+    slow = 0
+    for seed in range(12):
+        lobby, me = with_bots(8, seed=seed)
+        killer, *others = bots_of(lobby)
+        for p in lobby.players.values():
+            p.imposter = p is killer or (partner and p is me)
+            p.alive = p is killer or p in others[:3]
+        for p in (killer, *others[:3]):
+            spot = random.choice([s for spots in lobby.map.stations.values() for s in spots])
+            p.x, p.y = lobby.map.path_beside(lobby.map.spawns[0], spot)[-1]
+        for _ in range(ticks(180)):
+            lobby.tick()
+            if killer.stats["kills"]:
+                break
+        slow += not killer.stats["kills"]
+    assert slow <= 1
