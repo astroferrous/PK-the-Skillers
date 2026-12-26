@@ -536,6 +536,63 @@ def test_following_keeps_up_and_ends_with_a_click():
     assert a.following is None
 
 
+@pytest.mark.parametrize("start", [(14, 18), (19, 18), (20, 18), (20, 19), (21, 17)])
+@pytest.mark.parametrize("running", [(True, True), (True, False), (False, False)])
+def test_two_people_following_each_other_dance(start, running):
+    lobby = Lobby("TEST", MAP)
+    a, b = lobby.join("A"), lobby.join("B")
+    put(a, *start)
+    put(b, 20, 18)
+    a.running, b.running = running
+    lobby.follow(a, b.id)
+    lobby.tick()
+    lobby.follow(b, a.id)
+    for _ in range(8):
+        lobby.tick()  # Time to get to each other
+    tiles = set()
+    for _ in range(12):
+        was = a.tile, b.tile
+        lobby.tick()
+        # Always moving, on opposite corners, and at the pace of the slower one
+        assert len(a.steps) == len(b.steps) == (2 if all(running) else 1)
+        assert abs(a.x - b.x) == abs(a.y - b.y) == 1
+        if all(running):
+            assert (b.tile, a.tile) == was
+        tiles |= {*map(tuple, a.steps), *map(tuple, b.steps)}
+    assert len(tiles) == 4  # They stay in one place.
+    lobby.walk(a, 24, 18)
+    for _ in range(10):
+        lobby.tick()
+    # A click ends it, and the other goes back to plain following.
+    assert a.tile == (24, 18) and apart(a.tile, b.tile) == 1 and not a.steps and not b.steps
+
+
+def test_dancing_stays_on_open_tiles():
+    corridor = GameMap({"floor": ["....."] * 3, "objects": ["#####", "     ", "#####"], "spawns": [[0, 1]] * 10})
+    lobby = Lobby("TEST", corridor)
+    a, b = lobby.join("A"), lobby.join("B")
+    (a.x, a.y), (b.x, b.y) = (1, 1), (2, 1)
+    lobby.follow(a, b.id)
+    lobby.follow(b, a.id)
+    for i in range(6):
+        lobby.tick()
+        assert (a.tile, b.tile) == (((2, 1), (1, 1)) if i % 2 == 0 else ((1, 1), (2, 1)))  # Swapping places
+    # Anywhere on the real maps, tight corners included
+    for m in game.MAPS:
+        lobby = Lobby("TEST", m)
+        a, b = lobby.join("A"), lobby.join("B")
+        random.seed(3)
+        tiles = [(x, y) for y in range(m.height) for x in range(m.width) if m.is_open(x, y)]
+        for _ in range(150):
+            a.x, a.y = random.choice(tiles)
+            b.x, b.y = random.choice([t for t in tiles if max(abs(t[0] - a.x), abs(t[1] - a.y)) <= 2])
+            lobby.follow(a, b.id)
+            lobby.follow(b, a.id)
+            for _ in range(6):
+                lobby.tick()
+                assert all(m.is_open(*tile) for p in (a, b) for tile in p.steps)
+
+
 def test_following_cannot_track_someone_out_of_sight():
     lobby, (imp, a, b, *_) = started()
     put(a, 14, 18)

@@ -1161,9 +1161,10 @@ class Lobby:
                     if self.phase == "result":
                         self._resume()
             return
+        dances = self._dances()
         for player in self.players.values():
             before = player.tile
-            self._move(player)
+            self._move(player, dances.get(player.id))
             if player.visitor:
                 if player.steps:  # They keep one step behind you.
                     player.visitor_tile = tuple(player.steps[-2]) if len(player.steps) > 1 else before
@@ -1202,8 +1203,42 @@ class Lobby:
             for player in self.players.values():
                 player.kill_wait = max(0, player.kill_wait - 1)
 
-    def _move(self, player):
-        if player.following is not None:
+    def _dances(self):
+        """The steps of any two people who are following each other, by their ids.
+
+        Each heads for where the other just was, so they go round and round a
+        square of four tiles, always on opposite corners of it.
+        """
+        dances = {}
+        for a in self.players.values():
+            b = self.players.get(a.following)
+            if not b or b.following != a.id or a.id > b.id or not (self.can_see(a, b) and self.can_see(b, a)):
+                continue
+            if max(abs(a.x - b.x), abs(a.y - b.y)) > 1:
+                continue  # They walk up to each other first.
+            pace = 2 if a.running and b.running else 1
+            shut = self.shut()
+            for left, top in ((x, y) for y in (max(a.y, b.y) - 1, min(a.y, b.y)) for x in (max(a.x, b.x) - 1, min(a.x, b.x))):
+                ring = [(left, top), (left + 1, top), (left + 1, top + 1), (left, top + 1)]
+                if not all(self.map.is_open(*tile) and tile not in shut for tile in ring):
+                    continue
+                i, j = ring.index(a.tile), ring.index(b.tile)
+                # As many steps as they can that end on opposite corners. From
+                # the same tile at a walk there are none, so one sets off first.
+                ways = [(m, n) for m in range(pace + 1) for n in range(pace + 1) if (i + m - j - n) % 4 == 2]
+                m, n = max(ways, key=sum, default=(1, 0))
+                dances[a.id] = [ring[(i + step) % 4] for step in range(1, m + 1)]
+                dances[b.id] = [ring[(j + step) % 4] for step in range(1, n + 1)]
+                break
+            else:
+                if abs(a.x - b.x) + abs(a.y - b.y) == 1:  # Too narrow for that, so they swap places.
+                    dances[a.id], dances[b.id] = [b.tile], [a.tile]
+        return dances
+
+    def _move(self, player, dance=None):
+        if dance is not None:
+            player.path = deque(dance)
+        elif player.following is not None:
             target = self.players.get(player.following)
             if target and self.can_see(player, target):
                 # Stop one tile short, so they do not stand on top of them.
