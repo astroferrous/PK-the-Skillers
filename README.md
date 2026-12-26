@@ -1,6 +1,6 @@
 # PK the Skillers
 
-A multiplayer hidden-role game in an old-school tick-based fantasy world. Play it at https://pk.astroferrous.dev while the host is online.
+A multiplayer hidden-role game in an old-school tick-based fantasy world. Play it at https://pk.astroferrous.dev. If nobody has played for a while, it takes about a minute to start up.
 
 ## Run it
 
