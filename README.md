@@ -21,7 +21,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - Finishing 10 tasks of a skill earns its cape, to wear with a custom outfit, and all 24 earn the Max Cape. Winning a game as a PKer earns the Fire Cape. Both count in games with bots. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress.
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
-- Buildings have roofs, and the one you are in loses its roof. Hide roofs (H) takes them all off, for you only. The front wall and doorways always stay in view.
+- Buildings have roofs, and the one you are in loses its roof. The host can turn roofs off for the whole lobby, which makes it easier for everyone. The front wall and doorways always stay in view.
 - The host picks the map: the town, or the Wilderness around Ferox Enclave.
 - The table in the map room, on the corner of the bank (the watch room in the Wilderness), tells how many people are in each room (T). It cannot tell who they are, and counts bodies too.
 - Every player gets a different task list: one simple task, such as picking a lock in the market, and two in two parts, such as building a raft and then sailing it. The parts go in order. There is an activity for each of the 24 skills, each in a place of its own, and six or more players cover them all between them. The yellow arrows show where to go next (E). So do the blue exclamation points on the minimap. Walking away or a meeting cancels the task.
@@ -42,8 +42,9 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - If someone loses connection or refreshes, their character stands still and waits for them for a minute (15 seconds in the lobby), and meetings do not wait for their vote. After that they are out, along with their tasks, and everyone is told whether they were a PKer. The same goes for pressing Leave.
 - Anyone who joins during a game watches it as a ghost, and plays in the next one.
 - Chat shows over people's heads as well as in the chat box.
-- Every panel can be minimized with the button in its corner.
-- Sound can be muted (M) or turned down with the slider. The browser remembers both.
+- Every panel can be minimized with the button in its corner. The map and chat panels each have a size of their own, from 75% to 200%, which the browser remembers.
+- The world map (W) fills the screen, with every building named, your next steps and where you are. Click it to walk. It never shows anyone else.
+- Sound can be muted (M) or turned down with the slider. The browser remembers both. Footsteps, emotes, kills, repairs and teleblocks get quieter with distance, and cannot be heard from far away. You only hear people you can see, so that sounds give nothing away. Alarms, the bell and the dragon reach everyone.
 
 In the lobby, everyone can pick an outfit that nobody else is wearing or design their own, do any of the tasks for fun and use the trapdoors. Those do not count towards the game.
 
@@ -51,6 +52,7 @@ In the lobby, everyone can pick an outfit that nobody else is wearing or design 
 
 | Setting | Normally | Choices |
 |---|---|---|
+| Roofs | On | On, Off |
 | PKers | Auto | Auto, 1, 2 (needs 6 players), 3 (needs 8) |
 | Skiller vision | 7 tiles | 3 to 11 |
 | PKer vision | 7 tiles | 3 to 11 |

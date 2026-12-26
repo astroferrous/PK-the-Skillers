@@ -55,6 +55,7 @@ def imposters_for(players):
 # whole number of ticks.
 SETTINGS = {
     "map": {"label": "Map", "default": 0, "choices": [0, 1]},  # In the order of MAPS
+    "roofs": {"label": "Roofs", "default": 1, "choices": [1, 0]},  # They hide who is in a building you are not in
     "imposters": {"label": "PKers", "default": 0, "choices": [0, 1, 2, 3]},  # 0 goes by the player count
     "vision": {"label": "Skiller vision", "default": 7, "choices": [3, 5, 7, 9, 11]},
     "imposterVision": {"label": "PKer vision", "default": 7, "choices": [3, 5, 7, 9, 11]},

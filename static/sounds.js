@@ -274,6 +274,16 @@ function stepSound(map, [x, y]) {
   return "step" + Object.keys(SURFACES).find((name) => SURFACES[name].includes(map.floor[y][x]));
 }
 
+// How many tiles away each of these can be heard. The rest are not from a
+// place on the map, or are alarms that everyone has to hear.
+const REACH = { step: 8, emote: 10, clap: 12, capeEmote: 12, kill: 13, repair: 16, teleblock: 16 };
+// How loud something is from where you are: full beside you, fading to nothing
+function nearness(name, [x, y], me) {
+  if (!me) return 0;
+  const far = Math.hypot(x - me.x, y - me.y);
+  return Math.max(0, Math.min(1, 1 - (far - 1) / (REACH[name] - 1))) ** 1.5;
+}
+
 const sound = {
   audio: null,
   playing: null, // The scene being played, so that skipping it stops the sound
@@ -292,7 +302,7 @@ const sound = {
     if (this.audio.state === "suspended") this.audio.resume();
   },
   play(name, volume = 1) {
-    if (!this.on || this.audio?.state !== "running") return null;
+    if (!this.on || volume <= 0 || this.audio?.state !== "running") return null;
     const out = this.audio.createGain();
     out.gain.value = volume * 0.7;
     out.connect(this.master);
@@ -363,13 +373,15 @@ function taskSound(was, task) {
   return null;
 }
 
-// Compares two states in a row, and says what should be heard. It only knows
-// what the server lets this player see, so sounds give nothing away.
+// Compares two states in a row, and says what should be heard, with how loud
+// if it comes from somewhere on the map. It only knows what the server lets
+// this player see, so sounds give nothing away.
 function soundsFor(before, state, id) {
   const heard = [];
   const { you, phase } = state;
   const was = before.you;
-  const at = (s) => s.players.find((p) => p.id === id);
+  const me = state.players.find((p) => p.id === id);
+  const from = (name, reach, spots) => heard.push([name, Math.max(0, ...spots.map((spot) => nearness(reach, spot, me)))]);
   if (phase === "play" && before.phase === "lobby") heard.push(you.imposter ? "startPker" : "start");
   if (phase === "meeting" && before.phase === "play") heard.push(state.meeting.includes("bell") ? "bell" : "report");
   if (state.voting && !before.voting) heard.push("voting");
@@ -380,10 +392,16 @@ function soundsFor(before, state, id) {
   }
   if (phase === "play" && before.phase === "play") {
     if (was.alive && !you.alive) heard.push("death");
-    else if (state.bodies.some((b) => before.players.some((p) => p.id === b.id && !p.ghost) && !before.bodies.some((o) => o.id === b.id))) heard.push("kill");
+    else {
+      const fallen = state.bodies.filter((b) => before.players.some((p) => p.id === b.id && !p.ghost) && !before.bodies.some((o) => o.id === b.id));
+      if (fallen.length) from("kill", "kill", fallen.map((b) => [b.x, b.y]));
+    }
     const [now, then] = [state.sabotage, before.sabotage];
     if (now && !then) heard.push(now.kind === "dragon" ? "roar" : "lights");
-    else if (now && now.left.length < then.left.length) heard.push(now.kind === "dragon" ? "smithing" : "firemaking");
+    else if (now && now.left.length < then.left.length) {
+      const fixed = then.left.filter(([x, y]) => !now.left.some(([a, b]) => a === x && b === y));
+      from(now.kind === "dragon" ? "smithing" : "firemaking", "repair", fixed);
+    }
     else if (now?.kind === "dragon" && state.tick % 3 === 0) heard.push("alarm");
     if (then && !now) heard.push("safe");
   }
@@ -395,7 +413,7 @@ function soundsFor(before, state, id) {
     const name = taskSound(was.task, you.task);
     if (name) heard.push(name);
   }
-  if (state.teleblock && !before.teleblock) heard.push("teleblock");
+  if (state.teleblock && !before.teleblock) from("teleblock", "teleblock", state.teleblock.doors);
   if (you.visitor && !was.visitor) heard.push("visitor");
   else if (you.visitor && you.visitor.won !== was.visitor.won) heard.push(you.visitor.won ? "done" : "wrong");
   else if (was.visitor?.won === false && !you.visitor && phase === "play") heard.push("trapdoor");
@@ -403,11 +421,21 @@ function soundsFor(before, state, id) {
 }
 
 function playSounds(before, state) {
-  for (const name of soundsFor(before, state, game.id)) sound.play(name);
-  // Two steps in a tick when running
-  const { steps = [] } = state.players.find((p) => p.id === game.id) ?? {};
-  steps.forEach((tile, i) => {
-    const name = stepSound(game.map, tile);
-    setTimeout(() => sound.play(name, game?.you.alive ? 1 : 0.4), 300 * i);
-  });
+  for (const heard of soundsFor(before, state, game.id)) sound.play(...[heard].flat());
+  const me = state.players.find((p) => p.id === game.id);
+  const walk = ({ steps }, volume) =>
+    // Two steps in a tick when running
+    steps.forEach((tile, i) => {
+      const name = stepSound(game.map, tile);
+      setTimeout(() => sound.play(name, volume), 300 * i);
+    });
+  if (me) walk(me, state.you.alive ? 1 : 0.4);
+  // The nearest few of everyone else you can see, and quieter than your own
+  state.players
+    .filter((p) => p !== me && !p.ghost && p.steps.length)
+    .map((p) => [p, 0.6 * nearness("step", [p.x, p.y], me)])
+    .filter(([, volume]) => volume > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .forEach(([p, volume]) => walk(p, volume));
 }

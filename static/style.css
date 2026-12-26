@@ -594,6 +594,8 @@ button.fold {
 #start {
   width: 100%;
   margin-top: 8px;
+  position: sticky; /* In view however long the panel is */
+  bottom: 0;
 }
 #players i,
 #ballot i {
@@ -610,9 +612,84 @@ button.fold {
   max-height: calc(100vh - 20px);
   overflow-y: auto;
 }
+#world-button {
+  min-height: 34px;
+}
+.size {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 17px;
+}
+.size button {
+  width: 30px;
+  min-height: 28px;
+  padding: 0;
+}
+.size button:first-of-type {
+  margin-left: auto;
+}
+.size output {
+  width: 42px;
+  text-align: center;
+  color: #ffff00;
+}
+/* Sizes that people choose. Lengths in here grow too, so whatever goes by the screen is divided. */
+#game {
+  --map-wish: 1;
+  --chat-wish: 1;
+  --map-size: var(--map-wish);
+  --chat-size: var(--chat-wish);
+}
+/* A big map leaves room for its buttons side by side. */
+#corner.wide {
+  grid-template-columns: 1fr 1fr;
+}
+#corner.wide > :is(.head, #minimap, #settings) {
+  grid-column: 1 / -1;
+}
+#corner.wide > #settings {
+  width: auto;
+}
+/* The lobby panel scrolls rather than going behind the chat. */
+#game:has(> #chat:not(.folded, [hidden])) > #lobby:not(:has(details[open])) {
+  max-height: max(200px, calc(100vh - 40px - 226px * var(--chat-size)));
+  overflow-y: auto;
+}
+#chat {
+  zoom: var(--chat-size);
+}
+#world {
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+}
+#world[hidden] {
+  display: none;
+}
+#world-scroll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: auto;
+  background: #1b1712;
+}
+#world-map {
+  flex: none;
+  margin: auto;
+  cursor: pointer;
+}
+/* Over the world map */
+#alarm {
+  z-index: 5;
+}
 #minimap {
-  width: 192px;
-  height: 144px;
+  width: calc(192px * var(--map-size));
+  height: calc(144px * var(--map-size));
+  justify-self: center;
   image-rendering: pixelated;
   border: 1px solid #000;
   cursor: pointer;
@@ -1135,9 +1212,9 @@ select {
   display: none;
 }
 #chat {
-  left: 10px;
-  bottom: 10px;
-  width: min(44vw, 380px);
+  left: calc(10px / var(--chat-size));
+  bottom: calc(10px / var(--chat-size));
+  width: min(44vw, 380px, 92vw / var(--chat-size));
   padding: 6px;
   text-align: left;
 }
@@ -1214,10 +1291,10 @@ select {
   }
   /* Keep clear of the chat box. */
   #game:has(> #chat:not([hidden])) #place {
-    bottom: 204px;
+    bottom: calc(20px + 184px * var(--chat-size));
   }
   #game:has(> #chat:not([hidden])) #role {
-    bottom: 234px;
+    bottom: calc(50px + 184px * var(--chat-size));
   }
 }
 @media (max-width: 560px) {
@@ -1225,21 +1302,47 @@ select {
     bottom: 76px;
   }
   #chat {
-    width: calc(100vw - 20px);
+    width: calc((100vw - 20px) / var(--chat-size));
+  }
+  /* Leave room for the lobby panel, and for the game */
+  #game {
+    --map-size: min(var(--map-wish), 1.25);
+    --chat-size: min(var(--chat-wish), 1.5);
+  }
+  .size {
+    flex-wrap: wrap;
+    width: 144px;
+    gap: 0 4px;
+  }
+  .size span {
+    flex-basis: 100%;
+  }
+  .size button:first-of-type {
+    margin-left: 0;
+  }
+  /* This scrolls above the chat too. */
+  #game:has(> #chat:not(.folded, [hidden])) > #corner {
+    max-height: max(200px, calc(100vh - 30px - 176px * var(--chat-size)));
+  }
+  .size output {
+    flex: 1;
+  }
+  #corner.wide {
+    grid-template-columns: 1fr;
   }
   #chat-log {
     height: 84px;
   }
   #lobby {
     padding: 6px;
-    max-width: calc(100vw - 186px); /* Beside the map panel */
+    max-width: calc(100vw - 28px - 158px * max(1, var(--map-size))); /* Beside the map panel */
   }
   #players {
     display: none;
   }
   #minimap {
-    width: 144px;
-    height: 108px;
+    width: calc(144px * var(--map-size));
+    height: calc(108px * var(--map-size));
   }
   #settings {
     width: 144px;

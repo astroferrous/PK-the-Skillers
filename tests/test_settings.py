@@ -521,3 +521,14 @@ def test_wins_as_a_pker_earn_the_fire_cape():
     assert not progress.may_wear(a.skills, progress.MAX_CAPE)
     # Someone who only knows the 24 skills keeps them.
     assert progress.read(progress.sign([7] * 24)) == [7] * 24 + [0]
+
+
+def test_only_the_host_can_turn_the_roofs_off():
+    lobby = Lobby("TEST", MAP)
+    host, guest = lobby.join("Host"), lobby.join("Guest")
+    assert lobby.settings["roofs"] == 1
+    with pytest.raises(GameError):
+        lobby.change_setting(guest, "roofs", 0)
+    lobby.change_setting(host, "roofs", 0)
+    # One setting for everyone
+    assert all(lobby.state_for(p)["settings"]["roofs"] == 0 for p in (host, guest))

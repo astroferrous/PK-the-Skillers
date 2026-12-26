@@ -132,6 +132,7 @@
       <section id="corner" class="panel hud">
         <div class="head"><h2>Map</h2><button class="fold" type="button" aria-label="Map panel"></button></div>
         <canvas id="minimap" role="img" aria-label="Minimap"></canvas>
+        <button id="world-button" type="button">World map (W)</button>
         <button id="run" type="button" aria-pressed="true">
           <span id="run-label"></span>
           <span class="bar"><i id="energy"></i></span>
@@ -140,7 +141,8 @@
         <button id="emote-button" type="button" aria-expanded="false" aria-controls="emotes">Emotes (G)</button>
         <button id="sound" type="button"></button>
         <label id="volume-row">Volume <input id="volume" type="range" min="0" max="100" step="5" /></label>
-        <button id="roofs" type="button"></button>
+        <div class="size" data-size="map"><span>Map size</span> <button type="button" aria-label="Smaller map panel">-</button><output></output><button type="button" aria-label="Bigger map panel">+</button></div>
+        <div class="size" data-size="chat"><span>Chat size</span> <button type="button" aria-label="Smaller chat">-</button><output></output><button type="button" aria-label="Bigger chat">+</button></div>
         <div id="settings" hidden>
           <div class="head"><h3>Settings</h3><button class="fold" type="button" aria-label="Settings"></button></div>
           <div id="setting-list"></div>
@@ -198,6 +200,11 @@
         <div id="plan-board"><canvas id="plan-map" aria-hidden="true"></canvas></div>
         <p id="plan-list" role="status"></p>
         <button id="plan-close" type="button">Close</button>
+      </section>
+
+      <section id="world" class="panel hud" aria-labelledby="world-title" hidden>
+        <div class="head"><h2 id="world-title"></h2><button id="world-close" type="button">Close (W)</button></div>
+        <div id="world-scroll"><canvas id="world-map" role="img" aria-label="World map"></canvas></div>
       </section>
 
       <section id="lost" class="panel hud" role="alert" hidden>

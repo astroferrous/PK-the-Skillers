@@ -593,6 +593,7 @@ function readMap({ map, buildings, doors }) {
     height: map.floor.length,
     ground: drawGround(map),
     minimap,
+    world: null, // The world map's picture, drawn when it is opened
   };
 }
 
@@ -639,7 +640,10 @@ function startEmote(player, emote, now) {
   // The same one carries on, so that a late tick does not make it jump.
   if (player.emote?.kind === emote.kind && Math.abs(player.emote.start - start) < game.tickMs) return;
   player.emote = { kind: emote.kind, start };
-  if (emote.ticks <= 1) sound.play(emote.kind === "cape" ? "capeEmote" : emote.kind === "clap" || emote.kind === "cheer" ? "clap" : "emote", player.id === game.id ? 1 : 0.6);
+  if (emote.ticks > 1) return;
+  const name = emote.kind === "cape" ? "capeEmote" : emote.kind === "clap" || emote.kind === "cheer" ? "clap" : "emote";
+  const me = game.state.players.find((p) => p.id === game.id);
+  sound.play(name, player.id === game.id ? 1 : 0.6 * nearness(name, player.route.at(-1), me));
 }
 
 function receive(state) {
@@ -718,6 +722,8 @@ function receive(state) {
   showScene(state, before);
   showChat(state);
   playSounds(before, state);
+  // Something else needs you.
+  if (!$("world").hidden && (state.you.task || state.you.visitor || state.phase !== before.phase)) showWorld(false);
 }
 
 // ---------- Panels ----------
@@ -820,6 +826,7 @@ function showWardrobe({ phase, roster }) {
 
 function settingText(name, value) {
   if (name === "map") return ["Town", "Wilderness"][value];
+  if (name === "roofs") return value ? "On" : "Off";
   if (name === "imposters") return value ? String(value) : "Auto";
   if (["vision", "imposterVision", "killReach"].includes(name)) return value + (value === 1 ? " tile" : " tiles");
   return value ? value + "s" : "None";
@@ -1694,6 +1701,118 @@ for (const id of ["lobby", "corner", "settings", "chat", "meeting", "banner"]) {
   });
 }
 
+// ---------- Panel sizes ----------
+
+const SIZES = [75, 100, 125, 150, 175, 200]; // Percent
+const sizes = { map: 100, chat: 100, ...saved("sizes") };
+function showSizes() {
+  for (const row of document.querySelectorAll(".size")) {
+    const name = row.dataset.size;
+    if (!SIZES.includes(sizes[name])) sizes[name] = 100;
+    const at = SIZES.indexOf(sizes[name]);
+    const [smaller, bigger] = row.querySelectorAll("button");
+    [smaller.disabled, bigger.disabled] = [at === 0, at === SIZES.length - 1];
+    row.querySelector("output").textContent = sizes[name] + "%";
+    $("game").style.setProperty("--" + name + "-wish", sizes[name] / 100);
+  }
+  $("corner").classList.toggle("wide", sizes.map >= 175);
+  const log = $("chat-log");
+  log.scrollTop = log.scrollHeight;
+}
+for (const row of document.querySelectorAll(".size")) {
+  row.querySelectorAll("button").forEach((button, i) =>
+    button.addEventListener("click", () => {
+      const { size } = row.dataset;
+      sizes[size] = SIZES[SIZES.indexOf(sizes[size]) + (i ? 1 : -1)] ?? sizes[size];
+      save("sizes", sizes);
+      showSizes();
+    }),
+  );
+}
+showSizes();
+
+// ---------- The world map ----------
+
+function showWorld(open = $("world").hidden) {
+  if (!game || game.you.task || game.you.visitor || !["lobby", "play"].includes(game.state.phase)) open = false;
+  if (open === !$("world").hidden) return;
+  $("world").hidden = !open;
+  if (!open) return;
+  $("world-title").textContent = settingText("map", game.state.settings.map);
+  closeOptions();
+  closePlan();
+  // On a small screen the map is bigger than that, so start where you are.
+  const box = $("world-scroll");
+  const { x, y } = game.state.players.find((p) => p.id === game.id);
+  const tile = sizeWorld();
+  box.scrollTo(x * tile - box.clientWidth / 2, y * tile - box.clientHeight / 2);
+}
+// Fits the map to the screen, and gives the size of a tile
+function sizeWorld() {
+  const box = $("world-scroll");
+  const tile = Math.max(15, Math.min(box.clientWidth / game.width, box.clientHeight / game.height));
+  const canvas = $("world-map");
+  const ratio = devicePixelRatio || 1;
+  const [width, height] = [Math.round(tile * game.width * ratio), Math.round(tile * game.height * ratio)];
+  if (canvas.width !== width || canvas.height !== height) {
+    [canvas.width, canvas.height] = [width, height];
+    canvas.style.width = tile * game.width + "px";
+    canvas.style.height = tile * game.height + "px";
+    game.world = null;
+  }
+  return tile;
+}
+// The whole map, and the names of its buildings to go over the marks. Nobody
+// else is on it.
+function drawWorldPicture(width, height, tile) {
+  const all = newCanvas(game.width * TILE * FINE, game.height * TILE * FINE);
+  const a = all.getContext("2d");
+  a.drawImage(game.ground, 0, 0);
+  for (const { x, y, sprite } of game.tall) a.drawImage(sprite, x * TILE * FINE, (y * TILE - 8) * FINE);
+  const picture = newCanvas(width, height);
+  const c = picture.getContext("2d");
+  c.imageSmoothingQuality = "high";
+  c.drawImage(all, 0, 0, width, height);
+  c.fillStyle = "#1b171238"; // So that the names stand out
+  c.fillRect(0, 0, width, height);
+  return { picture, names: drawNames(width, height, tile) };
+}
+function drawNames(width, height, tile) {
+  const names = newCanvas(width, height);
+  const c = names.getContext("2d");
+  const ratio = devicePixelRatio || 1;
+  const size = Math.max(13 * ratio, Math.min(24 * ratio, tile * 0.95));
+  c.font = Math.round(size) + "px Bold, sans-serif";
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.lineJoin = "round";
+  for (const { name, left, top, right, bottom } of game.map.rooms) {
+    const room = (right - left + 2) * tile;
+    const lines = [];
+    for (const word of name.split(" ")) {
+      const longer = lines.length ? lines.at(-1) + " " + word : word;
+      if (lines.length && c.measureText(longer).width <= room) lines[lines.length - 1] = longer;
+      else lines.push(word);
+    }
+    const x = ((left + right + 1) / 2) * tile;
+    lines.forEach((line, i) => {
+      const y = ((top + bottom + 1) / 2) * tile + (i - (lines.length - 1) / 2) * size * 0.95;
+      // Names near the edge stay on the map.
+      const half = c.measureText(line).width / 2 + 4 * ratio;
+      const at = Math.max(half, Math.min(width - half, x));
+      c.strokeStyle = "#000";
+      c.lineWidth = 4 * ratio;
+      c.strokeText(line, at, y);
+      c.fillStyle = "#ffe27a";
+      c.fillText(line, at, y);
+    });
+  }
+  return names;
+}
+$("world-button").addEventListener("click", () => showWorld());
+$("world-close").addEventListener("click", () => showWorld(false));
+$("world-map").addEventListener("click", (event) => walkTo(event, $("world-map")));
+
 // ---------- The map table, and picking a place to teleblock ----------
 
 function showPlan({ you }) {
@@ -1769,19 +1888,6 @@ function chooseTeleblock() {
 }
 
 // ---------- Roofs ----------
-
-// Yours alone, as in the settings of the real thing.
-let hideRoofs = saved("hideRoofs") === true;
-function showRoofs() {
-  $("roofs").textContent = "Hide roofs: " + (hideRoofs ? "on" : "off") + " (H)";
-}
-function toggleRoofs() {
-  hideRoofs = !hideRoofs;
-  save("hideRoofs", hideRoofs);
-  showRoofs();
-}
-showRoofs();
-$("roofs").addEventListener("click", toggleRoofs);
 
 const within = (b, x, y) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
 // The roof that hides a tile, if any. Doorways and the front wall stay in view.
@@ -1915,7 +2021,7 @@ function draw(now) {
   const fade = Math.min(1, (now - (game.drawnAt ?? 0)) / 180);
   game.drawnAt = now;
   for (const b of game.buildings) {
-    const off = hideRoofs || within(b, Math.round(me.x), Math.round(me.y));
+    const off = !game.state.settings.roofs || within(b, Math.round(me.x), Math.round(me.y));
     b.shown = off ? Math.max(0, b.shown - fade) : Math.min(1, b.shown + fade);
   }
   // Back to front, so nearer things cover farther ones.
@@ -2092,11 +2198,33 @@ function draw(now) {
 
   const mini = $("minimap").getContext("2d");
   mini.drawImage(game.minimap, 0, 0);
+  drawMarks(mini, MINI, 1, { marked, broken, me, now, still });
+  if (!$("world").hidden) {
+    const tile = sizeWorld() * ratio;
+    const world = $("world-map");
+    game.world ??= drawWorldPicture(world.width, world.height, tile);
+    const w = world.getContext("2d");
+    w.drawImage(game.world.picture, 0, 0);
+    drawMarks(w, tile, Math.max(1, tile / 14), { marked, broken, me, now, still, big: 2 });
+    w.drawImage(game.world.names, 0, 0);
+  }
+
+  const room = game.map.rooms.find(
+    (r) => me.x >= r.left && me.x <= r.right && me.y >= r.top && me.y <= r.bottom,
+  );
+  const place = room ? room.name : "";
+  if ($("place").textContent !== place) $("place").textContent = place;
+}
+
+// Your next steps, what is broken and where you are, on either map. tile is
+// how big one is, and unit how big to draw the marks.
+function drawMarks(c, tile, unit, { marked, broken, me, now, still, big = 1 }) {
+  const box = (x, y, w, h) => c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   // A jumping blue exclamation point over each of your next steps. In the lobby
   // everything is open, which is too many for that, so those are dots.
   if (game.state.phase === "lobby") {
-    mini.fillStyle = "#2fb4ff";
-    for (const { x, y } of marked) mini.fillRect(x * MINI, y * MINI, MINI, MINI);
+    c.fillStyle = "#2fb4ff";
+    for (const { x, y } of marked) box((x + 0.5) * tile - 2 * unit, (y + 0.5) * tile - 2 * unit, 4 * unit, 4 * unit);
   } else {
     const spots = [];
     for (const s of marked) {
@@ -2105,31 +2233,26 @@ function draw(now) {
     }
     for (const { x, y } of spots) {
       const jump = still ? 0 : Math.round(Math.abs(Math.sin(now / 220 + x)) * 7);
-      const top = Math.max(2, (y + 1) * MINI - 22 - jump);
-      const at = x * MINI - 1;
+      const top = Math.max(2 * unit, (y + 1) * tile - (22 + jump) * unit);
+      const at = (x + 0.5) * tile - 3 * unit;
+      const part = (dx, dy, w, h) => box(at + dx * unit, top + dy * unit, w * unit, h * unit);
       for (const [color, grow] of [["#000", 2], ["#2fb4ff", 0]]) {
-        mini.fillStyle = color;
-        mini.fillRect(at - grow, top - grow, 6 + 2 * grow, 13 + 2 * grow);
-        mini.fillRect(at - grow, top + 16 - grow, 6 + 2 * grow, 6 + 2 * grow);
+        c.fillStyle = color;
+        part(-grow, -grow, 6 + 2 * grow, 13 + 2 * grow);
+        part(-grow, 16 - grow, 6 + 2 * grow, 6 + 2 * grow);
       }
-      mini.fillStyle = "#c4ecff"; // Shine
-      mini.fillRect(at, top, 2, 11);
+      c.fillStyle = "#c4ecff"; // Shine
+      part(0, 0, 2, 11);
     }
   }
   if (Math.floor(now / 400) % 2) {
-    mini.fillStyle = "#ff4a3a";
-    for (const { x, y } of broken) mini.fillRect(x * MINI - 2, y * MINI - 2, MINI + 4, MINI + 4);
+    c.fillStyle = "#ff4a3a";
+    for (const { x, y } of broken) box((x + 0.5) * tile - 4 * unit, (y + 0.5) * tile - 4 * unit, 8 * unit, 8 * unit);
   }
-  mini.fillStyle = "#000";
-  mini.fillRect(Math.round(me.x * MINI) - 2, Math.round(me.y * MINI) - 2, 8, 8);
-  mini.fillStyle = "#ff3030";
-  mini.fillRect(Math.round(me.x * MINI) - 1, Math.round(me.y * MINI) - 1, 6, 6);
-
-  const room = game.map.rooms.find(
-    (r) => me.x >= r.left && me.x <= r.right && me.y >= r.top && me.y <= r.bottom,
-  );
-  const place = room ? room.name : "";
-  if ($("place").textContent !== place) $("place").textContent = place;
+  for (const [color, size] of [["#000", 6 * big + 2], ["#ff3030", 6 * big]]) {
+    c.fillStyle = color;
+    box((me.x + 0.5) * tile - (size / 2) * unit, (me.y + 0.5) * tile - (size / 2) * unit, size * unit, size * unit);
+  }
 }
 
 // ---------- Controls ----------
@@ -2282,17 +2405,20 @@ addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   closeOptions();
   closePlan();
+  showWorld(false);
 });
 addEventListener("resize", closeOptions);
-$("minimap").addEventListener("click", (event) => {
+$("minimap").addEventListener("click", (event) => walkTo(event, $("minimap")));
+// Walks to where someone clicked on either map
+function walkTo(event, map) {
   if (!game) return;
-  const box = $("minimap").getBoundingClientRect();
+  const box = map.getBoundingClientRect();
   send({
     type: "walk",
     x: Math.floor(((event.clientX - box.left) / box.width) * game.width),
     y: Math.floor(((event.clientY - box.top) / box.height) * game.height),
   });
-});
+}
 $("run").addEventListener("click", () => send({ type: "run", on: !game.you.running }));
 function showSound() {
   $("sound").textContent = sound.on ? "Sound: on (M)" : "Sound: off (M)";
@@ -2313,7 +2439,7 @@ $("volume").addEventListener("change", () => sound.play("bell"));
 // Keys go back to the game once the mouse is done with it.
 $("volume").addEventListener("pointerup", () => setTimeout(() => $("volume").blur()));
 addEventListener("keydown", (event) => {
-  const act = { m: toggleSound, h: toggleRoofs }[event.key.toLowerCase()];
+  const act = { m: toggleSound, w: () => showWorld() }[event.key.toLowerCase()];
   if (!act || event.ctrlKey || event.metaKey || event.altKey) return;
   if (game && !document.querySelector("dialog[open]") && !["INPUT", "SELECT"].includes(event.target.tagName)) act();
 });
