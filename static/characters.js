@@ -694,8 +694,9 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
         return;
       }
       box("#ffffff", x, 10, 3, 3);
-      box(s.iris ?? DARK_EYES, x + 1, 10, 2, 3);
-      box(DARK_EYES, x + 1, 11, 1, 1); // The pupil
+      const iris = s.iris ?? DARK_EYES;
+      box(iris, x + 1, 10, 2, 3);
+      box(shade(iris, 0.5), x + 1, 10, 2, 1); // In the shade of the eyelid
       box(shade(hair, 0.8), x, 8, 3, 1);
     };
     if (side) eye(19);
