@@ -693,6 +693,29 @@ button.fold {
   overflow-x: hidden;
   overflow-y: auto;
 }
+/* A slim, stone-edged bar in the panel's own browns */
+#corner::-webkit-scrollbar {
+  width: 9px;
+}
+#corner::-webkit-scrollbar-track {
+  background: #4a3f31;
+  border-left: 1px solid #372e23;
+}
+#corner::-webkit-scrollbar-thumb {
+  min-height: 30px;
+  background: #75654d;
+  border: 1px solid;
+  border-color: #94836a #3d3327 #3d3327 #94836a;
+}
+#corner::-webkit-scrollbar-thumb:hover {
+  background: #85745a;
+}
+@supports not selector(::-webkit-scrollbar) {
+  #corner {
+    scrollbar-width: thin;
+    scrollbar-color: #75654d #4a3f31;
+  }
+}
 #world-button {
   min-height: 34px;
 }
