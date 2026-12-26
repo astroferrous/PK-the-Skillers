@@ -585,6 +585,50 @@ function drawFloor({ box, line, slab, oval, specks }, kind, x, y, random, same) 
   }
 }
 
+// Zamorak's horns, with their middle at x, y. size 1 is 24 wide.
+function drawHorns({ poly }, color, x, y, size) {
+  const half = [[0, 0.5], [2.5, -1], [6, 1.5], [7.5, -1], [7, -4.5], [5.5, -9.5], [8.5, -6], [10.5, 0], [12, 4.5], [10.5, 7.5], [7.5, 8], [5, 6], [3, 4], [0, 6.5]];
+  const at = (way) => half.map(([a, b]) => [x + way * a * size, y + b * size]);
+  poly(color, ...at(1));
+  poly(color, ...at(-1));
+}
+// The Wilderness has an altar to Zamorak instead, two tiles wide.
+const DARK_TEMPLE = "Chaos temple";
+const isDarkAltar = (map, x, y) =>
+  map.objects[y][x] === "A" && map.rooms.some((r) => r.name === DARK_TEMPLE && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+function drawDarkAltar(tools) {
+  const { box, slab, oval, poly } = tools;
+  oval("#00000050", 0, 25, 64, 8);
+  // Black stone, wider at the top and the foot
+  slab("#1d1a20", 2, 24, 60, 7);
+  slab("#2c2830", 5, 12, 54, 13);
+  slab("#4a4450", 0, 1, 64, 12);
+  box("#645c6c", 1, 2, 62, 1);
+  box("#141216", 0, 13, 64, 1);
+  // A red cloth over the middle, edged in gold
+  poly("#5a0d10", [15, 1], [49, 1], [49, 29], [32, 31], [15, 29]);
+  poly("#a01a1c", [17, 1], [47, 1], [47, 27], [32, 29], [17, 27]);
+  box("#c22a28", 17, 1, 30, 11);
+  box("#7c1214", 17, 12, 30, 1);
+  for (const x of [15, 48]) box("#d9a92c", x, 1, 1, 28);
+  box("#d9a92c", 15, 28, 34, 1);
+  drawHorns(tools, "#1a0507", 32, 21, 0.95);
+  drawHorns(tools, "#ff3a2a", 32, 20, 0.85);
+  // A bowl of blood
+  oval("#d9a92c", 26, 2, 12, 8);
+  oval("#5a0d10", 28, 3, 8, 5);
+  oval("#d8231c", 29, 4, 5, 3);
+  // Black candles, dripping
+  for (const x of [5, 55]) {
+    oval("#ff7a1f40", x - 5, -15, 14, 16);
+    oval("#b8871c", x - 2, 5, 8, 4);
+    box("#1d1a20", x, -6, 4, 13);
+    box("#4a4450", x, -6, 1, 13);
+    poly("#ff5a1a", [x, -7], [x + 2, -14], [x + 4, -7]);
+    box("#ffd23f", x + 1, -9, 2, 3);
+  }
+}
+
 function drawGround(map) {
   const height = map.floor.length;
   const width = map.floor[0].length;
@@ -658,6 +702,8 @@ function drawGround(map) {
         slab("#8b8478", 12, 10, 8, 13);
         box(OUTLINE, 14, 12, 4, 10); // An arrow slit
         box("#3f3a33", 0, 30, 32, 2);
+      } else if (isDarkAltar(map, x, y)) {
+        if (map.objects[y][x - 1] === "A") drawDarkAltar(pen(c, (x - 1) * 32, y * 32));
       } else if (FLAT[object]) c.drawImage(FLAT[object], x * 32, y * 32);
     }
   }
@@ -702,7 +748,7 @@ const ROOFS = {
   "Ferox Enclave": { color: "#8f8672", top: "coin" },
   "Lava forge": { color: "#7a3a26", top: "chimney" },
   "Pirates' hideout": { color: "#3f4a5c", top: "skull" },
-  "Chaos temple": { color: "#7a2a3a", top: "cross" },
+  "Chaos temple": { color: "#7a2a3a", top: "horns" },
   "Watch room": { color: "#4a7f86", top: "eye" },
   "Rogues' castle": { color: "#4a5a48" },
   "Dark fortress": { color: "#3f3a48", top: "swords" },
@@ -733,6 +779,10 @@ const ROOF_TOPS = {
   cross({ slab }) {
     slab("#f0c530", -2, -14, 5, 24);
     slab("#f0c530", -8, -8, 17, 5);
+  },
+  horns(tools) {
+    drawHorns(tools, "#2a0a0c", 0, 1, 1.35);
+    drawHorns(tools, "#ff3a2a", 0, 0, 1.15);
   },
   "red cross"({ round, box }) {
     round("#ffffff", -13, -13, 26, 26, 3);

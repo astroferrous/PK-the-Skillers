@@ -2644,6 +2644,7 @@ function thingAt({ x, y }) {
     }
     const kind = map.objects[row]?.[column];
     const station = ACTIVITY_OBJECTS[kind];
+    if (station === "prayer" && needed.includes(station) && isDarkAltar(map, column, row)) return thing("task", "Pray-at", "Zamorak altar");
     if (station && needed.includes(station)) return thing("task", ...ACTIVITY_VERBS[station]);
     if (kind === TABLE_LETTER && (!playing || you.alive)) return thing("table", "Study", "Map table");
     if (kind === ORB_LETTER && (!playing || you.alive)) return thing("orb", "Look into", "Magic ball");
