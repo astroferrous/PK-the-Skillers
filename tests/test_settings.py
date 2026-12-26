@@ -64,13 +64,13 @@ def test_numbers_can_be_anything_within_their_limits():
         for bad in (least - 1, most + 1, 10**9, least + 0.5, str(least), True, None):
             lobby.change_setting(host, name, bad)
             assert lobby.settings[name] == most
-        if name in ("killWait", "freezeTime", "freezeWait", "bellWait", "discussion", "voting"):
+        if name in ("killWait", "freezeTime", "freezeWait", "boss", "bellWait", "discussion", "voting"):
             # To the nearest tick
             assert all(abs(ticks(s) * TICK_SECONDS - s) <= TICK_SECONDS / 2 + 1e-9 for s in range(least, most + 1))
     assert {name: most for name, (_, most) in limits.items()} == {
         "imposters": 3, "vision": 11, "imposterVision": 11, "killReach": 3,
         "killWait": 60, "freezeTime": 30, "freezeWait": 60, "freezeReach": 10,
-        "bellWait": 120, "discussion": 120, "voting": 180,
+        "boss": 300, "bellWait": 120, "discussion": 120, "voting": 180,
     }  # fmt: skip
 
 

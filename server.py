@@ -200,6 +200,8 @@ async def handle(client, app, message):
     elif kind == "freeze":
         chosen = message.get("id")
         lobby.freeze(player, chosen if type(chosen) is int else None)
+    elif kind == "attack":
+        lobby.attack(player)
     elif kind == "sabotage":
         lobby.start_sabotage(player, message.get("kind"), message.get("place"))
     elif kind == "table":

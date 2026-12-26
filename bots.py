@@ -108,6 +108,9 @@ class Bot:
         self.duty = None  # What they are off to repair, and for which sabotage
         self.ignoring = None  # The sabotage they leave to others
         self.answer_in = None
+        self.joining = None  # Whether they have gone to fight the King Black Dragon
+        self.fought = False
+        self.dodged = None  # The breath they have made up their mind about
 
     # ----- On the map -----
 
@@ -126,7 +129,7 @@ class Bot:
             self.hunt()
         elif me.imposter:
             return  # Dead PKers have nothing left to do.
-        elif not (me.alive and self.help_out()):
+        elif not (me.alive and (self.help_out() or self.fight())):
             self.work()
 
     def look(self):
@@ -227,6 +230,30 @@ class Bot:
             self.head_for("repair", self.duty)
         return True
 
+    def fight(self):
+        """Join in against the King Black Dragon. Most skillers do, and PKers may, to blend in."""
+        lobby, me, it = self.crew.lobby, self.me, self.crew.lobby.boss
+        if not it or it.ending:
+            self.joining = None
+            return False
+        if self.joining is None:
+            self.joining = random.random() < (0.5 if me.imposter else 0.75)
+        if not self.joining or me.task:
+            return False  # They finish what they are doing first.
+        if it.in_breath(me.tile) and it.breath["ticks"] > 0 and self.dodged is not it.breath and not me.frozen:
+            self.dodged = it.breath
+            safe = [t for t in lobby.map.within_steps(me.tile, 4, it.tiles) if it.apart(t) <= 2 and not it.in_breath(t)]
+            if safe and random.random() < 0.75:
+                lobby.walk(me, *safe[0])
+                return True
+        if lobby.boss_in_reach(me):
+            if not me.fighting and not me.path:
+                lobby.attack(me)
+                self.fought = True
+        elif not me.frozen and not (me.errand and me.errand[0] == "boss"):
+            self.head_for("boss", it.tile)
+        return True
+
     def work(self):
         lobby, me = self.crew.lobby, self.me
         if me.task:
@@ -301,6 +328,8 @@ class Bot:
         if lobby.sabotage is None and lobby.sabotage_wait == 0 and random.random() < 0.012:
             kind = random.choice(["lights", "lights", "dragon", "teleblock", "events"])
             lobby.start_sabotage(me, kind, random.choice(list(lobby.map.doors)))
+        if not desperate and self.fight():
+            return
         if me.errand or me.path:
             return
         if self.itching and not victims and (desperate or self.itching > 100):
@@ -358,6 +387,8 @@ class Bot:
         room = self.where()
         if room is None:
             return "I was out on the paths, I hadn't got far."
+        if self.fought and random.random() < 0.6:
+            return f"I fought the King Black Dragon, then I was in {the(room)}."
         if self.last_work and random.random() < 0.6:
             return f"I was in {the(room)}. Last task was {DOING[self.last_work]}."
         return random.choice([f"I was in {the(room)}.", f"I was over at {the(room)}."])

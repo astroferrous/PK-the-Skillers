@@ -491,6 +491,8 @@ def test_random_games_never_leak_or_get_stuck(batch):
                     lobby.start_sabotage(p, random.choice(["lights", "dragon", "teleblock"]), random.choice(list(lobby.map.doors)))
                     lobby.look_at_table(p, random.random() < 0.8)
                     lobby.look_into_orb(p, random.random() < 0.5)
+                    lobby.go_and_do(p, "boss", *random.choice(lobby.map.lairs))
+                    lobby.attack(p)
                     lobby.repair(p)
                 elif roll < 0.70:
                     lobby.click_task(p, random.choice([0, 1, 2, 5, "melee", "net", "pot", "jump", "chop", "heat", "hammer", "feed", None]))
@@ -1285,3 +1287,188 @@ def test_the_magic_ball_knows_who_was_voted_out():
     while lobby.phase != "play":
         lobby.tick()
     assert [v["known"] for v in lobby.vitals() if not v["alive"]] == [True]
+
+
+def with_dragon(count=5, imposters=(0,), at=(41, 37)):
+    lobby, players = started(count, imposters)
+    lobby.map = GameMap({**MAP.data, "lairs": [at]})
+    for p, tile in zip(players, [(24, 25), (6, 7), (8, 27), (20, 7), (12, 18), (24, 18), (24, 28)]):
+        put(p, *tile)
+    lobby.play_ticks = game.ticks(lobby.settings["boss"])
+    lobby.tick()
+    lobby.tick()
+    assert lobby.boss.tile == at
+    lobby.boss.rest = 9999  # No breath unless a test wants it
+    return lobby, players
+
+
+@pytest.mark.parametrize("game_map", game.MAPS)
+def test_the_dragon_lands_where_everyone_can_get_round_it(game_map):
+    everywhere = set(game_map._anywhere())
+    used = {s for spots in game_map.stations.values() for s in spots} | set(game_map.pools) | {game_map.bell}
+    used |= {s for spots in game_map.repairs.values() for s in spots}
+    assert len(game_map.lairs) >= 4
+    for x, y in game_map.lairs:
+        lair = {(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+        assert lair <= everywhere and not lair & set(game_map.trapdoors)
+        assert not any((x, y) in inside for inside in game_map.inside.values())
+        left = set(game_map.within_steps(game_map.spawns[0], 999, lair))
+        assert left == everywhere - lair
+        assert all(any(apart(s, t) <= 1 for t in left) for s in used)
+
+
+def test_the_dragon_comes_once_and_everyone_hears_where():
+    lobby, players = with_dragon()
+    for p in players:
+        boss = lobby.state_for(p)["boss"]
+        assert (boss["x"], boss["y"], boss["place"], boss["health"]) == (41, 37, "Market", 100)
+        assert any("landed near the Market" in line["text"] for line in p.inbox)
+    for _ in range(120):
+        lobby.tick()
+    assert lobby.boss is None and not lobby.boss_slain and lobby.boss_came
+
+
+def test_the_dragon_can_be_turned_off():
+    lobby, _ = started()
+    lobby.settings["boss"] = 0
+    lobby.play_ticks = 5000
+    for _ in range(5):
+        lobby.tick()
+    assert lobby.boss is None
+
+
+def test_the_dragon_is_walked_round_not_through():
+    lobby, (_, a, *_) = with_dragon()
+    put(a, 38, 37)
+    lobby.walk(a, 44, 37)
+    for _ in range(12):
+        lobby.tick()
+        assert a.tile not in lobby.boss.tiles
+    assert a.tile == (44, 37)
+    lobby.walk(a, 41, 37)  # Onto it
+    for _ in range(6):
+        lobby.tick()
+    assert lobby.boss.apart(a.tile) == 1
+
+
+def test_whoever_is_under_the_dragon_is_moved_out_of_its_way():
+    lobby, (_, a, *_) = started()
+    lobby.map = GameMap({**MAP.data, "lairs": [(41, 37)]})
+    put(a, 41, 37)
+    lobby.play_ticks = 9999
+    lobby.tick()
+    assert lobby.boss and a.tile not in lobby.boss.tiles and MAP.is_open(*a.tile)
+
+
+def test_the_dragon_never_lands_on_a_body():
+    lobby, _ = started()
+    lobby.map = GameMap({**MAP.data, "lairs": [(41, 37)]})
+    lobby.bodies.append(game.Body(99, "X", 43, 38))
+    lobby.play_ticks = 9999
+    lobby.tick()
+    assert lobby.boss is None
+    lobby.bodies.clear()
+    lobby.tick()
+    assert lobby.boss
+
+
+def test_walking_up_to_fight_and_killing_it_moves_the_bar():
+    lobby, (imp, a, b, *_) = with_dragon()
+    put(a, 34, 36)
+    put(b, 38, 38)
+    done, total = lobby.task_progress()
+    lobby.go_and_do(a, "boss", 41, 37)
+    lobby.attack(b)
+    for _ in range(12):
+        lobby.tick()
+    assert a.fighting and b.fighting and lobby.boss.apart(a.tile) == 2
+    lobby.boss.health = 1
+    for _ in range(40):
+        lobby.tick()
+    assert lobby.boss_slain and lobby.boss is None and not a.fighting
+    assert lobby.task_progress() == (done + 4, total)  # One for each skiller, whoever fought
+    assert a.parts_done.total() == 0
+
+
+def test_killing_the_dragon_can_win_the_game():
+    lobby, (imp, a, *_) = with_dragon()
+    for p in lobby.players.values():
+        if not p.imposter:
+            p.parts_done = game.Counter({task: len(TASKS[task]) for task in p.tasks})
+    a.parts_done.subtract([a.tasks[0]])
+    put(a, 38, 37)
+    lobby.boss.health = 1
+    lobby.attack(a)
+    for _ in range(40):
+        lobby.tick()
+    assert lobby.winner == "adventurers" and lobby.task_progress()[0] == lobby.task_progress()[1]
+
+
+def test_pkers_hit_the_dragon_like_anyone_and_only_the_living_can():
+    lobby, (imp, a, ghost, *_) = with_dragon()
+    ghost.alive = False
+    for p in (imp, ghost):
+        put(p, 38, 37)
+        lobby.attack(p)
+    for _ in range(60):
+        lobby.tick()
+    assert imp.stats["boss"] > 0 and ghost.stats["boss"] == 0
+
+
+@pytest.mark.parametrize("kind", ["fire", "ice", "shock"])
+def test_breath_can_be_dodged_and_never_kills(kind):
+    lobby, (_, a, b, *_) = with_dragon()
+    put(a, 38, 37)
+    put(b, 38, 38)
+    for p in (a, b):
+        lobby.attack(p)
+        p.energy = 80
+    lobby.boss.breath = {"kind": kind, "x": 38, "y": 38, "ticks": 3}
+    lobby.walk(a, 39, 34)
+    before = b.stats["boss"]
+    for _ in range(3):
+        lobby.tick()
+    assert a.alive and b.alive and a.fighting  # Stepping aside does not end the fight
+    assert not any("dragon's" in line["text"] for line in a.inbox)
+    assert any("dragon's" in line["text"] for line in b.inbox)
+    if kind == "fire":
+        assert b.energy < 45 < a.energy
+    elif kind == "ice":
+        assert b.frozen and not a.frozen
+    else:
+        assert b.swing_wait > 4 >= a.swing_wait
+
+
+def test_a_meeting_only_makes_the_dragon_wait():
+    lobby, (_, a, *_) = with_dragon()
+    lobby.boss.health = 50
+    left = lobby.boss.left
+    lobby._call_meeting("Test")
+    for _ in range(20):
+        lobby.tick()
+    assert lobby.boss.left == left
+    lobby._resume()
+    lobby.tick()
+    assert lobby.boss.health == 50 and lobby.boss.left == left - 1
+
+
+def test_the_fight_is_only_seen_from_near_it():
+    lobby, (_, a, far, *_) = with_dragon()
+    put(a, 38, 37)
+    lobby.attack(a)
+    lobby.boss.breath = {"kind": "ice", "x": 43, "y": 39, "ticks": 3}
+    lobby.tick()
+    assert lobby.state_for(a)["boss"]["breath"]
+    hidden = lobby.state_for(far)["boss"]
+    assert hidden["breath"] is None and hidden["hits"] == []
+    assert a.id not in {p["id"] for p in lobby.state_for(far)["players"]}
+
+
+def test_the_dragons_health_never_says_who_is_dead():
+    lobby, (_, a, b, *_) = started()
+    lobby.map = GameMap({**MAP.data, "lairs": [(41, 37)]})
+    b.alive = False  # Not found yet
+    lobby.play_ticks = 9999
+    lobby.tick()
+    other, _ = with_dragon()
+    assert lobby.boss.full == other.boss.full

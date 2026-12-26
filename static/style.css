@@ -1363,6 +1363,46 @@ select {
 #alarm b {
   color: #ffd23f;
 }
+#boss {
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(46vw, 320px);
+  padding: 4px 10px 6px;
+  text-align: center;
+  color: #fff;
+  background: #1c1610d9;
+  border: 2px solid #5d5447;
+  pointer-events: none;
+}
+#boss[hidden] {
+  display: none;
+}
+#boss b {
+  display: block;
+  color: #ff981f;
+}
+#boss-bar {
+  display: block;
+  height: 12px;
+  margin: 3px 0;
+  background: #a3140c;
+  border: 1px solid #000;
+}
+#boss-health {
+  display: block;
+  height: 100%;
+  background: #2fae2a;
+  transition: width 0.3s;
+}
+#boss:not([hidden]) ~ #alarm {
+  top: 130px;
+}
+#attack {
+  color: #fff;
+  background: linear-gradient(#5c9a45, #3a6c2b);
+  border-color: #93cf79 #1d3a14 #1d3a14 #93cf79;
+}
 /* A red glow around the screen while the dragon is coming */
 .dragon #game::after {
   content: "";

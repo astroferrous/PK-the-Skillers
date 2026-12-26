@@ -10,7 +10,9 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+import boss
 import progress
+from boss import Boss
 from bots import NAMES, Bot, Crew
 from events import EVENTS
 from tasks import ACTIVITIES, PARTS_EACH, TASK_OF, TASKS, deal_lists
@@ -66,6 +68,7 @@ SETTINGS = {
     "freezeTime": {"label": "Freeze time", "default": 9, "min": 0, "max": 30},  # 0 is no barrage at all
     "freezeWait": {"label": "Freeze cooldown", "default": 15, "min": 0, "max": 60},
     "freezeReach": {"label": "Freeze distance", "default": 5, "min": 1, "max": 10},
+    "boss": {"label": "Group event after", "default": 90, "min": 0, "max": 300},  # 0 is never
     "bellWait": {"label": "Meeting cooldown", "default": 15, "min": 0, "max": 120},
     "discussion": {"label": "Discussion time", "default": 30, "min": 0, "max": 120},
     "voting": {"label": "Voting time", "default": 45, "min": 15, "max": 180},
@@ -119,6 +122,7 @@ class GameMap:
         self.height = len(self.floor)
         self.width = len(self.floor[0])
         self.spawns = [tuple(spot) for spot in data["spawns"]]
+        self.lairs = [tuple(spot) for spot in data.get("lairs", [])]  # Where the King Black Dragon can land
         self.bell = next(
             ((x, y) for y, row in enumerate(self.objects) for x, kind in enumerate(row) if kind == "G"),
             None,
@@ -199,6 +203,11 @@ class GameMap:
                 return room["name"]
         return None
 
+    def place_near(self, x, y):
+        """The name of the nearest room, inside it or not"""
+        away = lambda r: max(r["left"] - x, x - r["right"], 0) + max(r["top"] - y, y - r["bottom"], 0)
+        return min(self.data["rooms"], key=away)["name"]
+
     def can_step(self, x, y, dx, dy):
         """Diagonal steps may not cut a corner."""
         if not self.is_open(x + dx, y + dy):
@@ -250,10 +259,11 @@ class GameMap:
                     queue.append(there)
         return steps
 
-    def find_path(self, start, goal):
+    def find_path(self, start, goal, shut=()):
         """Tiles to walk from start, not including start itself.
 
         If the goal cannot be reached, leads to the closest tile that can.
+        None of the shut tiles can be walked through.
         """
         came_from = {start: None}
         distance = {start: 0}
@@ -262,7 +272,7 @@ class GameMap:
             here = queue.popleft()
             for dx, dy in DIRECTIONS:
                 there = (here[0] + dx, here[1] + dy)
-                if there not in came_from and self.can_step(*here, dx, dy):
+                if there not in came_from and there not in shut and self.can_step(*here, dx, dy):
                     came_from[there] = here
                     distance[there] = distance[here] + 1
                     queue.append(there)
@@ -282,20 +292,26 @@ class GameMap:
     def far_from(self, tile):
         return [(x, y) for x, y in self._anywhere() if abs(x - tile[0]) + abs(y - tile[1]) > 15]
 
-    def path_beside(self, start, thing):
+    def path_beside(self, start, thing, shut=()):
         """Tiles to walk to the nearest place from which a thing can be used."""
+        beside = lambda here: apart(here, thing) <= 1 and thing in self.sight_from(*here, 1)
+        path = self.path_where(start, beside, shut)
+        return self.find_path(start, thing, shut) if path is None else path
+
+    def path_where(self, start, test, shut=()):
+        """Tiles to walk to the nearest one that passes a test, or None if none does."""
         came_from = {start: None}
         queue = deque([start])
         while queue:
             here = queue.popleft()
-            if apart(here, thing) <= 1 and thing in self.sight_from(*here, 1):
+            if test(here):
                 return self._walked(came_from, here)
             for dx, dy in DIRECTIONS:
                 there = (here[0] + dx, here[1] + dy)
-                if there not in came_from and self.can_step(*here, dx, dy):
+                if there not in came_from and there not in shut and self.can_step(*here, dx, dy):
                     came_from[there] = here
                     queue.append(there)
-        return self.find_path(start, thing)
+        return None
 
     @staticmethod
     def _walked(came_from, end):
@@ -350,6 +366,9 @@ class Player:
     freeze_wait: int = 0  # Until they can cast ice barrage
     freeze_used: bool = False  # Once a round
     frozen: int = 0  # Ticks until they can move again
+    fighting: bool = False  # Hitting the King Black Dragon whenever they can
+    swing_wait: int = 0  # Ticks until their next blow
+    swung: int = -99  # The tick of their last one
     iced: int = 0  # Ticks left of looking frozen, for fun in the lobby
     trapdoor_wait: int = 0
     bell_used: bool = False
@@ -449,6 +468,9 @@ class Lobby:
         self.teleblock = None  # The place that is shut
         self.teleblock_left = 0
         self.earned = {}  # Player's name: what they have unlocked, for when the game ends
+        self.boss = None  # The King Black Dragon, while it is here
+        self.boss_came = False
+        self.boss_slain = False
         self.bodies = []
         self.casts = []  # The latest ice barrages
         self.votes = {}  # Voter id: the id they voted for, or None to skip
@@ -653,6 +675,8 @@ class Lobby:
             p.parts_done = Counter()
             p.stats = Counter()
         self.play_ticks = 0
+        self.boss = None
+        self.boss_came = self.boss_slain = False
         self._resume(min(FIRST_WAIT, ticks(self.settings["killWait"])))
 
     def play_again(self, player):
@@ -687,6 +711,8 @@ class Lobby:
         self.bell_wait = ticks(self.settings["bellWait"])
         self._end_sabotage()
         self._end_teleblock()
+        if self.boss:
+            self.boss.breath = None  # It waits for everyone to come back.
         # New places each time, so nobody reads anything into who stands where.
         seats = random.sample(range(len(self.players)), len(self.players))
         for p, seat in zip(self.players.values(), seats):
@@ -712,6 +738,7 @@ class Lobby:
         player.task = None
         player.at_table = player.at_orb = player.at_bank = False
         player.blocked = False
+        player.fighting = False
         player.emote = None
         player.goal = None
         player.errand = None
@@ -723,9 +750,14 @@ class Lobby:
         return [p for p in self.players.values() if p.alive]
 
     def task_progress(self):
-        """Finished and total parts of tasks. The dead still count, and can still do theirs."""
+        """Finished and total parts of tasks. The dead still count, and can still do theirs.
+
+        Killing the King Black Dragon is worth as much as a part from every
+        skiller, whoever fought, so the bar says nothing about who did.
+        """
         adventurers = [p for p in self.players.values() if not p.imposter and not p.watching]
-        return sum(p.parts_done.total() for p in adventurers), PARTS_EACH * len(adventurers)
+        total = PARTS_EACH * len(adventurers)
+        return min(total, sum(p.parts_done.total() for p in adventurers) + self.boss_slain * len(adventurers)), total
 
     def _check_winner(self):
         if self.phase not in ("play", "meeting", "result"):
@@ -741,6 +773,7 @@ class Lobby:
     def _finish(self, winner, reason, burned=False):
         self.winner, self.win_reason = winner, reason
         self.phase = "over"
+        self.boss = None
         self._end_sabotage()
         self._end_teleblock()
         for p in self.players.values():
@@ -822,7 +855,7 @@ class Lobby:
         What happens on arrival goes through the same checks as the buttons, so
         this never tells anyone whether something out of sight is there.
         """
-        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool", "orb", "bank"):
+        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool", "orb", "bank", "boss"):
             return
         self.walk(player, x, y)
         if player.goal is not None:
@@ -847,6 +880,8 @@ class Lobby:
             self.open_bank(player, True)
         elif action == "pool":
             self.use_pool(player)
+        elif action == "boss":
+            self.attack(player)
         else:
             self.use_trapdoor(player)
 
@@ -911,7 +946,7 @@ class Lobby:
         """
         if not self._can_act(player) or not player.imposter:
             return []
-        steps = self.map.within_steps(player.tile, self.settings["killReach"], self.shut())
+        steps = self.map.within_steps(player.tile, self.settings["killReach"], {*self.shut(), *self.lair()})
         sight = self.sight(player)
         return sorted(
             (p for p in self._living() if not p.imposter and p.tile in steps and p.tile in sight),
@@ -1166,8 +1201,102 @@ class Lobby:
             player.energy = 0
             player.tired = player.tired or player.running
             player.running = False
-            player.x, player.y = random.choice(self.map.far_from(player.tile))
+            player.x, player.y = random.choice([t for t in self.map.far_from(player.tile) if t not in self.lair()])
             player.frozen = 0
+
+    # ----- The King Black Dragon -----
+
+    def lair(self):
+        """The tiles it stands on, which nobody can walk through"""
+        return self.boss.tiles if self.boss else ()
+
+    def _land_boss(self):
+        """It lands somewhere out in the open, but never on top of a body."""
+        clear = [spot for spot in self.map.lairs if all(apart(spot, (b.x, b.y)) > 3 for b in self.bodies)]
+        if not clear:
+            return
+        tile = random.choice(clear)
+        believed = sum(not p.known_dead for p in self.players.values())  # Nobody learns who is dead from its health.
+        self.boss = Boss(tile, self.map.place_near(*tile), max(60, boss.HEALTH_EACH * believed - boss.HEALTH_OFF), self.tick_count)
+        self.boss_came = True
+        for p in self.players.values():
+            if p.tile in self.boss.tiles:  # Out of its way
+                p.x, p.y = next(t for t in self.map.within_steps(p.tile, 9) if t not in self.boss.tiles)
+                p.path.clear()
+                p.errand = None
+            elif p.path:  # The way there may be round it now.
+                p.goal = p.errand[1] if p.errand else p.path[-1]
+        self._announce(f"The King Black Dragon has landed near the {self.boss.place}!")
+
+    def boss_in_reach(self, player):
+        return bool(self._can_act(player) and self.boss and not self.boss.ending and self.boss.apart(player.tile) <= boss.REACH)
+
+    def attack(self, player):
+        """Keep hitting it, for as long as they stay near. Stepping aside is no reason to stop."""
+        if self.boss_in_reach(player) and not player.fighting:
+            if player.visitor:
+                raise GameError("Deal with your visitor first.")
+            self._stand_still(player)
+            player.fighting = True
+
+    def _tick_boss(self):
+        if not self.boss:
+            due = self.settings["boss"] and self.play_ticks >= ticks(self.settings["boss"])
+            if due and not self.boss_came and self.sabotage != "dragon":  # One dragon at a time
+                self._land_boss()
+            return
+        it = self.boss
+        fighters = [p for p in self._living() if p.fighting]
+        for p in self._living():
+            p.swing_wait = max(0, p.swing_wait - 1)
+        if not it.ending:
+            for p in fighters:
+                if it.apart(p.tile) > boss.GIVE_UP:
+                    p.fighting = False
+                if p.steps or p.swing_wait or p.task or p.visitor or not p.fighting or it.apart(p.tile) > boss.REACH:
+                    continue
+                blow = min(it.health, random.randint(0, boss.HARDEST))
+                it.health -= blow
+                it.hits.append({"id": it.hits[-1]["id"] + 1 if it.hits else 1, "amount": blow, "at": self.tick_count})
+                p.swing_wait, p.swung = boss.SWING, self.tick_count
+                p.stats["boss"] += blow
+                dx, dy = it.tile[0] - p.x, it.tile[1] - p.y
+                p.facing = ((dx > 0) - (dx < 0), 0) if abs(dx) >= abs(dy) else (0, (dy > 0) - (dy < 0))
+            it.hits = [hit for hit in it.hits if self.tick_count - hit["at"] < 3]
+            if it.health <= 0:
+                it.end("slain")
+                self.boss_slain = True
+                self._announce("The King Black Dragon is dead! Your task bar leaps ahead.")
+                self._check_winner()
+        if self.phase != "play":
+            return
+        near = [p for p in self._living() if it.apart(p.tile) <= boss.REACH + 1]
+        ending = it.ending
+        if it.tick([p.tile for p in near]):
+            for p in near:
+                if it.in_breath(p.tile):
+                    self._breathe_on(p, it.breath["kind"])
+        if it.ending == "gone" and not ending:
+            self._announce("The King Black Dragon got bored and flew off.")
+        if it.ending:
+            for p in self.players.values():
+                p.fighting = False
+            if it.left <= 0:
+                self.boss = None
+
+    def _breathe_on(self, player, kind):
+        if kind == "fire":
+            player.energy = player.energy / 2
+            text = "The dragon's fire burns away half your run energy!"
+        elif kind == "ice":
+            player.frozen = max(player.frozen, boss.FROZEN)
+            player.path.clear()
+            player.goal = player.errand = player.following = None
+            text = "The dragon's icy breath freezes you!"
+        else:
+            player.swing_wait = boss.SHOCKED
+            text = "The dragon's breath shocks you! You can't fight for a moment."
+        player.inbox.append({"name": None, "text": text, "ghost": False})
 
     def close_task(self, player):
         player.task = None
@@ -1385,10 +1514,13 @@ class Lobby:
                     player.inbox.append({"name": None, "text": str(error), "ghost": False})
         if self.phase == "play":
             self.play_ticks += 1
+            self._tick_boss()
+            if self.phase != "play":
+                return
             for player in self.players.values():
                 player.stats["tiles"] += len(player.steps)
                 # Neither walking nor working. Nobody expects it of the dead.
-                busy = player.steps or player.task or player.at_table or player.at_orb or player.visitor or player.frozen
+                busy = player.steps or player.task or player.at_table or player.at_orb or player.visitor or player.frozen or player.fighting
                 player.stats["wasted"] += player.alive and not busy
             self.bell_wait = max(0, self.bell_wait - 1)
             if self.teleblock:
@@ -1419,7 +1551,7 @@ class Lobby:
             if max(abs(a.x - b.x), abs(a.y - b.y)) > 1:
                 continue  # They walk up to each other first.
             pace = 2 if a.running and b.running else 1
-            shut = self.shut()
+            shut = {*self.shut(), *self.lair()}
             for left, top in ((x, y) for y in (max(a.y, b.y) - 1, min(a.y, b.y)) for x in (max(a.x, b.x) - 1, min(a.x, b.x))):
                 ring = [(left, top), (left + 1, top), (left + 1, top + 1), (left, top + 1)]
                 if not all(self.map.is_open(*tile) and tile not in shut for tile in ring):
@@ -1444,12 +1576,17 @@ class Lobby:
             target = self.players.get(player.following)
             if target and self.can_see(player, target):
                 # Stop one tile short, so they do not stand on top of them.
-                player.path = deque(self.map.find_path(player.tile, target.tile)[:-1])
+                player.path = deque(self.map.find_path(player.tile, target.tile, self.lair())[:-1])
             else:
                 player.following = None  # Lost them, so go to where they last were.
         if player.goal is not None:
-            find = self.map.path_beside if player.errand else self.map.find_path
-            player.path = deque(find(player.tile, player.goal))
+            path = None
+            if player.errand and player.errand[0] == "boss" and self.boss:
+                path = self.map.path_where(player.tile, lambda t: self.boss.apart(t) <= boss.REACH, self.lair())
+            if path is None:
+                find = self.map.path_beside if player.errand else self.map.find_path
+                path = find(player.tile, player.goal, self.lair())
+            player.path = deque(path)
             player.goal = None
         if player.frozen:
             player.frozen -= 1
@@ -1543,6 +1680,7 @@ class Lobby:
                     "ghost": sees_all and not p.alive,
                     "emote": {"kind": p.emote, "ticks": self.tick_count - p.emote_at} if p.emote else None,
                     "frozen": p.frozen > 0 or p.iced > 0,
+                    "swung": p.swung == self.tick_count and self.boss is not None,
                 }
                 for p in self.players.values()
                 if self.can_see(player, p)
@@ -1562,6 +1700,7 @@ class Lobby:
                 for p in self.players.values()
                 if p.visitor and (p is player or sees_all or p.visitor_tile in sight)
             ],
+            "boss": self._boss_view(sight),
             "sabotage": {
                 "kind": self.sabotage,
                 "seconds": None if self.sabotage_left is None else seconds(self.sabotage_left),
@@ -1597,6 +1736,8 @@ class Lobby:
                 if self.settings["freezeTime"] and (self.phase == "lobby" or (player.imposter and self._can_act(player)))
                 else None,
                 "frozen": seconds(player.frozen),
+                "canFight": self.boss_in_reach(player) and not player.fighting,
+                "fighting": player.fighting,
                 "trapdoor": self.map.room_at(*way_out) if way_out else None,
                 "canSabotage": self._can_act(player) and player.imposter and not self.sabotage,
                 "sabotageWait": seconds(self.sabotage_wait) if player.imposter else 0,
@@ -1633,11 +1774,29 @@ class Lobby:
             },
         }
 
+    def _boss_view(self, sight):
+        """Everyone hears where it is and how it is doing, but only sees the fight from near it."""
+        it = self.boss
+        if not it:
+            return None
+        seen = sight is None or not it.tiles.isdisjoint(sight)
+        return {
+            "x": it.tile[0],
+            "y": it.tile[1],
+            "place": it.place,
+            "health": -(-100 * it.health // it.full),
+            "seconds": -(-it.left * 6 // 10),
+            "ending": it.ending,
+            "breath": dict(it.breath) if it.breath and seen else None,
+            "hits": [{"id": hit["id"], "amount": hit["amount"]} for hit in it.hits] if seen else [],
+        }
+
     def _summary(self):
         """How everyone's game went. Only for when it is over, as it gives roles away."""
-        names = ("tiles", "wasted", "kills", "repairs", "reports", "votes", "rightVotes", "events")
+        names = ("tiles", "wasted", "kills", "repairs", "reports", "votes", "rightVotes", "events", "boss")
         return {
             "seconds": round(self.play_ticks * TICK_SECONDS),
+            "boss": self.boss_came,
             "players": [
                 {"id": p.id, "done": p.parts_done.total(), "parts": PARTS_EACH, **{name: p.stats[name] for name in names}}
                 for p in self.players.values()

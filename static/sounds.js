@@ -224,6 +224,15 @@ const SOUNDS = {
     tone("sawtooth", 95, 48, 0, 1.3, 0.25, 0.2);
     tone("sawtooth", 70, 41, 0, 1.3, 0.2, 0.2);
   },
+  flames({ noise }) {
+    noise("lowpass", 500, 2400, 0, 0.9, 0.7, 0.1);
+    noise("bandpass", 1500, 800, 0.05, 0.8, 0.25, 0.1);
+  },
+  slain(tools) {
+    SOUNDS.roar(tools);
+    tools.tone("triangle", 90, 35, 0.9, 0.5, 0.5);
+    tools.noise("lowpass", 700, 120, 0.9, 0.6, 0.7);
+  },
   teleblock({ tone, noise }) {
     tone("sawtooth", 180, 900, 0, 0.18, 0.09, 0.03);
     tone("sine", 1200, 240, 0.16, 0.5, 0.16);
@@ -289,7 +298,7 @@ function stepSound(map, [x, y]) {
 
 // How many tiles away each of these can be heard. The rest are not from a
 // place on the map, or are alarms that everyone has to hear.
-const REACH = { step: 8, emote: 10, clap: 12, capeEmote: 12, kill: 13, barrage: 13, repair: 16, teleblock: 16 };
+const REACH = { step: 8, emote: 10, clap: 12, capeEmote: 12, kill: 13, barrage: 13, breath: 14, blow: 8, repair: 16, teleblock: 16 };
 // How loud something is from where you are: full beside you, fading to nothing
 function nearness(name, [x, y], me) {
   if (!me) return 0;
@@ -417,6 +426,12 @@ function soundsFor(before, state, id) {
     }
     else if (now?.kind === "dragon" && state.tick % 3 === 0) heard.push("alarm");
     if (then && !now) heard.push("safe");
+    const { boss } = state;
+    if (boss && !before.boss) heard.push("roar");
+    if (boss?.ending && !before.boss?.ending) heard.push(boss.ending === "slain" ? "slain" : "roar");
+    if (boss?.breath?.ticks === 0) from({ fire: "flames", ice: "barrage", shock: "teleblock" }[boss.breath.kind], "breath", [[boss.breath.x, boss.breath.y]]);
+    const swung = state.players.filter((p) => p.swung);
+    if (swung.length) from("attack", "blow", swung.map((p) => [p.x, p.y]));
   }
   if (phase === before.phase) {
     for (const { id: cast, x, y, splash } of state.casts) {

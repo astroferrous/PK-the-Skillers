@@ -727,6 +727,7 @@ function receive(state) {
     Object.assign(player, { outfit, name, imposter, ghost: data.ghost });
     player.frozenAt = data.frozen ? (player.frozenAt ?? now) : null;
     startEmote(player, data.emote, now);
+    if (data.swung) player.swungAt = now;
     // Walk on from wherever the player is drawn right now, so an early or
     // late tick never makes anyone jump.
     const here = position(player, now);
@@ -748,6 +749,7 @@ function receive(state) {
     if (splash && !before.casts.some((c) => c.id === id)) game.splashes.push({ x, y, at: now });
   }
   game.splashes = game.splashes.filter(({ at }) => now - at < SPLASH_SHOWS * 1000);
+  followBoss(state, before, now);
   if (state.progress) keepProgress(state.progress);
   const visitors = new Map(state.visitors.map((v) => [v.id, v]));
   for (const [id, v] of visitors) {
@@ -776,6 +778,7 @@ function receive(state) {
   showSettings(state);
   showTaskList(state);
   showActions(state);
+  showBossBar(state);
   showTask(state);
   showVisitor(state);
   showPlan(state);
@@ -788,6 +791,39 @@ function receive(state) {
   playSounds(before, state);
   // Something else needs you.
   if (!$("world").hidden && (state.you.task || state.you.visitor || state.phase !== before.phase)) showWorld(false);
+}
+
+// Remembers when things about the King Black Dragon happened, to draw them.
+function followBoss({ boss, players }, before, now) {
+  if (!boss) {
+    game.boss = null;
+    return;
+  }
+  const same = before.boss && game.boss;
+  // Coming back after losing connection, he has long landed.
+  const it = same ? game.boss : { landed: before.boss ? -Infinity : now, flip: false, breath: null, hits: [], endedAt: null };
+  if (boss.ending) it.endedAt ??= now;
+  const { breath } = boss;
+  if (breath) {
+    if (!it.breath || it.breath.x !== breath.x || it.breath.y !== breath.y || breath.ticks > it.breath.ticks) {
+      it.breath = { ...breath, burstAt: null };
+      if (breath.x !== boss.x) it.flip = breath.x > boss.x;
+    }
+    it.breath.ticks = breath.ticks;
+    if (breath.ticks <= 0) it.breath.burstAt ??= now;
+  } else if (it.breath && (it.breath.burstAt === null || now - it.breath.burstAt > 1300)) it.breath = null;
+  for (const { id, amount } of boss.hits) {
+    if (it.hits.some((h) => h.id === id)) continue;
+    it.hits.push({ id, amount, at: now, dx: ((id * 37) % 60) - 30, dy: ((id * 23) % 34) - 17 });
+  }
+  it.hits = it.hits.filter(({ at }) => now - at < 1200);
+  // Whoever hits him turns to face him.
+  for (const { id, x, y, swung } of players) {
+    if (!swung) continue;
+    const [dx, dy] = [boss.x - x, boss.y - y];
+    game.players.get(id).dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+  }
+  game.boss = it;
 }
 
 // ---------- Panels ----------
@@ -894,7 +930,7 @@ function settingText(name, value) {
   if (name === "energy" || name === "imposterEnergy") return value ? "Infinite" : "Normal";
   if (name === "imposters") return value ? String(value) : "Auto";
   if (["vision", "imposterVision", "killReach", "freezeReach"].includes(name)) return value + (value === 1 ? " tile" : " tiles");
-  if (name === "freezeTime" && !value) return "Off";
+  if ((name === "freezeTime" || name === "boss") && !value) return "Off";
   return value ? value + "s" : "None";
 }
 
@@ -1542,6 +1578,18 @@ function freezeForFun() {
   if (game.state.phase === "lobby") freezePicked();
 }
 
+function showBossBar({ phase, boss, you }) {
+  $("boss").hidden = !boss || phase !== "play";
+  if (!boss) return;
+  $("boss-health").style.width = boss.health + "%";
+  $("boss-bar").setAttribute("aria-label", "Health: " + boss.health + "%");
+  $("boss-note").textContent =
+    boss.ending === "slain" ? "Slain! The task bar leaps ahead."
+    : boss.ending ? "He got away."
+    : boss.seconds > 52 ? "He has landed near the " + boss.place + "! Kill him together and the task bar leaps ahead."
+    : "Near the " + boss.place + ". Leaves in " + boss.seconds + "s" + (you.fighting ? ". You're fighting!" : "");
+}
+
 function showActions({ phase, you, sabotage, teleblock }) {
   const playing = phase === "play";
   const role = !playing ? "" : you.watching ? "Watching until the next game" : !you.alive ? "You are a ghost" : you.imposter ? "You are a PKer" : "You are a skiller";
@@ -1565,6 +1613,7 @@ function showActions({ phase, you, sabotage, teleblock }) {
           ? "Ice barrage " + cold.name + " (Z)"
           : "Nobody to ice barrage";
   }
+  $("attack").hidden = !you.canFight;
   $("use").hidden = !you.station || Boolean(you.task);
   if (you.station) $("use").textContent = ACTIVITY_NAMES[you.station] + " (E)";
   $("sabotages").hidden = !you.canSabotage;
@@ -1744,7 +1793,7 @@ function showBanner(state, before) {
 
 // What everyone did, with the best of each column in gold and the
 // most ticks wasted in red
-function showSummary({ seconds, players }, roster) {
+function showSummary({ seconds, players, boss }, roster) {
   $("summary-time").textContent = "Time played: " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
   const role = new Map(roster.map((r) => [r.id, r]));
   // Title, what to show, and the number to compare
@@ -1757,6 +1806,7 @@ function showSummary({ seconds, players }, roster) {
     ["Sabotages fixed", (p) => p.repairs, (p) => p.repairs],
     ["Random events", (p) => p.events, (p) => p.events],
     ["Right votes", (p) => (p.votes ? p.rightVotes + "/" + p.votes : "-"), (p) => p.rightVotes],
+    ...(boss ? [["Damage to KBD", (p) => p.boss, (p) => p.boss]] : []),
   ];
   const cell = (kind, text, name) => {
     const box = document.createElement(kind);
@@ -2340,8 +2390,9 @@ function draw(now) {
   const pointed = hover && thingAt(hover);
   if (hover) {
     const { x, y } = pointed ?? hover;
+    const wide = pointed?.wide ?? 0; // Tiles more each way
     c.fillStyle = pointed ? "#00ffff30" : "#ffffff26";
-    c.fillRect(sx(Math.floor(x) * TILE), sy(Math.floor(y) * TILE), TILE * scale, TILE * scale);
+    c.fillRect(sx((Math.floor(x) - wide) * TILE), sy((Math.floor(y) - wide) * TILE), (1 + 2 * wide) * TILE * scale, (1 + 2 * wide) * TILE * scale);
   }
 
   if (game.aim && now - game.aim.at > 1500) game.aim = null;
@@ -2365,6 +2416,11 @@ function draw(now) {
   if (game.you.poolReady) {
     for (const { x, y } of game.pools) drawPool(c, sx(x * TILE), sy(y * TILE), scale / FINE, still ? 0 : now / 1000);
   }
+  const { boss } = game.state;
+  const kbd = boss && game.boss && { x: sx((boss.x - 1) * TILE), y: sy((boss.y - 1) * TILE), unit: scale / FINE, flip: game.boss.flip };
+  const breath = kbd && game.boss.breath;
+  const breathAt = breath && [sx((breath.x - 1) * TILE), sy((breath.y - 1) * TILE), 3 * TILE * scale];
+  if (breath && breath.burstAt === null) drawBreathWarning(c, breath.kind, ...breathAt, still ? 0 : now / 1000);
   // Back to front, so nearer things cover farther ones.
   // You go on top of anyone sharing your tile, or as good as, so that you can
   // always find yourself. That is only on your own screen.
@@ -2391,17 +2447,31 @@ function draw(now) {
       return { x, y, sprite: visitorSprite(v.kind), visitor: { hop } };
     }),
     ...game.splashes.filter(({ at }) => now - at < SPLASH_SHOWS * 1000).map(({ x, y, at }) => ({ x, y: y + 0.01, splash: (now - at) / 1000 })),
+    ...(kbd ? [{ x: boss.x, y: boss.y + 1, kbd }] : []),
     ...game.buildings.filter((b) => b.shown > 0).map((b) => ({ x: b.left, y: b.bottom - 0.5, roof: b })),
   ].sort((a, b) => (a.depth ?? a.y) - (b.depth ?? b.y));
-  for (const { x, y, sprite, player, dying, roof, visitor, splash } of things) {
+  for (const { x, y, sprite, player, dying, roof, visitor, splash, kbd: dragon } of things) {
+    if (dragon) {
+      drawBoss(c, {
+        ...dragon,
+        seconds: still ? 0 : now / 1000,
+        age: still ? 9 : (now - game.boss.landed) / 1000,
+        breathing: breath?.kind,
+        leaving: boss.ending,
+        ending: game.boss.endedAt === null ? 0 : (now - game.boss.endedAt) / 1000,
+      });
+      continue;
+    }
     if (roof) {
       c.globalAlpha = roof.shown;
       const { width: w, height: h } = roof.roof;
       c.drawImage(roof.roof, sx(roof.left * TILE - ROOF_EDGE / FINE_ROOF), sy(roof.top * TILE), (w / FINE_ROOF) * scale, (h / FINE_ROOF) * scale);
       continue;
     }
-    const left = sx(x * TILE);
-    const top = sy(y * TILE - 8 - (player || visitor || splash !== undefined ? 2 : 0));
+    const swing = player && boss && !still ? Math.sin(Math.PI * Math.min(1, (now - (player.swungAt ?? -Infinity)) / 380)) * 4 : 0;
+    const toward = swing > 0.1 ? Math.hypot(boss.x - x, boss.y - y) || 1 : 1; // A lunge at him with each blow
+    const left = sx(x * TILE + (swing * (boss ? boss.x - x : 0)) / toward);
+    const top = sy(y * TILE + (swing * (boss ? boss.y - y : 0)) / toward - 8 - (player || visitor || splash !== undefined ? 2 : 0));
     if (left > width || top > height || left < -16 * scale || top < -24 * scale) continue;
     c.globalAlpha = player?.ghost ? 0.45 : 1;
     if (splash !== undefined) {
@@ -2433,6 +2503,11 @@ function draw(now) {
   }
 
   c.globalAlpha = 1;
+  if (breath && breath.burstAt !== null) {
+    const [bx, by, size] = breathAt;
+    drawBreath(c, breath.kind, kbdMouths(kbd), bx + size / 2, by + size / 2, size, kbd.unit, still ? 0.9 : (now - breath.burstAt) / 1000);
+  }
+  if (kbd) for (const { amount, at, dx, dy } of game.boss.hits) drawHit(c, amount, kbd.x + (48 + dx) * kbd.unit, kbd.y + (34 + dy) * kbd.unit, kbd.unit, (now - at) / 1000);
 
   // Doors that a PKer has teleblocked
   for (const [x, y] of game.state.teleblock?.doors ?? []) {
@@ -2610,6 +2685,17 @@ function drawMarks(c, tile, unit, { marked, broken, pools = game.pools, me, now,
       box((x + 0.5) * tile - (size / 2) * unit, (y + 0.5) * tile - (size / 2) * unit, size * unit, size * unit);
     }
   }
+  // The King Black Dragon: a horned head with red eyes
+  const { boss } = game.state;
+  if (boss && game.state.phase === "play") {
+    const [x, y] = [(boss.x + 0.5) * tile, (boss.y + 0.5) * tile];
+    for (const [color, grow] of [[Math.floor(now / 400) % 2 && !still ? "#ffd23f" : "#ff4a3a", 2], ["#14160f", 0]]) {
+      c.fillStyle = color;
+      for (const [dx, dy, w, h] of [[-6, -4, 12, 10], [-6, -10, 3, 7], [3, -10, 3, 7]]) box(x + (dx - grow) * unit, y + (dy - grow) * unit, (w + 2 * grow) * unit, (h + 2 * grow) * unit);
+    }
+    c.fillStyle = "#ff4a3a";
+    for (const dx of [-4, 2]) box(x + dx * unit, y - unit, 2 * unit, 2 * unit);
+  }
   if (Math.floor(now / 400) % 2) {
     c.fillStyle = "#ff4a3a";
     for (const { x, y } of broken) box((x + 0.5) * tile - 4 * unit, (y + 0.5) * tile - 4 * unit, 8 * unit, 8 * unit);
@@ -2639,6 +2725,10 @@ function thingAt({ x, y }) {
   const column = Math.floor(x);
   const below = y % 1 >= 0.5 ? [Math.floor(y), Math.floor(y) + 1] : [Math.floor(y)];
   const needed = activitiesLeft();
+  const { boss } = state;
+  if (boss && !boss.ending && you.alive && Math.abs(column - boss.x) <= 1 && Math.abs(Math.floor(y) - boss.y) <= 1) {
+    return { action: "boss", verb: "Attack", name: KBD_NAME, x: boss.x, y: boss.y, wide: 1 };
+  }
   for (const row of below.reverse()) {
     const thing = (action, verb, name) => ({ action, verb, name, x: column, y: row });
     const body = state.bodies.find((b) => b.x === column && b.y === row);
@@ -2825,6 +2915,7 @@ $("stop").addEventListener("click", () => send({ type: "stop" }));
 for (const [id, key, type = id] of [
   ["kill", "q"],
   ["freeze", "z"],
+  ["attack", "a"],
   ["use", "e", "task"],
   ["report", "r"],
   ["bell", "b"],

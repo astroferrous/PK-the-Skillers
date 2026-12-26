@@ -44,6 +44,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Teleblock (3): pick a place, and nobody alive can walk through its doors for 9 seconds. Trapdoors still work.
   - Random events (4): a visitor turns up for every living player, PKers too, picked at random for each. It interrupts whatever they are doing. Deal with yours within 18 seconds and you can run without tiring for a while. Get it wrong, or ignore them, and you end up somewhere else with no energy.
   - Anyone alive can put the first two right (F). The bell cannot be rung meanwhile, but reporting a body ends a sabotage.
+- Once a game, 90 seconds in, there is a group event that is worth turning up for. The host can change when it comes, or turn it off with 0.
 - Report a body within 2 tiles (R), or ring the bell south of the bank once per game (B).
 - Meetings start with a discussion, when nobody can vote. Then voting opens, and closes early once everyone has voted. Ties and skips throw nobody out. Otherwise everyone watches the player being thrown to a dragon, and learns their role once the fire is out.
 - Skillers win by finishing every task between them, or by voting out every PKer. PKers win once they match the skillers in number.
