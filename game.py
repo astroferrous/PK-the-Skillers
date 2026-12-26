@@ -648,9 +648,7 @@ class Lobby:
         for p in self.players.values():
             p.visitor = None
             self._stand_still(p)
-            # Beating nothing but bots would make the cape too easy.
-            people = [q for q in self.players.values() if not q.bot and not q.watching and q is not p]
-            if winner == "imposters" and p.imposter and not p.bot and people:
+            if winner == "imposters" and p.imposter and not p.bot:
                 earned = progress.add_win(p.skills)
                 p.skilled = True
                 p.inbox.append({"name": None, "text": f"PKer wins: {p.skills[-1]}", "ghost": False})
@@ -963,9 +961,14 @@ class Lobby:
             self._finish_task_if_done(player)
 
     def _finish_task_if_done(self, player):
-        if player.task.finished:
-            kind = player.task.view()["kind"]
-            player.task = None
+        task = player.task
+        if task.finished:
+            counted, task.counted = getattr(task, "counted", False), True
+            if not getattr(task, "showing", 0):
+                player.task = None  # Some stay open a moment, to show the last pick.
+            if counted:
+                return
+            kind = task.view()["kind"]
             if self.phase == "lobby":
                 text = "Task finished! It's just for fun here, so go again if you like."
                 player.inbox.append({"name": None, "text": text, "ghost": False})

@@ -901,7 +901,8 @@ const NEW_TASKS = {
     fill(task, [display, ...runes]) {
       drawPicture(display.firstChild, "magic");
       display.lastChild.textContent = task.spell + ": " + Object.entries(task.cost).map(([rune, n]) => n + " " + rune).join(", ");
-      runes.forEach((button, i) => (button.lastChild.textContent = capital(RUNES[i]) + (task.cast[RUNES[i]] ? ": " + task.cast[RUNES[i]] : "")));
+      runes.forEach((button, i) => (button.lastChild.textContent = capital(RUNES[i]) + (task.cast[RUNES[i]] ? " " + task.cast[RUNES[i]] + "/" + task.cost[RUNES[i]] : "")));
+      runes.forEach((button, i) => (button.className = task.cast[RUNES[i]] ? "right" : ""));
     },
   },
   runecraft: {
@@ -912,7 +913,7 @@ const NEW_TASKS = {
         const rune = task.stones[i];
         drawPicture(button.firstChild, rune ? rune + " rune" : "stone");
         button.setAttribute("aria-label", "Stone " + (i + 1) + (rune ? ": " + rune : ""));
-        button.className = rune ? "go" : "";
+        button.className = task.found.includes(i) ? "right" : "";
       });
     },
   },
@@ -949,6 +950,7 @@ const NEW_TASKS = {
       cells.forEach((button, i) => {
         const sewn = task.sewn.includes(i);
         drawPicture(button.firstChild, sewn ? "sewn" : "cloth");
+        button.className = sewn ? "right" : "";
         button.setAttribute("aria-label", "Square " + (i + 1) + (sewn ? ", stitched" : task.pattern.includes(i) ? ", needs a stitch" : ""));
       });
     },
@@ -963,6 +965,7 @@ const NEW_TASKS = {
         drawArrow(button.firstChild, task.lengths[i]);
         button.setAttribute("aria-label", "Arrow of length " + task.lengths[i]);
         button.lastChild.textContent = used ? String(task.used.indexOf(i) + 1) : "";
+        button.className = used ? "right" : "";
         button.disabled = used;
       });
     },
@@ -1206,6 +1209,7 @@ function showTask({ you: { task } }) {
       shelf.forEach((button, i) => {
         drawPicture(button.firstChild, task.shelf[i]);
         button.lastChild.textContent = capital(task.shelf[i]);
+        button.className = task.recipe.slice(0, task.added).includes(task.shelf[i]) ? "right" : "";
       });
       $("task-status").textContent =
         ({ spoiled: "Wrong one! Start this potion again. ", made: "Potion made! " }[task.last] || "") + task.made + " of " + task.needed + " potions";

@@ -92,16 +92,13 @@ def test_whole_games_with_bots_come_to_an_end(seed):
         lobby.tick()
 
 
-def test_fire_cape_takes_beating_a_person():
-    for guest in (False, True):
-        lobby, me = with_bots(6, start=False)
-        if guest:
-            lobby.join("Guest")
-        lobby.start(me)
-        for p in lobby.players.values():
-            p.imposter = p is me
-        lobby._finish("imposters", "Test")
-        assert me.skills[-1] == int(guest)
+def test_beating_only_bots_earns_the_fire_cape():
+    lobby, me = with_bots(6)
+    for p in lobby.players.values():
+        p.imposter = p is me
+    lobby._finish("imposters", "Test")
+    assert me.skills[-1] == 1
+    assert not any(p.skills[-1] for p in bots_of(lobby))
 
 
 def test_bots_answer_where_they_were():

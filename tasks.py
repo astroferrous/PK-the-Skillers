@@ -427,7 +427,26 @@ class Herbs:
         }
 
 
-class Potion:
+class Batches:
+    """For activities that make a few things, one after another.
+
+    A finished one stays in view for a tick, so the last right pick can be seen.
+    Whoever starts one from next_batch calls batch_done when it is complete.
+    """
+
+    showing = 0  # Ticks left of that. Clicks do nothing meanwhile.
+
+    def batch_done(self):
+        self.showing = 2
+
+    def tick(self):
+        if self.showing:
+            self.showing -= 1
+            if not self.showing and not self.finished:
+                self.next_batch()
+
+
+class Potion(Batches):
     """Add the ingredients in the order the recipe gives them."""
 
     RECIPES = {
@@ -443,9 +462,9 @@ class Potion:
         self.last = None  # "right", "made" or "spoiled"
         self.moved = False
         self.potion = None
-        self._next_potion()
+        self.next_batch()
 
-    def _next_potion(self):
+    def next_batch(self):
         self.potion = random.choice([p for p in self.RECIPES if p != self.potion])
         self.recipe = self.RECIPES[self.potion]
         self.added = 0
@@ -454,7 +473,7 @@ class Potion:
         random.shuffle(self.shelf)
 
     def click(self, choice):
-        if self.moved or not isinstance(choice, str) or choice not in self.shelf:
+        if self.moved or self.showing or not isinstance(choice, str) or choice not in self.shelf:
             return
         self.moved = True
         if choice != self.recipe[self.added]:
@@ -466,9 +485,10 @@ class Potion:
         if self.added == len(self.recipe):
             self.made += 1
             self.last = "made"
-            self._next_potion()
+            self.batch_done()
 
     def tick(self):
+        super().tick()
         self.moved = False
 
     @property
@@ -727,7 +747,7 @@ class Ranged(Drill):
         return {"target": self.target, "wind": self.wind, "landed": self.landed, "width": self.WIDTH}
 
 
-class Magic(Drill):
+class Magic(Batches, Drill):
     """Put in as many of each rune as the spell takes."""
 
     kind = "magic"
@@ -744,14 +764,14 @@ class Magic(Drill):
 
     def setup(self):
         self.spell = None
-        self._next_spell()
+        self.next_batch()
 
-    def _next_spell(self):
+    def next_batch(self):
         self.spell = random.choice([s for s in self.SPELLS if s != self.spell])
         self.cast = {rune: 0 for rune in self.SPELLS[self.spell]}
 
     def click(self, choice):
-        if choice not in self.RUNES:
+        if self.showing or choice not in self.RUNES:
             return
         cost = self.SPELLS[self.spell]
         if self.cast.get(choice, 0) >= cost.get(choice, 0):
@@ -762,7 +782,7 @@ class Magic(Drill):
         self.cast[choice] += 1
         if self.cast == cost:
             self.done += 1
-            self._next_spell()
+            self.batch_done()
 
     def shown(self):
         return {"spell": self.spell, "cost": dict(self.SPELLS[self.spell]), "cast": dict(self.cast)}
@@ -806,7 +826,7 @@ class Runecraft(Drill):
 
     def shown(self):
         seen = self.found | set(self.up)
-        return {"stones": [s if i in seen else None for i, s in enumerate(self.stones)]}
+        return {"stones": [s if i in seen else None for i, s in enumerate(self.stones)], "found": sorted(self.found)}
 
 
 class Construction(Drill):
@@ -877,7 +897,7 @@ class Thieving(Drill):
         return {"set": self.pins[: self.done]}
 
 
-class Crafting(Drill):
+class Crafting(Batches, Drill):
     """Stitch the same pattern as the picture."""
 
     kind = "crafting"
@@ -887,16 +907,16 @@ class Crafting(Drill):
 
     def setup(self):
         self.pattern = None
-        self._pattern()
+        self.next_batch()
 
-    def _pattern(self):
+    def next_batch(self):
         old = self.pattern
         while self.pattern == old:
             self.pattern = set(random.sample(range(self.CELLS), self.STITCHES))
         self.sewn = set()
 
     def click(self, choice):
-        if not is_index(choice, self.CELLS):
+        if self.showing or not is_index(choice, self.CELLS):
             return
         if choice not in self.pattern:
             self.wrong()
@@ -905,13 +925,13 @@ class Crafting(Drill):
             self.sewn.add(choice)
             if self.sewn == self.pattern:
                 self.done += 1
-                self._pattern()
+                self.batch_done()
 
     def shown(self):
         return {"pattern": sorted(self.pattern), "sewn": sorted(self.sewn)}
 
 
-class Fletching(Drill):
+class Fletching(Batches, Drill):
     """Fletch the arrows from the shortest to the longest."""
 
     kind = "fletching"
@@ -919,14 +939,14 @@ class Fletching(Drill):
     NEEDED = 2
 
     def setup(self):
-        self._bundle()
+        self.next_batch()
 
-    def _bundle(self):
+    def next_batch(self):
         self.lengths = random.sample(range(1, 9), self.ARROWS)
         self.used = []
 
     def click(self, choice):
-        if not is_index(choice, self.ARROWS) or choice in self.used:
+        if self.showing or not is_index(choice, self.ARROWS) or choice in self.used:
             return
         if self.lengths[choice] != min(n for i, n in enumerate(self.lengths) if i not in self.used):
             self.used = []
@@ -936,7 +956,7 @@ class Fletching(Drill):
         self.used.append(choice)
         if len(self.used) == self.ARROWS:
             self.done += 1
-            self._bundle()
+            self.batch_done()
 
     def shown(self):
         return {"lengths": list(self.lengths), "used": list(self.used)}

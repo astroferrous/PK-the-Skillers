@@ -651,9 +651,14 @@ select {
 #task-board.mining span {
   display: none;
 }
+#task-board .right,
 #task-board .cooked {
   background: linear-gradient(#5c9a45, #3a6c2b);
   border-color: #93cf79 #1d3a14 #1d3a14 #93cf79;
+}
+#task-board .right:disabled {
+  color: #fff;
+  opacity: 1;
 }
 #task-board .burnt {
   background: #6a2f26;

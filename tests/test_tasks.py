@@ -60,8 +60,20 @@ def started(count=5, tasks=("prayer", "supper", "sword")):
 memory = {}  # What a player would have noticed so far, for tasks that need it
 
 
+def all_right(view):
+    """Whether the window is showing off something just finished."""
+    return {
+        "potion": lambda: view["added"] == len(view["recipe"]),
+        "magic": lambda: view["cast"] == view["cost"],
+        "crafting": lambda: view["sewn"] == view["pattern"],
+        "fletching": lambda: len(view["used"]) == len(view["lengths"]),
+    }.get(view["kind"], lambda: False)()
+
+
 def choose(view):
     """Plays a task using only what the player's window shows."""
+    if all_right(view):
+        return None  # About to change
     if view["kind"] in NEW:
         return NEW[view["kind"]](view)
     if view["kind"] == "cooking":
@@ -166,12 +178,16 @@ NEW = {
 
 def do_task(lobby, player, kind):
     memory.clear()
+    lobby.settings["events"] = 0  # No visitors, who would hold them up
     put(player, *BESIDE[kind])
     lobby.open_task(player)
     assert player.task and player.task.view()["kind"] == kind
     before = player.parts_done.total()
     for used in range(100):
         if player.parts_done.total() > before:
+            if player.task:  # Showing the last pick
+                lobby.tick()
+            assert player.task is None
             return used
         lobby.click_task(player, choose(player.task.view()))
         lobby.tick()
@@ -518,7 +534,41 @@ def test_potions_need_the_right_order():
     for step in task.recipe:
         task.tick()
         task.click(step)
-    assert (task.made, task.last, task.added) == (1, "made", 0)
+    assert (task.made, task.last, task.added) == (1, "made", 3)
+    task.tick()
+    task.click(task.recipe[0])  # Still showing the finished one
+    assert (task.made, task.last, task.added) == (1, "made", 3)
+    task.tick()
+    assert task.added == 0
+
+
+@pytest.mark.parametrize("make", [Potion, Magic, Crafting, Fletching])
+def test_the_last_right_pick_is_seen_and_counts_at_once(make):
+    lobby, players = started()
+    player = players[1]
+    kind = make().view()["kind"]
+    for walks_off in (False, True):
+        player.parts_done.clear()
+        player.task = make()
+        while not player.parts_done.total():
+            pick = choose(player.task.view())
+            if pick is None:
+                lobby.tick()
+            else:
+                lobby.click_task(player, pick)
+                if kind == "potion" and not player.parts_done.total():
+                    lobby.tick()
+        assert all_right(player.task.view())
+        if walks_off:
+            lobby.walk(player, *player.tile)
+            assert player.task is None
+        else:
+            lobby.tick()
+            assert all_right(lobby.state_for(player)["you"]["task"])
+            lobby.tick()
+            assert player.task is None
+        lobby.tick()
+        assert player.parts_done.total() == 1
 
 
 def test_striking_the_guard_does_nothing():
@@ -621,6 +671,8 @@ def test_stones_turn_back_unless_they_match():
     task.click(0)
     task.click(2)
     assert task.done == 1 and task.view()["stones"][:3] == ["air", None, "air"]
+    task.click(1)
+    assert task.view()["found"] == [0, 2]  # Only these are green
 
 
 def test_only_one_plank_fits():
@@ -650,7 +702,10 @@ def test_stitches_go_only_on_the_pattern():
     assert task.last == "wrong" and not task.sewn
     for cell in list(task.pattern):
         task.click(cell)
-    assert task.done == 1 and not task.sewn
+    assert task.done == 1 and task.sewn == task.pattern
+    task.tick()
+    task.tick()
+    assert not task.sewn
 
 
 def test_arrows_go_from_shortest_to_longest():
