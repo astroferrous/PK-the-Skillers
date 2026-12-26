@@ -20,7 +20,7 @@ function dress(outfit, gear) {
 // the side. ahead: how far in front it is held then. mirror: a weapon is
 // turned over when seen from the front or back, and a shield from the front. size: of it in the hand. icon: where the hand goes in
 // its 32 by 32 picture, which way it points there, and its size. Or picture draws
-// that.
+// that. bothHands: how far down the grip the other hand goes.
 const GEAR = {
   dds: {
     lean: 24,
@@ -95,20 +95,29 @@ const GEAR = {
     },
   },
   godsword: {
-    lean: 9,
-    leanSide: 24,
-    icon: [8, 24, 45, 0.68],
+    lean: 22,
+    leanSide: 14,
+    bothHands: 5,
+    icon: [9.5, 22.5, 45, 0.75],
     draw({ shape, line }) {
-      shape("#4c5a9e", [-7, -1.6], [-5, -1.6], [-5, 1.6], [-7, 1.6]);
-      shape("#5f6cab", [-5, -1.2], [4, -1.2], [4, 1.2], [-5, 1.2]);
-      shape("#e3e5f2", [6, -2.6], [32, -2.6], [38, 0], [32, 2.6], [6, 2.6]);
-      shape("#a9adc8", [6, 0.4], [38, 0.4], [32, 2.6], [6, 2.6]);
-      // Wings at the hilt, and small ones near the tip
+      // A tail of blue feathers under a steel ball
+      for (const [a, w] of [[-14, -3.5], [-15, 0], [-14, 3.5], [-8, -4], [-8, 4]]) shape("#3f5b8c", [-8.5, -1.5], [a, w - 1], [a, w + 1], [-8.5, 1.5]);
+      line("#6f8fc0", [-9, 0], [-13, 0], 1);
+      shape("#8a8a94", [-9.5, -1.8], [-7, -1.8], [-7, 1.8], [-9.5, 1.8]);
+      shape("#5b5eb0", [-7, -1.3], [3, -1.3], [3, 1.3], [-7, 1.3]);
+      line("#8d90dc", [-6, -0.8], [2, -0.8], 1);
+      // The blade, jagged low down and widest near the point
+      shape("#c4c4d2", [5, -2], [10, -1.8], [12, -3.6], [13, -1.8], [16, -1.6], [18, -3.2], [19, -1.6], [24, -1.6], [29, -2.6], [34, -2.2], [38, 0], [34, 2.2], [29, 2.6], [24, 1.6], [19, 1.6], [18, 3.2], [16, 1.6], [13, 1.8], [12, 3.6], [10, 1.8], [5, 2]);
+      shape("#8f8fa2", [5, 0.4], [38, 0.4], [34, 2.2], [29, 2.6], [24, 1.6], [19, 1.6], [18, 3.2], [16, 1.6], [13, 1.8], [12, 3.6], [10, 1.8], [5, 2]);
+      line("#f2f2fa", [7, -0.8], [35, -0.8], 1);
       for (const way of [-1, 1]) {
-        shape("#8f96c4", [4, 0], [7, 0], [9, 6 * way], [12, 7 * way], [7, 8 * way], [4, 5 * way]);
-        shape("#c9cde4", [25, 2 * way], [28, 2 * way], [31, 5 * way], [27, 5 * way]);
+        // Curled steel wings for a guard, and two prongs hooking back
+        const wing = [[4, 0], [3.5, 5], [6, 8], [9, 7], [9, 5]];
+        wing.slice(1).forEach(([a, w], i) => line("#74757f", [wing[i][0], wing[i][1] * way], [a, w * way], 2));
+        line("#a3a4ae", [4.6, way], [4.4, 5 * way], 1);
+        line("#e0e0ea", [24, way], [26, 5 * way], 1);
+        line("#e0e0ea", [26, 5 * way], [22, 7.5 * way], 1);
       }
-      line("#f7f8ff", [8, -1], [31, -1], 1);
     },
   },
   antidragon: { shield: true, wide: 13, icon: 1.55, draw({ block, scratch }) {

@@ -362,6 +362,24 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     if (s.arms === "Striped" && Math.floor(q * 14) % 3 === 2) return shade(trim, tone);
     return shade(main, tone);
   };
+  // A two-handed sword is held in front, unless an emote needs the arms.
+  const gripped = s.weapon && GEAR[s.weapon].bothHands && !(still && pose.arms);
+  const right = back || flipped ? 1 : 0;
+  const gripArm = (i) => {
+    const { lean: out, leanSide, bothHands } = GEAR[s.weapon];
+    const sway = still ? 0 : Math.round(Math.sin(step * 2 * Math.PI));
+    const turn = ((side ? leanSide : out) * Math.PI) / 180;
+    const down = i === right ? 0 : bothHands;
+    const y = 28 + bob + down * Math.cos(turn);
+    if (side) {
+      const shoulder = [16 + lean, 20 + bob];
+      return [shoulder, [16 + lean, 27 + bob], [23 + lean + sway - down * Math.sin(turn), y]];
+    }
+    // From the front, the right hand is on the left. From behind, the other way.
+    const across = (x) => (right ? 32 - x : x);
+    const hand = [across(9.5 + sway + down * Math.sin(turn)), y];
+    return i === right ? [[across(5.5), 19 + bob], [across(3.5), 26 + bob], hand] : [[across(26.5), 19 + bob], [across(27.5), 27 + bob], hand];
+  };
   const drawArm = (i) => {
     const forward = still ? 0 : -feet[i].forward;
     const tone = side && i ? 0.72 : side ? 0.92 : 1;
@@ -386,6 +404,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
         [elbow, hand] = [[mirror(ex), ey + bob], [mirror(hx), hy + bob]];
       }
     }
+    if (gripped) [shoulder, elbow, hand] = gripArm(i);
     limb([shoulder, elbow, hand], 5, armColor(tone));
     if (s.arms === "Shoulder guards") {
       const metal = shade(s.guard ? s.guard : s.torso === "Platebody" ? main : "#a3a3b0", tone);
@@ -398,7 +417,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     holding(i, hand);
   };
   // ----- Weapon in the right hand, and shield on the left arm -----
-  const right = back || flipped ? 1 : 0;
+  const fingers = (x, y) => round(s.hands.includes("loves") ? (s.glove ?? s.shoe) : skin, Math.round(x) - 2, Math.round(y) - 1, 4, 3, 1);
   let weaponInFront = () => {};
   const holding = (i, [x, y], inFront = false) => {
     const tip = Math.round(y);
@@ -406,16 +425,18 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       weaponInFront = () => holding(i, [x, y], true); // Over any hat, so it goes on last
     } else if (s.weapon && i === right) {
       const { lean, leanSide = lean, ahead = 0, mirror } = GEAR[s.weapon];
-      drawWeapon(tools, s.weapon, x + (side ? ahead + (i ? 2 : 0) : 0), tip, (side || i ? 1 : -1) * (mirror && !side ? -1 : 1), side ? leanSide : lean);
-      if (!back) round(s.hands.includes("loves") ? (s.glove ?? s.shoe) : skin, Math.round(x) - 2, tip - 1, 4, 3, 1); // Fingers round it
+      drawWeapon(tools, s.weapon, x + (side && !gripped ? ahead + (i ? 2 : 0) : 0), tip, (side || i ? 1 : -1) * (mirror && !side ? -1 : 1), side ? leanSide : lean);
+      if (!back) fingers(x, tip); // Round it
+      if (gripped && !back) fingers(...gripArm(1 - i)[2]);
     }
     if (s.shield && i !== right && GEAR[s.shield].lean) {
       drawWeapon(tools, s.shield, x + (side && i ? 2 : 0), tip, side || i ? 1 : -1, side ? 60 : GEAR[s.shield].lean);
-      if (!back) round(s.hands.includes("loves") ? (s.glove ?? s.shoe) : skin, Math.round(x) - 2, tip - 1, 4, 3, 1);
+      if (!back) fingers(x, tip);
     } else if (s.shield && i !== right) drawShield(tools, s.shield, side ? x + (i ? 3 : 1) : x + (i ? 1 : -1), y - 4, side ? 0.7 : front && GEAR[s.shield].mirror ? -1 : 1);
   };
   // Whether an arm or leg is on the far side of the body
   const behind = (forward, i) => (side ? i === 1 : (front ? forward : -forward) < -0.01);
+  const armBehind = (i) => (gripped && !side ? back : behind(still ? 0 : -feet[i].forward, i));
 
   // ----- Skill cape: behind you, so it goes on first or last -----
   const cape = typeof s.cape === "object" ? s.cape : CAPES[s.cape]; // The bots have plain ones.
@@ -454,7 +475,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   };
   if (cape && front) drawCape();
 
-  for (const i of [0, 1]) if (behind(still ? 0 : -feet[i].forward, i)) drawArm(i);
+  for (const i of [0, 1]) if (armBehind(i)) drawArm(i);
   for (const i of [0, 1].sort((a, b) => behind(feet[b].forward, b) - behind(feet[a].forward, a))) drawLeg(i);
 
   if (gown) {
@@ -592,7 +613,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   c.translate(-lean, -bob);
   if (cape && side) drawCape();
   const nearArms = () => {
-    for (const i of [0, 1]) if (!behind(still ? 0 : -feet[i].forward, i)) drawArm(i);
+    for (const i of [0, 1]) if (!armBehind(i)) drawArm(i);
   };
   if (!pose.over || !front) nearArms();
   if (cape && back) drawCape();
