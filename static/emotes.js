@@ -166,24 +166,53 @@ function drawAround(c, outfit, kind, seconds, x, y, size) {
   }
 }
 // Ice barrage where it lands, over someone whose 32 by 48 picture is at x, y.
-// seconds since then. It bursts out of the ground, then stays round their legs.
+// seconds since then. A block of ice shoots up around all of them, and stays.
 function drawIce(c, seconds, x, y, size) {
-  const { poly } = pen(c);
+  const { poly, line } = pen(c);
   const see = c.globalAlpha;
-  const grown = Math.min(1, seconds / 0.25);
-  const settled = Math.max(0, Math.min(1, (seconds - 0.7) / 0.4)); // The tall ones sink again.
-  // Where each stands, how wide and tall it is, and how far it leans
-  const spikes = [[2, 7, 34, -7], [30, 7, 32, 7], [16, 8, 40, 0], [9, 8, 27, -4], [24, 8, 29, 4], [-3, 6, 17, -6], [35, 6, 16, 6], [13, 7, 17, -1], [20, 7, 15, 2]];
-  spikes.forEach(([a, wide, tall, lean], i) => {
-    const up = tall * grown * (1 - settled * (i < 5 ? 0.45 : 0));
-    const foot = i < 5 ? 45 : 48;
-    const at = (p, q) => [x + p * size, y + q * size];
-    const tip = at(a + lean * grown, foot - up);
-    c.globalAlpha = see * 0.78;
-    poly("#1d5f8f", at(a - wide / 2 - 1, foot + 1), [tip[0], tip[1] - 2 * size], at(a + wide / 2 + 1, foot + 1));
-    poly("#6cc4ee", at(a - wide / 2, foot), tip, at(a + wide / 2, foot));
-    poly("#dff7ff", at(a - wide / 2, foot), tip, at(a - wide / 6, foot));
-  });
+  const grown = Math.min(1, 0.15 + seconds / 0.22);
+  const at = ([a, b]) => [x + a * size, y + (50 - (50 - b) * grown) * size];
+  const face = (color, ...points) => poly(color, ...points.map(at));
+  // Rough edges, down the left, the corner nearest you, and the right
+  const left = [[-6, -9], [-7, 5], [-4, 13], [-7, 24], [-5, 35], [-7, 46]];
+  const corner = [[23, -4], [22, 9], [25, 20], [22, 31], [24, 41], [23, 52]];
+  const right = [[38, -10], [39, 4], [36, 12], [39, 25], [36, 34], [38, 45]];
+  const top = [[-6, -9], [10, -15], [38, -10], [23, -4]];
+  c.globalAlpha = see * 0.9;
+  for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    const edge = [left[0], top[1], right[0], ...right.slice(1), corner.at(-1), ...left.slice(1).reverse()].map(([a, b]) => [a + dx, b + dy]);
+    for (let i = 0; i < edge.length; i++) line("#4f6880", ...at(edge[i]), ...at(edge[(i + 1) % edge.length]), size);
+  }
+  // Clear enough to tell who is in it
+  c.globalAlpha = see * 0.62;
+  face("#cfdbe8", ...left, ...[...corner].reverse());
+  face("#93a7bd", ...corner, ...[...right].reverse());
+  face("#f4f9fd", ...top);
+  // Where the light catches it
+  c.globalAlpha = see * 0.6;
+  face("#eef5fb", left[0], [6, -7], [1, 12], left[2], left[1]);
+  face("#eef5fb", left[3], [5, 20], [9, 34], left[4]);
+  face("#b3c5d8", [10, -6], corner[0], corner[1], [15, 12]);
+  face("#b3c5d8", [12, 30], corner[3], corner[4], corner[5], [10, 48]);
+  face("#7489a2", corner[2], [31, 16], right[3], [30, 33]);
+  face("#aebfd1", corner[0], right[0], right[1], [29, 8]);
+  // Crystals in it
+  c.globalAlpha = see * 0.85;
+  for (const [a, b, r] of [[2, 27, 4], [15, 1, 3], [30, 24, 3], [17, 40, 4], [31, 42, 3], [0, 6, 2]]) {
+    face("#ffffff", [a, b - r * 1.5], [a + r, b], [a, b]);
+    face("#dbe8f3", [a, b - r * 1.5], [a, b], [a - r, b]);
+    face("#8fa6bf", [a - r, b], [a + r, b], [a, b + r * 1.5]);
+  }
+  // Shards flying off as it lands
+  if (seconds < 0.6) {
+    c.globalAlpha = see * (1 - seconds / 0.6);
+    for (let i = 0; i < 12; i++) {
+      const turn = (i / 12) * 2 * Math.PI;
+      const out = 16 + seconds * 46;
+      const [a, b] = [16 + Math.cos(turn) * out, 18 + Math.sin(turn) * out * 1.2];
+      poly(i % 2 ? "#ffffff" : "#a9cdea", [x + a * size, y + (b - 4) * size], [x + (a + 2) * size, y + b * size], [x + a * size, y + (b + 4) * size], [x + (a - 2) * size, y + b * size]);
+    }
+  }
   c.globalAlpha = see;
 }
 // One that missed: spray flying up and falling back
