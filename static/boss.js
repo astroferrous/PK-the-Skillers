@@ -373,13 +373,38 @@ function drawBreath(c, kind, mouths, x, y, size, unit, age) {
   c.restore();
 }
 
+// The splat for as hard a hit as there can be: brighter, with fiery spikes all round
+let bestSplat = null;
+function bestHitSplat() {
+  if (bestSplat) return bestSplat;
+  bestSplat = newCanvas(28, 28);
+  const { box } = pen(bestSplat.getContext("2d"));
+  const random = numbers(7);
+  for (let y = 0; y < 28; y++) {
+    for (let x = 0; x < 28; x++) {
+      const [a, b] = [Math.abs(x - 13.5), Math.abs(y - 13.5)];
+      const out = Math.hypot(a, b) * 0.55 + Math.max(a, b) * 0.45 + random(20) / 10 - 1; // Between round and square
+      const color =
+        out < 6.5 ? "#f00a0a"
+        : out < 8.5 ? (random(3) ? "#d00606" : "#a80000")
+        : out < 10.6 ? ["#a80000", "#d83a08", "#c01000"][random(3)]
+        : out < 12 ? ["#ff7a12", "#ffb01e", "#d83a08"][random(3)]
+        : out < 13.6 && !random(3) ? ["#ffc832", "#ff8a1a"][random(2)]
+        : null;
+      if (color) box(color, x, y, 1, 1);
+    }
+  }
+  return bestSplat;
+}
+
 // A splat, as in the game: red for a hit and blue for none
-function drawHit(c, amount, x, y, unit, age) {
+function drawHit(c, amount, x, y, unit, age, best = false) {
   const size = 22 * unit;
   c.save();
   c.globalAlpha = Math.max(0, Math.min(1, (1.2 - age) / 0.3));
   c.fillStyle = amount ? "#a3140c" : "#1f4fb0";
-  for (let i = 0; i < 4; i++) {
+  if (best) c.drawImage(bestHitSplat(), Math.round(x - 14 * unit), Math.round(y - 14 * unit), Math.round(28 * unit), Math.round(28 * unit));
+  else for (let i = 0; i < 4; i++) {
     const [w, h] = [[1, 0.5], [0.5, 1], [0.8, 0.8], [0.9, 0.65]][i];
     c.fillRect(x - (size * w) / 2, y - (size * h) / 2, size * w, size * h);
   }

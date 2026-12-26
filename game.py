@@ -423,6 +423,16 @@ def claw_hits():
     return [0] * first + left
 
 
+def best_hits(kind, hits):
+    """Which hits of a special attack are as hard as they can be. As in the real thing, none under 10 count."""
+    if kind == "claws":
+        # The first to land decides the rest.
+        first = next(i for i, hit in enumerate(hits) if hit)
+        top = hits[first] == (56 if first == 3 else 48)
+        return [top and hit >= 10 for hit in hits]
+    return [hit == {"dds": 48, "voidwaker": 105, "godsword": 85}[kind] for hit in hits]
+
+
 # The weapons with a special attack for fun, and how hard each hits. How they
 # look is in static/emotes.js.
 SPECS = {
@@ -1815,7 +1825,7 @@ class Lobby:
                 for cast in self.casts
                 if sees_all or (cast.x, cast.y) in sight
             ],
-            "specs": [{"id": spec.id, "by": spec.by, "target": spec.target, "kind": spec.kind, "hits": spec.hits} for spec in self.specs] if self.phase == "lobby" else [],
+            "specs": [{"id": spec.id, "by": spec.by, "target": spec.target, "kind": spec.kind, "hits": spec.hits, "best": best_hits(spec.kind, spec.hits)} for spec in self.specs] if self.phase == "lobby" else [],
             "visitors": [
                 {"id": p.id, "kind": p.visitor.view()["kind"], "x": p.visitor_tile[0], "y": p.visitor_tile[1]}
                 for p in self.players.values()

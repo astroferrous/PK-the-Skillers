@@ -751,8 +751,8 @@ function receive(state) {
     if (splash && !before.casts.some((c) => c.id === id)) game.splashes.push({ x, y, at: now });
   }
   game.splashes = game.splashes.filter(({ at }) => now - at < SPLASH_SHOWS * 1000);
-  for (const { id, by, target, kind, hits } of state.specs) {
-    if (!before.specs.some((s) => s.id === id)) game.specs.push({ by, target, kind, hits, at: now });
+  for (const { id, by, target, kind, hits, best } of state.specs) {
+    if (!before.specs.some((s) => s.id === id)) game.specs.push({ by, target, kind, hits, best, at: now });
   }
   game.specs = game.specs.filter(({ at }) => now - at < 2600);
   followBoss(state, before, now);
@@ -2563,7 +2563,7 @@ function draw(now) {
   if (kbd) for (const { amount, at, dx, dy } of game.boss.hits) drawHit(c, amount, kbd.x + (48 + dx) * kbd.unit, kbd.y + (34 + dy) * kbd.unit, kbd.unit, (now - at) / 1000);
 
   // Special attacks, and the hits over whoever got them
-  for (const { by, target, kind, hits, at } of game.specs) {
+  for (const { by, target, kind, hits, best, at } of game.specs) {
     const attacker = game.players.get(by);
     const age = (now - at) / 1000;
     if (attacker?.emote?.kind === kind && kind !== "voidwaker" && !still) {
@@ -2579,7 +2579,7 @@ function draw(now) {
       const since = age - SPEC_HITS[kind][i] * SPEC_SECONDS;
       if (since < 0 || since >= 1.2) return;
       const [a, b] = hits.length === 1 ? [0, 0] : hits.length === 2 ? [[-5, -3], [5, 3]][i] : [[0, -7], [-7, 0], [7, 0], [0, 7]][i];
-      drawHit(c, hit, sx(x * TILE + 8 + a), sy(y * TILE + 3 + b), (scale / FINE) * 0.75, since);
+      drawHit(c, hit, sx(x * TILE + 8 + a), sy(y * TILE + 3 + b), (scale / FINE) * 0.75, since, best[i]);
     });
   }
 

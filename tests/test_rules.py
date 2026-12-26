@@ -1706,3 +1706,24 @@ def test_each_weapon_has_a_spec_of_its_own(weapon, hits):
     assert a.emote is None and not lobby.specs and b.alive
     if weapon == "voidwaker":
         assert all(game.SPECS[weapon]()[0] > 0 for _ in range(200))
+
+
+def test_only_the_hardest_hits_get_the_max_splat():
+    for kind, hits, best in (
+        ("claws", [48, 24, 12, 13], [True] * 4),
+        ("claws", [47, 23, 11, 12], [False] * 4),
+        ("claws", [0, 48, 24, 25], [False, True, True, True]),
+        ("claws", [0, 0, 0, 56], [False, False, False, True]),
+        ("claws", [0, 0, 1, 1], [False] * 4),
+        ("dds", [48, 0], [True, False]),
+        ("voidwaker", [105], [True]),
+        ("voidwaker", [104], [False]),
+        ("godsword", [85], [True]),
+    ):
+        assert game.best_hits(kind, hits) == best
+    # Those really are the most that each can do.
+    random.seed(1)
+    for kind, roll in game.SPECS.items():
+        rolls = [(hits := roll(), game.best_hits(kind, hits)) for _ in range(20000)]
+        most = max(max(hits) for hits, _ in rolls)
+        assert any(best[hits.index(most)] for hits, best in rolls if most in hits)
