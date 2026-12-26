@@ -7,8 +7,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 import game
-from bots import NAMES, Claim
-from game import ticks, GameError, Lobby
+from bots import NAMES, Claim, apart
+from game import GameError, Lobby, ticks
 
 
 def with_bots(count=6, seed=1, game_map=0, start=True):
@@ -215,3 +215,79 @@ def test_the_last_pker_keeps_hunting(partner):
                 break
         slow += not killer.stats["kills"]
     assert slow <= 1
+
+
+def test_skiller_bots_suspect_whoever_was_just_alone_with_the_victim():
+    lobby, me = with_bots(8)
+    bot, victim, alone, other, *_ = bots_of(lobby)
+    for ago, near, looks_bad in ((10, [alone], True), (90, [alone], False), (10, [alone, other], False)):
+        for p in lobby.players.values():
+            p.imposter, p.alive = False, True
+        bot.bot.new_game()
+        lobby.tick_count = 500
+        bot.bot.company[victim.id] = {p.id for p in near}, 500 - ago
+        victim.alive = False
+        bot.bot.look_back()
+        assert (bot.bot.suspicion[alone.id] > 1) == looks_bad and not bot.bot.suspicion[me.id]
+        bot.bot.suspicion.clear()
+        bot.bot.look_back()  # The same death never counts twice.
+        assert not any(bot.bot.suspicion.values())
+
+
+def test_skiller_bots_catch_impossible_alibis():
+    lobby, me = with_bots()
+    spots = {}
+    for kind, places in lobby.map.stations.items():
+        spots.setdefault(lobby.map.room_at(*places[0]), places[0])
+    here, there, *_ = sorted((r for r in spots if r), key=lambda r: -apart(spots[r], lobby.map.spawns[0]))
+    here_tile, there_tile = (lobby.map.path_beside(lobby.map.spawns[0], spots[r])[-1] for r in (here, there))
+    if lobby.map.room_at(*here_tile) != here or lobby.map.room_at(*there_tile) != there:
+        pytest.skip("Those stations are used from outside")
+    for waited, lights, caught in ((100, False, True), (10, False, False), (100, True, False)):
+        meet(lobby, me)
+        bot = bots_of(lobby)[0].bot
+        bot.new_game()
+        bot.me.x, bot.me.y = here_tile
+        lobby.phase, lobby.tick_count, lobby.crew.meeting_ticks = "play", 1000, 0
+        bot.last_room, bot.entered = here, 1000 - waited
+        lobby.sabotage = "lights" if lights else None
+        for p in lobby.players.values():
+            if p is not bot.me:
+                p.x, p.y = there_tile
+        bot.look()
+        lobby.sabotage = None
+        bot.seen.clear()
+        bot.check_alibi(Claim("alibi", me.id, room=here))
+        assert (me.id in bot.caught) == caught
+        # Seen elsewhere a moment ago, or long enough ago to have walked there
+        for ago, lie in ((1, True), (300, False)):
+            bot.caught.clear()
+            bot.last_room = None
+            bot.seen[me.id] = [[1000 - ago, there_tile, there]]
+            bot.check_alibi(Claim("alibi", me.id, room=here))
+            assert (me.id in bot.caught) == lie
+
+
+def test_skiller_bots_ask_people_where_they_were():
+    lobby, me = with_bots()
+    meet(lobby, me)
+    me.inbox.clear()
+    for _ in range(45):
+        lobby.tick()
+    assert me.id in lobby.crew.questioned and any(me.name in line["text"] and "where" in line["text"].lower() for line in me.inbox)
+
+
+def test_skiller_bots_guess_rather_than_lose():
+    lobby, me = with_bots(8)
+    players = list(lobby.players.values())
+    for p in players:
+        p.imposter = p is players[-1]
+        p.bot and p.bot.new_game()
+    bot = bots_of(lobby)[0]
+    assert not lobby.crew.last_chance() and bot.bot.suspect() is None
+    for p in players[3:-1]:
+        p.alive = False
+    lobby.crew.verdict(players[3])
+    assert len(lobby._living()) == 4 and not lobby.crew.last_chance()
+    players[2].alive = False
+    assert lobby.crew.last_chance() and bot.bot.suspect() is not None

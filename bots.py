@@ -16,6 +16,7 @@ WORK = (26, 46)  # Ticks a task takes them
 REST = (6, 34)  # and how long they look about between two
 STROLL = 0.3  # How often they look around somewhere instead of working
 GAP = 4  # Ticks between two lines of chat, so that people can read them
+SOON = 40  # Ticks before a meeting that being alone with the victim looks bad
 REPLIES = 3  # How often each defends themselves or answers in a meeting
 
 DOING = {
@@ -78,6 +79,7 @@ class Bot:
 
     def new_game(self):
         self.suspicion = defaultdict(float)  # By player id
+        self.known_dead = {p.id for p in self.crew.lobby.players.values() if not p.alive}
         self.new_round()
 
     def new_round(self):
@@ -95,6 +97,8 @@ class Bot:
         self.kind = None
         self.pretending = 0  # Ticks left of looking busy
         self.last_room = None
+        self.entered = 0  # When they came into it
+        self.lied = {}  # Player id: where they really were
         self.last_work = None
         self.excuse = None  # Where a PKer will say they were
         self.reacting = None  # Ticks until they do something about a body
@@ -128,7 +132,10 @@ class Bot:
         lobby, me = self.crew.lobby, self.me
         now = lobby.tick_count
         room = lobby.map.room_at(*me.tile)
-        self.last_room = room or self.last_room
+        if room and room != self.last_room:
+            self.last_room, self.entered = room, now
+        if lobby.sabotage == "lights":
+            self.entered = now  # They can't vouch for a room they could hardly see.
         before, sight = self.visible, lobby.sight(me)
         others = [p for p in lobby._living() if p is not me and p.tile in sight]
         self.visible = {p.id for p in others}
@@ -362,7 +369,6 @@ class Bot:
             lines.append((1, text, Claim("kill", me.id, self.witnessed)))
         elif crew.last_with(self):
             p = crew.last_with(self)
-            self.suspicion[p.id] += 2
             lines.append((3, f"Last time I saw {crew.victim}, {p.name} was with them.", Claim("near", me.id, p.id)))
         elif self.ringing and me.bell_used and self.suspect():
             who = self.suspect()
@@ -370,15 +376,35 @@ class Bot:
         if crew.finder == me.id and crew.victim:
             where = f"in {the(crew.found_in)}" if crew.found_in else "out on the paths"
             lines.append((2, f"{crew.victim} was dead {where}.", Claim("scene", me.id, room=crew.found_in)))
-        elif random.random() < 0.55:
+        elif random.random() < (0.55 if me.imposter else 0.8):
             lines.append((7, self.alibi, Claim("alibi", me.id, room=self.where())))
         if not me.imposter:
-            friend = next((i for i, n in self.together.most_common(1) if n >= 25 and self.suspicion[i] < 1), None)
-            if friend and any(p.id == friend for p in crew.living()):
-                self.suspicion[friend] -= 1.2
+            friend = next((p.id for p in crew.living() if self.together[p.id] >= 25 and self.suspicion[p.id] < 1), None)
+            if friend:
                 if random.random() < 0.5:
                     lines.append((6, f"{name(friend)} was with me, they're fine.", Claim("clear", me.id, friend)))
         return lines
+
+    def look_back(self):
+        """Weigh up what they saw this round, going by who turns out to be dead.
+
+        A PKer strikes when nobody else is there. So whoever was alone with a
+        victim moments before is suspect, but having been seen with them long
+        before, or with others, is if anything a good sign.
+        """
+        lobby, me = self.crew.lobby, self.me
+        dead = {p.id for p in lobby.players.values() if not p.alive}
+        news, self.known_dead = dead - self.known_dead, dead
+        living = {p.id for p in self.crew.living() if p is not me}
+        for i in living:
+            if self.together[i] >= 15:  # They had their chance.
+                self.suspicion[i] -= 1.2
+        for victim in news:
+            near, tick = self.company.get(victim, ((), 0))
+            near = living & set(near)
+            recent = lobby.tick_count - tick < SOON
+            for i in near:
+                self.suspicion[i] += 1.4 if len(near) == 1 and recent else -0.4
 
     def learn_scene(self, room):
         """Now they know where the body was, who did they see there?"""
@@ -390,7 +416,7 @@ class Bot:
             for tick, _, place in self.seen[p.id]:
                 if place == room and now - tick < 60:
                     if not me.imposter:
-                        self.suspicion[p.id] += 1.3
+                        self.suspicion[p.id] += 0.8
                     if self.witnessed is None and random.random() < 0.7:
                         text = f"I saw {p.name} in {the(room)} not long before."
                         crew.queue(self, 4, text, Claim("near", me.id, p.id, room))
@@ -407,7 +433,7 @@ class Bot:
                 self.defend(claim)
             return
         if claim.kind in ("kill", "near", "sus", "lie"):
-            weight = {"kill": 3.2, "near": 0.9, "sus": 0.8, "lie": 1.1}[claim.kind]
+            weight = {"kill": 3.2, "near": 0.4, "sus": 0.5, "lie": 1.8}[claim.kind]
             self.suspicion[target] += weight * doubt * random.uniform(0.6, 1.1)
         elif claim.kind == "clear":
             self.suspicion[target] -= 0.7 * doubt
@@ -415,16 +441,27 @@ class Bot:
             self.check_alibi(claim)
 
     def check_alibi(self, claim):
-        now = self.crew.lobby.tick_count - self.crew.meeting_ticks
+        """Catch someone who can't have been where they say."""
+        crew, lobby = self.crew, self.crew.lobby
+        now = lobby.tick_count - crew.meeting_ticks
         trail = self.seen[claim.speaker]
-        if self.me.imposter or claim.speaker in self.caught or not trail or any(place == claim.room for _, _, place in trail):
+        if self.me.imposter or claim.speaker in self.caught or any(place == claim.room for _, _, place in trail):
             return
-        tick, _, place = trail[-1]
-        if place and now - tick < 10:
+        name = crew.name(claim.speaker)
+        text = None
+        if self.last_room == claim.room == lobby.map.room_at(*self.me.tile) and now - self.entered > 50:
+            text = f"I've been in {the(claim.room)} for a while, and {name} wasn't there."
+            self.lied[claim.speaker] = f"They weren't in {the(claim.room)}. I was there."
+        elif trail:
+            tick, tile, place = trail[-1]
+            # Not even running could have got them there since.
+            if place and crew.way_to(tile, claim.room) > 2 * (now - tick) + 2:
+                text = f"{name} says {the(claim.room)}, but I just saw them in {the(place)}."
+                self.lied[claim.speaker] = f"They said {the(claim.room)}, but I saw them in {the(place)}."
+        if text:
             self.caught.add(claim.speaker)
-            self.suspicion[claim.speaker] += 1.8
-            text = f"{self.crew.name(claim.speaker)} says {the(claim.room)}, but I just saw them in {the(place)}."
-            self.crew.queue(self, 3, text, Claim("lie", self.me.id, claim.speaker, place))
+            self.suspicion[claim.speaker] += 2.4
+            crew.queue(self, 3, text, Claim("lie", self.me.id, claim.speaker))
 
     def defend(self, claim):
         if self.replies <= 0:
@@ -456,13 +493,16 @@ class Bot:
         if not living:
             return None
         worst = max(living, key=lambda p: self.suspicion[p.id] + random.uniform(0, 0.2))
-        enough = 0.8 if len(living) <= 3 else 1.2
+        # When the next kills would lose the game, a guess is better than nothing.
+        enough = -9 if crew.last_chance() else 1.2
         return worst.id if self.suspicion[worst.id] >= enough else None
 
     def reason(self, suspect):
         said = [c for c in self.crew.claims if c.target == suspect and c.kind != "clear" and c.speaker != self.me.id]
         if self.witnessed == suspect:
             return "I saw them do it!"
+        if suspect in self.lied:
+            return self.lied[suspect]
         for _, _, place in reversed(self.seen[suspect]):
             if place and place == self.crew.scene_of:
                 return f"I saw them in {the(place)}, where the body was."
@@ -477,6 +517,7 @@ class Crew:
     def __init__(self, lobby):
         self.lobby = lobby
         self.phase = None
+        self.thrown = set()  # Whose side everyone has been told
         self.forget_meeting()
 
     def forget_meeting(self):
@@ -486,6 +527,9 @@ class Crew:
         self.meeting_ticks = 0
         self.victim_id = self.victim = self.finder = self.found_in = self.scene_of = None
         self.asked = False
+        self.questioned = set()
+        self.hush = 0  # When they may ask questions again after someone spoke
+        self.named_names = False
         self.skips = 0
 
     def bots(self):
@@ -501,9 +545,47 @@ class Crew:
     def last_with(self, bot):
         """The one living player this bot last saw near the victim, if there was just one."""
         company, tick = bot.company.get(self.victim_id, ((), 0))
-        if len(company) == 1 and self.lobby.tick_count - tick < 120:
+        if len(company) == 1 and self.lobby.tick_count - tick < SOON:
             p = self.lobby.players.get(next(iter(company)))
             return p if p and p.alive and p is not bot.me else None
+
+    def last_chance(self):
+        """Whether one more kill by each PKer left would win it for them.
+
+        Everyone can work this out from the settings and from who was thrown out.
+        """
+        pkers = sum(p.imposter and (p.alive or p.id not in self.thrown) for p in self.lobby.players.values())
+        return len(self.living()) <= 3 * pkers
+
+    def way_to(self, tile, room):
+        """The fewest steps from a tile to anywhere in a room."""
+        steps = self.lobby.map.within_steps(tile, 60)
+        return min((n for spot, n in steps.items() if self.lobby.map.room_at(*spot) == room), default=99)
+
+    def question(self):
+        """A skiller asks someone who has not said where they were."""
+        said = {c.speaker for c in self.claims if c.kind == "alibi"} | self.questioned | {self.finder}
+        silent = [p for p in self.living() if p.id not in said]
+        asking = [b for b in self.bots() if b.me.alive and not b.me.imposter]
+        if not silent or not asking:
+            return
+        target = random.choice(silent)
+        self.questioned.add(target.id)
+        asker = random.choice([b for b in asking if b.me is not target] or [None])
+        if asker is None:
+            return
+        self.queue(asker, 5, random.choice([f"Where were you, {target.name}?", f"{target.name}, where were you?"]))
+        if target.bot:
+            self.reply(target.bot, target.bot.alibi, Claim("alibi", target.id, room=target.bot.where()), 6)
+
+    def name_names(self):
+        """As voting opens, the skillers who are surest say who they are voting for."""
+        sure = [b for b in self.bots() if b.me.alive and not b.me.imposter and b.suspect()]
+        sure.sort(key=lambda b: -b.suspicion[b.suspect()])
+        for bot in sure[:3]:
+            suspect = bot.suspect()
+            text = f"I'm voting {self.name(suspect)}. {bot.reason(suspect)}"
+            self.queue(bot, 2, text, Claim("sus", bot.me.id, suspect))
 
     # ----- Every tick -----
 
@@ -514,6 +596,8 @@ class Crew:
         if lobby.phase != self.phase:
             before, self.phase = self.phase, lobby.phase
             if lobby.phase == "play":
+                if before in (None, "lobby"):
+                    self.thrown = set()
                 for bot in bots:
                     bot.new_game() if before in (None, "lobby") else bot.new_round()
             elif lobby.phase == "meeting":
@@ -546,6 +630,8 @@ class Crew:
         self.quiet = 3
         for bot in bots:
             if bot.me.alive:
+                if not bot.me.imposter:
+                    bot.look_back()
                 for urgency, text, claim in bot.opening():
                     self.queue(bot, urgency, text, claim)
 
@@ -560,6 +646,8 @@ class Crew:
             asking = [bot for bot in self.bots() if bot.me.alive]
             if asking:
                 self.queue(random.choice(asking), 2, f"Where was the body, {finder.name}?")
+        if self.lobby.phase == "meeting" and not self.lobby.voting and not self.lines and self.meeting_ticks > self.hush:
+            self.question()
         while self.lines:
             line = min(self.lines, key=lambda line: line[:2])
             self.lines.remove(line)
@@ -595,12 +683,17 @@ class Crew:
         lobby = self.lobby
         if not lobby.voting:
             return
+        if not self.named_names:
+            self.named_names = True
+            self.name_names()
         for bot in bots:
             me = bot.me
             if not me.alive or me.id in lobby.votes or lobby.phase != "meeting":
                 continue
             if bot.vote_in is None:
                 bot.vote_in = random.randint(8, 26)
+                if not me.imposter:  # They hear the others out, if there is time.
+                    bot.vote_in = max(1, min(bot.vote_in + 12, lobby.timer - random.randint(3, 8)))
             bot.vote_in -= 1
             if bot.vote_in <= 0:
                 choice = bot.suspect()
@@ -610,6 +703,7 @@ class Crew:
 
     def verdict(self, out):
         """Someone was thrown out, and everyone saw what they were."""
+        self.thrown.add(out.id)
         for bot in self.bots():
             for i in bot.suspicion:
                 bot.suspicion[i] *= 0.6
@@ -638,6 +732,7 @@ class Crew:
             elif asked:
                 self.queue(asked[0], 5, "I'm a bot, so I don't follow much. Ask me things in meetings!")
             return
+        self.hush = self.meeting_ticks + 12
         if speaker.id == self.finder and not self.scene_of:
             self.learn_scene(self.room_in(said))
         if has("where|wya"):
@@ -684,10 +779,10 @@ class Crew:
         elif self.room_in(said) and has("i|me|i'm|im"):
             self.publish(Claim("alibi", speaker.id, room=self.room_in(said)))
 
-    def reply(self, bot, text, claim=None):
+    def reply(self, bot, text, claim=None, urgency=2):
         if bot.replies > 0:
             bot.replies -= 1
-            self.queue(bot, 2, text, claim)
+            self.queue(bot, urgency, text, claim)
 
     def named(self, said, speaker):
         """Living players mentioned, in order. Part of a longer name will do."""
