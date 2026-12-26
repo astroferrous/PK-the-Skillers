@@ -1365,6 +1365,11 @@ select {
   background: linear-gradient(#c0392b, #7d2219);
   border-color: #ff9a88 #4a120c #4a120c #ff9a88;
 }
+#freeze:not(:disabled) {
+  color: #fff;
+  background: linear-gradient(#3f8fc4, #1f4f80);
+  border-color: #b5e6ff #10304f #10304f #b5e6ff;
+}
 #banner {
   top: 24%;
   left: 50%;

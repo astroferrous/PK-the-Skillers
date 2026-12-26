@@ -292,3 +292,20 @@ def test_skiller_bots_guess_rather_than_lose():
     assert len(lobby._living()) == 4 and not lobby.crew.last_chance()
     players[2].alive = False
     assert lobby.crew.last_chance() and bot.bot.suspect() is not None
+
+
+def test_bots_know_who_cast_ice_barrage():
+    lobby, me = with_bots(5)
+    for p in lobby.players.values():
+        p.imposter = p is me
+        p.x, p.y = 24, 18
+    witness, victim, *_ = bots_of(lobby)
+    victim.x = 26
+    me.freeze_wait = 0
+    lobby.freeze(me, victim.id)
+    witness.bot.look()
+    victim.bot.look()
+    assert witness.bot.freezer == victim.bot.freezer == me.id
+    assert witness.bot.suspect() == me.id
+    lobby._call_meeting("Test")
+    assert "I saw them cast ice barrage!" in str(witness.bot.opening())

@@ -92,6 +92,7 @@ class Bot:
         self.replies = REPLIES
         self.vote_in = None
         self.witnessed = None  # Who they saw kill someone
+        self.freezer = None  # Who they saw cast ice barrage
         self.rest = random.randint(0, 8)
         self.spot = None  # The station they are going to or standing at
         self.kind = None
@@ -152,9 +153,14 @@ class Bot:
         for one in list(self.together):
             if one not in self.visible:
                 self.together[one] -= 1
-        # Someone in sight a moment ago is now a body. Who is standing over it?
         if me.imposter:
             return
+        for cast in lobby.casts:
+            caster = next((p for p in others if p.id == cast.caster), None)
+            if caster and self.freezer is None and (cast.x, cast.y) in sight:
+                self.suspicion[caster.id] += 10  # Only PKers can.
+                self.freezer = caster.id
+        # Someone in sight a moment ago is now a body. Who is standing over it?
         for body in lobby.bodies:
             if body.id in before and (body.x, body.y) in sight and self.witnessed is None:
                 close = [p for p in others if apart(p.tile, (body.x, body.y)) <= lobby.settings["killReach"] + 1]
@@ -229,7 +235,7 @@ class Bot:
                 me.task = Working(self.kind)
                 self.last_work = self.kind
             return
-        if me.errand or me.path:
+        if me.errand or me.path or me.frozen:
             return
         if self.rest > 0:
             self.rest -= 1
@@ -278,6 +284,12 @@ class Bot:
                     if lobby.phase == "play":
                         self.get_away()
                     return
+            # One skiller on their own, just out of reach, can be held there.
+            ready = not me.freeze_used and me.freeze_wait == 0
+            if ready and not target and len(victims) == 1 and lobby.freeze_targets(me) and random.random() < 0.15:
+                lobby.freeze(me)
+                lobby.follow(me, victims[0].id)
+                self.pretending = 0
             if 1 <= len(victims) <= company and me.following is None and random.random() < bold * 0.12:
                 lobby.follow(me, min(victims, key=lambda p: apart(p.tile, me.tile)).id)
                 self.pretending = 0
@@ -367,6 +379,8 @@ class Bot:
         elif self.witnessed in {p.id for p in crew.living()}:
             text = f"It's {name(self.witnessed)}! I saw them kill {crew.victim or 'someone'}!"
             lines.append((1, text, Claim("kill", me.id, self.witnessed)))
+        elif self.freezer in {p.id for p in crew.living()}:
+            lines.append((1, f"It's {name(self.freezer)}! I saw them cast ice barrage!", Claim("kill", me.id, self.freezer)))
         elif crew.last_with(self):
             p = crew.last_with(self)
             lines.append((3, f"Last time I saw {crew.victim}, {p.name} was with them.", Claim("near", me.id, p.id)))
@@ -501,6 +515,8 @@ class Bot:
         said = [c for c in self.crew.claims if c.target == suspect and c.kind != "clear" and c.speaker != self.me.id]
         if self.witnessed == suspect:
             return "I saw them do it!"
+        if self.freezer == suspect:
+            return "I saw them cast ice barrage!"
         if suspect in self.lied:
             return self.lied[suspect]
         for _, _, place in reversed(self.seen[suspect]):
@@ -767,6 +783,8 @@ class Crew:
                 self.reply(target.bot, target.bot.alibi, Claim("alibi", target.id, room=target.bot.where()))
             elif has("not|isn't|isnt|wasn't|wasnt|clear|safe|innocent|fine|good|with me|trust"):
                 self.publish(Claim("clear", speaker.id, target.id))
+            elif has("froze|freeze|frozen|barrage|barraged"):
+                self.publish(Claim("kill", speaker.id, target.id))
             elif has("saw|seen|watched|caught") and has("kill|killed|kills|killing|murder|stab|stabbed"):
                 self.publish(Claim("kill", speaker.id, target.id))
             elif self.room_in(said) and has("saw|seen|was|in|at|near"):

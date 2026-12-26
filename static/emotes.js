@@ -78,6 +78,7 @@ const POSES = {
   pray: (t) => ({ arms: [[4, 26, 14, 23], [4, 26, 14, 23]], head: [0, 2 + wave2(t)], lift: 3 + 2 * wave2(t) }),
   chop: (t) => ({ arms: t < 0.5 ? [[2, 15, 5, 6], [2, 15, 5, 6]] : [[3, 26, 13, 29], [3, 26, 13, 29]], bob: t < 0.5 ? 0 : 1 }),
   juggle: (t) => ({ arms: [[3, 26, 8, 25 + 3 * wave2(t, 2)], [3, 26, 8, 25 - 3 * wave2(t, 2)]] }),
+  barrage: () => ({ arms: [[1, 21, 7, 13], [1, 21, 7, 13]] }), // Not one anybody can pick
   sneak: (t) => ({ dir: t < 0.5 ? "right" : "left", bob: 1 }),
   flip: (t) => ({ ...POSES.spin(t), lift: 12 * Math.sin(Math.PI * t) }),
   drink: (t) => ({ arms: [REST, [2, 23, 14, t < 0.7 ? 16 : 24]], head: [0, t < 0.7 ? -1 : 0], over: true }),
@@ -101,7 +102,14 @@ function drawAround(c, outfit, kind, seconds, x, y, size) {
   const { box, oval, line } = pen(c);
   const at = (color, a, b, w, h) => box(color, x + a * size, y + b * size, w * size, h * size);
   const loop = (every, offset = 0) => (seconds / every + offset) % 1;
-  if (kind === "cry") {
+  if (kind === "barrage") {
+    // Frost gathering round their hands
+    for (let i = 0; i < 12; i++) {
+      const out = loop(0.6, i * 0.31);
+      const turn = i * 2.4 + seconds * 3;
+      at(i % 2 ? "#e8faff" : "#7fd0f5", (i % 2 ? 7 : 25) + Math.cos(turn) * (9 - out * 7), 13 + Math.sin(turn) * (9 - out * 7), 2, 2);
+    }
+  } else if (kind === "cry") {
     for (const [a, o] of [[9, 0], [21, 0.5]]) at("#8fd3ff", a, 14 + loop(0.7, o) * 24, 3, 4), at("#ffffff", a, 14 + loop(0.7, o) * 24, 1, 1);
   } else if (kind === "angry") {
     const on = loop(0.5) < 0.6;
@@ -156,6 +164,43 @@ function drawAround(c, outfit, kind, seconds, x, y, size) {
       at(i % 2 ? cape.trim : "#ffffff", 16 + Math.sin(i * 2.4) * 26, 44 - up * 50, up > 0.7 ? 1 : 2, up > 0.7 ? 1 : 2);
     }
   }
+}
+// Ice barrage where it lands, over someone whose 32 by 48 picture is at x, y.
+// seconds since then. It bursts out of the ground, then stays round their legs.
+function drawIce(c, seconds, x, y, size) {
+  const { poly } = pen(c);
+  const see = c.globalAlpha;
+  const grown = Math.min(1, seconds / 0.25);
+  const settled = Math.max(0, Math.min(1, (seconds - 0.7) / 0.4)); // The tall ones sink again.
+  // Where each stands, how wide and tall it is, and how far it leans
+  const spikes = [[2, 7, 34, -7], [30, 7, 32, 7], [16, 8, 40, 0], [9, 8, 27, -4], [24, 8, 29, 4], [-3, 6, 17, -6], [35, 6, 16, 6], [13, 7, 17, -1], [20, 7, 15, 2]];
+  spikes.forEach(([a, wide, tall, lean], i) => {
+    const up = tall * grown * (1 - settled * (i < 5 ? 0.45 : 0));
+    const foot = i < 5 ? 45 : 48;
+    const at = (p, q) => [x + p * size, y + q * size];
+    const tip = at(a + lean * grown, foot - up);
+    c.globalAlpha = see * 0.78;
+    poly("#1d5f8f", at(a - wide / 2 - 1, foot + 1), [tip[0], tip[1] - 2 * size], at(a + wide / 2 + 1, foot + 1));
+    poly("#6cc4ee", at(a - wide / 2, foot), tip, at(a + wide / 2, foot));
+    poly("#dff7ff", at(a - wide / 2, foot), tip, at(a - wide / 6, foot));
+  });
+  c.globalAlpha = see;
+}
+// One that missed: spray flying up and falling back
+const SPLASH_SHOWS = 0.9; // Seconds
+function drawSplash(c, seconds, x, y, size) {
+  const { box, oval } = pen(c);
+  const age = seconds / SPLASH_SHOWS;
+  const see = c.globalAlpha;
+  c.globalAlpha = see * Math.min(1, 2 * (1 - age));
+  const wide = 14 + age * 26;
+  oval("#8fc9e8", x + (16 - wide / 2) * size, y + 41 * size, wide * size, 7 * size);
+  for (let i = 0; i < 16; i++) {
+    const way = Math.sin(i * 2.4);
+    const [a, b] = [16 + way * 26 * age, 40 - (26 + (i % 4) * 7) * 4 * age * (1 - age)];
+    box(i % 3 ? "#4aa3d8" : "#e8faff", x + a * size, y + b * size, 3 * size, 3 * size);
+  }
+  c.globalAlpha = see;
 }
 // What drifts off the finest capes, all the time. dir is the way they face, and
 // seconds only has to keep going up.

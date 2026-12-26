@@ -661,6 +661,7 @@ function enter({ code, id, key, tickMs, place, settings, state }) {
     settings, // Every setting and its choices
     players: new Map(),
     visitors: new Map(), // Random events you can see, by whose they are
+    splashes: [], // Ice barrages you saw miss lately
     deaths: new Map(), // When you saw each player die, by id
     you: state.you,
     mark: null, // The last click: { x, y, at, color }
@@ -690,7 +691,7 @@ function startEmote(player, emote, now) {
   // The same one carries on, so that a late tick does not make it jump.
   if (player.emote?.kind === emote.kind && Math.abs(player.emote.start - start) < game.tickMs) return;
   player.emote = { kind: emote.kind, start };
-  if (emote.ticks > 1) return;
+  if (emote.ticks > 1 || emote.kind === "barrage") return; // The ice has a sound of its own.
   const name = emote.kind === "cape" ? "capeEmote" : emote.kind === "clap" || emote.kind === "cheer" ? "clap" : "emote";
   const me = game.state.players.find((p) => p.id === game.id);
   sound.play(name, player.id === game.id ? 1 : 0.6 * nearness(name, player.route.at(-1), me));
@@ -719,10 +720,12 @@ function receive(state) {
       player = { id: data.id, route: [[data.x, data.y]], start: now, dir: "down" };
       game.players.set(data.id, player);
       Object.assign(player, { outfit, name, imposter, ghost: data.ghost });
+      player.frozenAt = data.frozen ? now : null;
       startEmote(player, data.emote, now);
       continue;
     }
     Object.assign(player, { outfit, name, imposter, ghost: data.ghost });
+    player.frozenAt = data.frozen ? (player.frozenAt ?? now) : null;
     startEmote(player, data.emote, now);
     // Walk on from wherever the player is drawn right now, so an early or
     // late tick never makes anyone jump.
@@ -741,6 +744,10 @@ function receive(state) {
     if (seenAlive && !before.bodies.some((b) => b.id === id)) game.deaths.set(id, now);
   }
   if (!state.bodies.length) game.deaths.clear();
+  for (const { id, x, y, splash } of state.casts) {
+    if (splash && !before.casts.some((c) => c.id === id)) game.splashes.push({ x, y, at: now });
+  }
+  game.splashes = game.splashes.filter(({ at }) => now - at < SPLASH_SHOWS * 1000);
   if (state.progress) keepProgress(state.progress);
   const visitors = new Map(state.visitors.map((v) => [v.id, v]));
   for (const [id, v] of visitors) {
@@ -886,7 +893,8 @@ function settingText(name, value) {
   if (name === "roofs") return value ? "On" : "Off";
   if (name === "energy" || name === "imposterEnergy") return value ? "Infinite" : "Normal";
   if (name === "imposters") return value ? String(value) : "Auto";
-  if (["vision", "imposterVision", "killReach"].includes(name)) return value + (value === 1 ? " tile" : " tiles");
+  if (["vision", "imposterVision", "killReach", "freezeReach"].includes(name)) return value + (value === 1 ? " tile" : " tiles");
+  if (name === "freezeTime" && !value) return "Off";
   return value ? value + "s" : "None";
 }
 
@@ -1471,18 +1479,27 @@ function showTask({ you: { task } }) {
 
 // Who a PKer has picked, or the nearest if they have not or that one got away
 const killTarget = ({ targets }) => targets.find(({ id }) => id === game.victim) ?? targets[0];
-// With more than one in reach, such as when they stand on the same tile, the
-// PKer picks. They can do that while the kill cools down.
+// The same for ice barrage, which reaches further
+const freezeTarget = ({ barrage }) => barrage?.targets.find(({ id }) => id === game.victim) ?? barrage?.targets[0];
+// Everyone they could go for: those in reach, then those ice barrage can still hit
+function anyTargets({ targets, barrage }) {
+  const far = barrage && !barrage.used ? barrage.targets : [];
+  return [...targets, ...far.filter(({ id }) => !targets.some((t) => t.id === id))];
+}
+const pickedTarget = (you) => anyTargets(you).find(({ id }) => id === game.victim) ?? anyTargets(you)[0];
+// With more than one, such as when they stand on the same tile, the PKer picks.
+// They can do that while the kill cools down.
 function showTargets(you) {
-  $("targets").hidden = you.targets.length < 2;
-  if (you.targets.length < 2) {
-    if (!you.targets.length) game.victim = null;
+  const all = anyTargets(you);
+  $("targets").hidden = all.length < 2;
+  if (all.length < 2) {
+    if (!all.length) game.victim = null;
     delete game.shown.targets;
     return;
   }
-  const picked = killTarget(you).id;
+  const picked = pickedTarget(you).id;
   // By name, so that they stay put as people move
-  const names = [...you.targets].sort((a, b) => a.name.localeCompare(b.name));
+  const names = [...all].sort((a, b) => a.name.localeCompare(b.name));
   when("targets", [names, picked], () => {
     $("targets").replaceChildren(
       ...names.map(({ id, name }) => {
@@ -1505,14 +1522,19 @@ function pickVictim(id) {
   showActions(game.state);
 }
 function nextVictim() {
-  const buttons = [...game.you.targets].sort((a, b) => a.name.localeCompare(b.name));
+  const buttons = anyTargets(game.you).sort((a, b) => a.name.localeCompare(b.name));
   if (buttons.length < 2) return;
-  const at = buttons.findIndex(({ id }) => id === killTarget(game.you).id);
+  const at = buttons.findIndex(({ id }) => id === pickedTarget(game.you).id);
   pickVictim(buttons[(at + 1) % buttons.length].id);
 }
 function killPicked() {
   const target = killTarget(game.you);
   if (target) send({ type: "kill", id: target.id });
+}
+
+function freezePicked() {
+  const target = freezeTarget(game.you);
+  if (target) send({ type: "freeze", id: target.id });
 }
 
 function showActions({ phase, you, sabotage, teleblock }) {
@@ -1525,6 +1547,19 @@ function showActions({ phase, you, sabotage, teleblock }) {
   const target = killTarget(you);
   $("kill").disabled = you.killWait > 0 || !target;
   $("kill").textContent = you.killWait > 0 ? "Kill in " + you.killWait + "s" : target ? "Kill " + target.name + " (Q)" : "Nobody in reach";
+  const { barrage } = you;
+  $("freeze").hidden = !barrage;
+  if (barrage) {
+    const cold = freezeTarget(you);
+    $("freeze").disabled = barrage.used || barrage.seconds > 0 || !cold;
+    $("freeze").textContent = barrage.used
+      ? "Ice barrage used this round"
+      : barrage.seconds > 0
+        ? "Ice barrage in " + barrage.seconds + "s"
+        : cold
+          ? "Ice barrage " + cold.name + " (Z)"
+          : "Nobody to ice barrage";
+  }
   $("use").hidden = !you.station || Boolean(you.task);
   if (you.station) $("use").textContent = ACTIVITY_NAMES[you.station] + " (E)";
   $("sabotages").hidden = !you.canSabotage;
@@ -1546,7 +1581,7 @@ function showActions({ phase, you, sabotage, teleblock }) {
     : you.energy >= 100
       ? "Energy is full"
       : "Use the energy pool (C)";
-  $("alarm").hidden = !sabotage && !you.blocked;
+  $("alarm").hidden = !sabotage && !you.blocked && !you.frozen;
   if (you.blocked && teleblock) {
     $("alarm-text").textContent = "Teleblocked! You can't get through until it wears off.";
     $("alarm-time").textContent = teleblock.seconds + "s";
@@ -1565,6 +1600,10 @@ function showActions({ phase, you, sabotage, teleblock }) {
               : "Two players must each fire a tower ballista.");
     $("alarm-text").textContent = text;
     $("alarm-time").textContent = sabotage.seconds === null ? "" : sabotage.seconds + "s";
+  }
+  if (you.frozen) {
+    $("alarm-text").textContent = "Frozen! You can't move until the ice melts.";
+    $("alarm-time").textContent = you.frozen + "s";
   }
   $("report").hidden = !you.body;
   $("trapdoor").hidden = !you.trapdoor;
@@ -2341,9 +2380,10 @@ function draw(now) {
       const hop = still ? 0 : Math.abs(Math.sin(now / 260)) * (v.kind === "genie" ? 3 : v.kind === "frogs" ? 5 : 1);
       return { x, y, sprite: visitorSprite(v.kind), visitor: { hop } };
     }),
+    ...game.splashes.filter(({ at }) => now - at < SPLASH_SHOWS * 1000).map(({ x, y, at }) => ({ x, y: y + 0.01, splash: (now - at) / 1000 })),
     ...game.buildings.filter((b) => b.shown > 0).map((b) => ({ x: b.left, y: b.bottom - 0.5, roof: b })),
   ].sort((a, b) => a.y - b.y);
-  for (const { x, y, sprite, player, dying, roof, visitor } of things) {
+  for (const { x, y, sprite, player, dying, roof, visitor, splash } of things) {
     if (roof) {
       c.globalAlpha = roof.shown;
       const { width: w, height: h } = roof.roof;
@@ -2351,9 +2391,13 @@ function draw(now) {
       continue;
     }
     const left = sx(x * TILE);
-    const top = sy(y * TILE - 8 - (player || visitor ? 2 : 0));
+    const top = sy(y * TILE - 8 - (player || visitor || splash !== undefined ? 2 : 0));
     if (left > width || top > height || left < -16 * scale || top < -24 * scale) continue;
     c.globalAlpha = player?.ghost ? 0.45 : 1;
+    if (splash !== undefined) {
+      drawSplash(c, still ? 0.3 : splash, left, top, scale / FINE);
+      continue;
+    }
     if (dying) {
       drawDeath(c, dying.sprite, left, top, scale, dying.age);
       continue;
@@ -2375,6 +2419,7 @@ function draw(now) {
       drawPerson(c, sprite, left, top - Math.round(visitor?.hop ?? 0) * (scale / FINE), scale / FINE);
       if (player && !still) drawParticles(c, player.outfit, player.dir, now / 1000 + player.id, left, top, scale / FINE);
     } else c.drawImage(sprite, left, top, 16 * scale, 24 * scale);
+    if (player?.frozenAt) drawIce(c, still ? 2 : (now - player.frozenAt) / 1000, left, top, scale / FINE);
   }
 
   c.globalAlpha = 1;
@@ -2698,6 +2743,7 @@ $("game").addEventListener("contextmenu", (event) => {
     title,
     ...(thing ? [option(thing.verb, thing.name, () => goAndDo(thing, spot))] : []),
     ...(game.you.killWait ? [] : people.filter((p) => game.you.targets.some(({ id }) => id === p.id))).map(({ id, name }) => option("Attack", name, () => send({ type: "kill", id }))),
+    ...(!game.you.barrage || game.you.barrage.used || game.you.barrage.seconds ? [] : people.filter((p) => game.you.barrage.targets.some(({ id }) => id === p.id))).map(({ id, name }) => option("Ice barrage", name, () => send({ type: "freeze", id }))),
     ...people.map(({ id, name }) => option("Follow", name, () => send({ type: "follow", id }))),
     option("Walk here", "", () => walkTo(spot)),
     option("Cancel", "", () => {}),
@@ -2767,6 +2813,7 @@ $("confirm").addEventListener("click", () => {
 $("stop").addEventListener("click", () => send({ type: "stop" }));
 for (const [id, key, type = id] of [
   ["kill", "q"],
+  ["freeze", "z"],
   ["use", "e", "task"],
   ["report", "r"],
   ["bell", "b"],
@@ -2782,7 +2829,7 @@ for (const [id, key, type = id] of [
   ["pool", "c"],
 ]) {
   const message = type === "sabotage" ? { type, kind: id } : { type, on: true };
-  const act = id === "teleblock" ? chooseTeleblock : id === "kill" ? killPicked : () => send(message);
+  const act = id === "teleblock" ? chooseTeleblock : id === "kill" ? killPicked : id === "freeze" ? freezePicked : () => send(message);
   $(id).addEventListener("click", act);
   addEventListener("keydown", (event) => {
     if (!game || document.querySelector("dialog[open]") || event.key.toLowerCase() !== key || event.ctrlKey || event.metaKey || event.altKey) return;

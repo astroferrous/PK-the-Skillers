@@ -36,6 +36,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - Every player gets a different task list: one simple task, such as picking a lock in the market, and two in two parts, such as building a raft and then sailing it. The parts go in order. There is an activity for each of the 24 skills, each in a place of its own, and six or more players cover them all between them. The yellow arrows show where to go next (E). So do the blue exclamation points on the minimap. Walking away or a meeting cancels the task.
 - PKers get a list of their own to pretend with, but cannot do tasks.
 - PKers kill the nearest skiller in reach (Q), then have to wait. Distance is counted in steps, so walls and counters get in the way. The wait starts again after every meeting.
+- Once a round, from one meeting to the next, each PKer can cast ice barrage (Z, or right-click someone) on a skiller they can see. It holds them where they stand, though they can still do whatever is in reach. One in five splashes and does nothing, and that still uses it up. It has a cooldown of its own, so a PKer can freeze someone and then kill them. Everyone who can see it gets to see who cast it.
 - PKers can also use the trapdoors (V), which join the kitchen and herb garden, the mine and fishing dock, the chapel and agility course, the rune tower and workshop, the slayer cave and archery range, and the warriors' guild and infirmary. Then they have to wait 6 seconds.
 - PKers can sabotage everyone, once every 30 seconds between them:
   - Lights out (1): skillers see only 2 tiles until both lighthouse braziers are relit.
@@ -69,6 +70,9 @@ In the lobby, everyone can pick an outfit that nobody else is wearing or design 
 | PKer energy | Normal | Normal, or Infinite |
 | Kill distance | 1 tile | 1 to 3 |
 | Kill cooldown | 24s | 6s to 60s |
+| Freeze time (ice barrage) | 9s | 0s (no ice barrage) to 30s |
+| Freeze cooldown (at the start and after each meeting) | 15s | 0s to 60s |
+| Freeze distance | 5 tiles | 1 to 10 |
 | Meeting cooldown (the bell, at the start and after each meeting) | 15s | 0s to 120s |
 | Discussion time | 30s | 0s to 120s |
 | Voting time | 45s | 15s to 180s |

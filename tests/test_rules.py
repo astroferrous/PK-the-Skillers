@@ -1099,3 +1099,120 @@ def test_either_side_can_be_given_infinite_run_energy(pkers, skillers):
             lobby.set_running(p, False)  # They can still choose to walk.
             lobby.tick()
             assert not p.running
+
+
+def icy(monkeypatch, roll=0.99):
+    """A PKer with ice barrage ready, 4 tiles from one skiller. The rest are elsewhere."""
+    monkeypatch.setattr(game.random, "random", lambda: roll)
+    lobby, (imp, a, *rest) = started()
+    for p in rest:
+        put(p, 6, 9)
+    put(imp, 22, 18)
+    put(a, 26, 18)
+    imp.freeze_wait = 0
+    return lobby, imp, a, rest
+
+
+def test_ice_barrage_holds_someone_in_place(monkeypatch):
+    lobby, imp, a, _ = icy(monkeypatch)
+    imp.kill_wait = 7
+    lobby.walk(a, 30, 18)
+    lobby.freeze(imp)
+    assert imp.freeze_used and imp.kill_wait == 7  # It has nothing to do with killing.
+    assert a.frozen == game.ticks(9) == 15
+    lobby.walk(a, 28, 18)
+    for _ in range(15):
+        lobby.tick()
+        assert a.tile == (26, 18)
+    assert "stops you from moving" in a.inbox[-1]["text"]
+    lobby.walk(a, 28, 18)
+    lobby.tick()
+    assert not a.frozen and a.tile == (28, 18)
+
+
+def test_you_can_freeze_and_then_kill(monkeypatch):
+    lobby, imp, a, _ = icy(monkeypatch)
+    put(imp, 25, 18)
+    lobby.freeze(imp)
+    lobby.kill(imp)
+    assert not a.alive and not a.frozen
+
+
+def test_ice_barrage_can_splash_and_is_used_up(monkeypatch):
+    for roll, held in ((0.19, False), (0.2, True)):
+        lobby, imp, a, _ = icy(monkeypatch, roll)
+        lobby.freeze(imp)
+        assert (a.frozen > 0) == held and imp.freeze_used
+        assert lobby.state_for(a)["casts"][0]["splash"] is not held
+        a.frozen = 0
+        monkeypatch.setattr(game.random, "random", lambda: 0.99)
+        lobby.freeze(imp)
+        assert not a.frozen
+        # Another for the next round, after its own cooldown
+        lobby._call_meeting("Test")
+        lobby._resume()
+        assert not imp.freeze_used and imp.freeze_wait == game.ticks(15)
+        put(imp, 22, 18)
+        put(a, 26, 18)
+        lobby.freeze(imp)
+        assert not a.frozen and not imp.freeze_used
+
+
+def test_a_meeting_thaws_everyone(monkeypatch):
+    lobby, imp, a, _ = icy(monkeypatch)
+    lobby.freeze(imp)
+    lobby._call_meeting("Test")
+    lobby._resume()
+    assert not a.frozen
+
+
+def test_who_ice_barrage_can_be_cast_on(monkeypatch):
+    lobby, imp, a, rest = icy(monkeypatch)
+    lobby.settings["freezeReach"] = 3
+    lobby.freeze(imp)
+    assert not imp.freeze_used  # Too far
+    lobby.settings["freezeReach"] = 10
+    lobby.freeze(imp, rest[0].id)
+    lobby.freeze(a, imp.id)
+    assert not imp.freeze_used and not a.freeze_used  # Out of sight, and not a PKer
+    lobby.settings["freezeTime"] = 0
+    assert lobby.state_for(imp)["you"]["barrage"] is None
+    lobby.freeze(imp)
+    assert not imp.freeze_used
+    lobby.settings["freezeTime"] = 9
+    a.imposter = True
+    lobby.freeze(imp)
+    assert not imp.freeze_used  # Not on each other
+    a.imposter, imp.alive = False, False
+    lobby.freeze(imp)
+    assert not imp.freeze_used
+
+
+def test_only_those_who_can_see_it_learn_of_an_ice_barrage(monkeypatch):
+    lobby, imp, a, (b, c, d) = icy(monkeypatch)
+    put(b, 24, 20)
+    lobby.freeze(imp, a.id)
+    for p in (a, b):
+        state = lobby.state_for(p)
+        assert len(state["casts"]) == 1 and set(state["casts"][0]) == {"id", "x", "y", "splash"}
+        assert next(q for q in state["players"] if q["id"] == a.id)["frozen"]
+        assert next(q for q in state["players"] if q["id"] == imp.id)["emote"]["kind"] == "barrage"
+        assert state["you"]["barrage"] is None
+    far = lobby.state_for(c)
+    assert far["casts"] == [] and "barrage" not in json.dumps([far["players"], c.inbox]) and "rozen" not in json.dumps(c.inbox)
+    assert lobby.state_for(imp)["you"]["barrage"]["used"]
+    lobby.do_emote(b, "barrage")  # It would frame whoever did it.
+    assert b.emote is None
+    for _ in range(game.CAST_LENGTH):
+        lobby.tick()
+    assert lobby.state_for(a)["casts"] == [] and imp.emote is None
+
+
+def test_the_frozen_can_still_use_what_is_in_reach(monkeypatch):
+    lobby, imp, a, _ = icy(monkeypatch)
+    lobby.freeze(imp)
+    lobby.bodies.append(game.Body(99, "Gone", 27, 18))
+    lobby.go_and_do(a, "report", 27, 18)
+    lobby.tick()
+    lobby.report(a)
+    assert lobby.phase == "meeting"

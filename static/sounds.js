@@ -187,6 +187,15 @@ const SOUNDS = {
     noise("highpass", 5000, 1500, 0, 0.12, 0.25);
     tone("triangle", 150, 45, 0.06, 0.3, 0.4);
   },
+  barrage({ noise, tone }) {
+    noise("highpass", 2500, 7000, 0, 0.35, 0.16);
+    for (const [i, note] of [1568, 2093, 2637, 3136].entries()) tone("triangle", note, note * 0.97, 0.12 + i * 0.05, 0.3, 0.09);
+    noise("bandpass", 900, 250, 0.3, 0.25, 0.4);
+  },
+  splash({ noise }) {
+    noise("highpass", 2500, 7000, 0, 0.25, 0.1);
+    noise("lowpass", 1800, 300, 0.2, 0.35, 0.4);
+  },
   death: ({ tone }) => tune(tone, "triangle", [392, 370, 349, 262], 0.2, 0.22),
   trapdoor({ tone, noise }) {
     tone("sawtooth", 130, 210, 0, 0.25, 0.08, 0.05);
@@ -280,7 +289,7 @@ function stepSound(map, [x, y]) {
 
 // How many tiles away each of these can be heard. The rest are not from a
 // place on the map, or are alarms that everyone has to hear.
-const REACH = { step: 8, emote: 10, clap: 12, capeEmote: 12, kill: 13, repair: 16, teleblock: 16 };
+const REACH = { step: 8, emote: 10, clap: 12, capeEmote: 12, kill: 13, barrage: 13, repair: 16, teleblock: 16 };
 // How loud something is from where you are: full beside you, fading to nothing
 function nearness(name, [x, y], me) {
   if (!me) return 0;
@@ -399,6 +408,9 @@ function soundsFor(before, state, id) {
     else {
       const fallen = state.bodies.filter((b) => before.players.some((p) => p.id === b.id && !p.ghost) && !before.bodies.some((o) => o.id === b.id));
       if (fallen.length) from("kill", "kill", fallen.map((b) => [b.x, b.y]));
+    }
+    for (const { id: cast, x, y, splash } of state.casts) {
+      if (!before.casts.some((c) => c.id === cast)) from(splash ? "splash" : "barrage", "barrage", [[x, y]]);
     }
     const [now, then] = [state.sabotage, before.sabotage];
     if (now && !then) heard.push(now.kind === "dragon" ? "roar" : "lights");
