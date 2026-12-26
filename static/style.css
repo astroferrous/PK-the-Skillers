@@ -717,6 +717,27 @@ button.fold {
 #setting-list output {
   color: #ffff00;
 }
+#setting-list span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+#setting-list input {
+  width: 42px;
+  min-height: 28px;
+  padding: 0 4px;
+  font-size: 18px;
+  color: #ffff00;
+  text-align: right;
+  appearance: textfield; /* No room for the little arrows */
+}
+#setting-list input::-webkit-inner-spin-button {
+  appearance: none;
+}
+#setting-list small {
+  width: 25px;
+}
 select {
   min-height: 30px;
   padding: 0 2px;

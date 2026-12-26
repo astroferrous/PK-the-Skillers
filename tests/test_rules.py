@@ -463,7 +463,7 @@ def test_random_games_never_leak_or_get_stuck(batch):
         host = lobby.players[lobby.host]
         for name, setting in game.SETTINGS.items():
             if seed % 2:  # Half the games use the normal settings
-                lobby.change_setting(host, name, random.choice(setting["choices"]))
+                lobby.change_setting(host, name, random.choice(game.allowed(setting)))
         if len(lobby.players) < lobby.players_needed():
             lobby.change_setting(host, "imposters", 0)
         # Half the games are on each map.

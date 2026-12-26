@@ -51,20 +51,25 @@ def imposters_for(players):
     return 1 if players < 7 else 2
 
 
-# What the host can change in the lobby. Times are in seconds, and each is a
-# whole number of ticks.
+# What the host can change in the lobby. Times are in seconds, and are
+# rounded to whole ticks.
 SETTINGS = {
     "map": {"label": "Map", "default": 0, "choices": [0, 1]},  # In the order of MAPS
     "roofs": {"label": "Roofs", "default": 1, "choices": [1, 0]},  # They hide who is in a building you are not in
-    "imposters": {"label": "PKers", "default": 0, "choices": [0, 1, 2, 3]},  # 0 goes by the player count
-    "vision": {"label": "Skiller vision", "default": 7, "choices": [3, 5, 7, 9, 11]},
-    "imposterVision": {"label": "PKer vision", "default": 7, "choices": [3, 5, 7, 9, 11]},
-    "killReach": {"label": "Kill distance", "default": 1, "choices": [1, 2, 3]},
-    "killWait": {"label": "Kill cooldown", "default": 24, "choices": [6, 12, 18, 24, 30, 36, 42, 48, 60]},
-    "bellWait": {"label": "Meeting cooldown", "default": 15, "choices": [0, 15, 30, 45, 60, 90, 120]},
-    "discussion": {"label": "Discussion time", "default": 30, "choices": [0, 15, 30, 45, 60, 90, 120]},
-    "voting": {"label": "Voting time", "default": 45, "choices": [15, 30, 45, 60, 90, 120, 180]},
+    "imposters": {"label": "PKers", "default": 0, "min": 0, "max": 3},  # 0 goes by the player count
+    "vision": {"label": "Skiller vision", "default": 7, "min": 3, "max": 11},
+    "imposterVision": {"label": "PKer vision", "default": 7, "min": 3, "max": 11},
+    "killReach": {"label": "Kill distance", "default": 1, "min": 1, "max": 3},
+    "killWait": {"label": "Kill cooldown", "default": 24, "min": 6, "max": 60},
+    "bellWait": {"label": "Meeting cooldown", "default": 15, "min": 0, "max": 120},
+    "discussion": {"label": "Discussion time", "default": 30, "min": 0, "max": 120},
+    "voting": {"label": "Voting time", "default": 45, "min": 15, "max": 180},
 }
+
+
+def allowed(setting):
+    """What a setting can be: one of its choices, or any whole number in its range."""
+    return setting.get("choices") or range(setting["min"], setting["max"] + 1)
 
 
 TRAPDOORS = "xyzuvw"  # Each letter is on the map twice, and joins those two places
@@ -554,7 +559,7 @@ class Lobby:
         if player.id != self.host:
             raise GameError("Only the host can change the settings.")
         setting = SETTINGS.get(name) if isinstance(name, str) else None
-        if setting and type(value) is int and value in setting["choices"]:
+        if setting and type(value) is int and value in allowed(setting):
             if name == "map" and value != self.settings["map"]:
                 self.map = MAPS[value]
                 for p in self.players.values():

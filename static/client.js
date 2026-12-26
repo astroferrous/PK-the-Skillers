@@ -879,22 +879,52 @@ function settingText(name, value) {
   return value ? value + "s" : "None";
 }
 
-// The host gets menus to choose from, and everyone else sees the values.
+// A box to type a number in. Anything outside its limits becomes the nearest
+// one that is allowed. Empty means none of it, or for PKers, up to the game.
+function numberBox(name, { label, min, max }) {
+  const box = document.createElement("input");
+  Object.assign(box, { type: "number", inputMode: "numeric", min, max, step: 1, title: label + ": " + min + " to " + max });
+  if (name === "imposters") box.placeholder = "Auto";
+  box.addEventListener("focus", () => box.select());
+  box.addEventListener("change", () => {
+    const typed = box.value.trim() === "" && !box.validity.badInput ? min : Number(box.value || NaN);
+    const value = Number.isNaN(typed) ? game.state.settings[name] : Math.max(min, Math.min(max, Math.round(typed)));
+    fillBox(box, name, value);
+    send({ type: "setting", name, value });
+  });
+  box.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") box.blur(); // Which also sends it
+  });
+  return box;
+}
+function fillBox(box, name, value) {
+  box.value = name === "imposters" && !value ? "" : value;
+}
+
+// The host gets boxes and menus to change, and everyone else sees the values.
 function showSettings({ phase, host, settings }) {
   $("settings").hidden = phase !== "lobby";
   const hosting = host === game.id;
   when("setting-list", hosting, () => {
     delete game.shown.settings; // Fresh rows need filling in
     $("setting-list").replaceChildren(
-      ...Object.entries(game.settings).map(([name, { label, choices }]) => {
+      ...Object.entries(game.settings).map(([name, setting]) => {
+        const { label, choices } = setting;
         const row = document.createElement("label");
-        const value = document.createElement(hosting ? "select" : "output");
+        const value = !hosting ? document.createElement("output") : choices ? document.createElement("select") : numberBox(name, setting);
         value.dataset.name = name;
-        if (hosting) {
+        if (hosting && choices) {
           value.append(...choices.map((choice) => new Option(settingText(name, choice), choice)));
           value.addEventListener("change", () => send({ type: "setting", name, value: Number(value.value) }));
         }
         row.append(label, value);
+        if (hosting && !choices) {
+          const amount = document.createElement("span"); // So that the unit stays beside its number
+          const unit = document.createElement("small");
+          unit.textContent = name === "imposters" ? "" : settingText(name, 2).replace(/[\d ]/g, "");
+          amount.append(value, unit);
+          row.append(amount);
+        }
         return row;
       }),
     );
@@ -902,7 +932,9 @@ function showSettings({ phase, host, settings }) {
   when("settings", settings, () => {
     for (const value of $("setting-list").querySelectorAll("[data-name]")) {
       const { name } = value.dataset;
-      value.value = hosting ? settings[name] : settingText(name, settings[name]);
+      if (value === document.activeElement && value.tagName === "INPUT") continue; // Being typed in
+      if (value.tagName === "INPUT") fillBox(value, name, settings[name]);
+      else value.value = hosting ? settings[name] : settingText(name, settings[name]);
     }
   });
 }

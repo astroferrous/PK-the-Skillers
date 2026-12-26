@@ -35,7 +35,7 @@ def test_bad_settings_are_ignored():
     lobby, (host, *_) = waiting(1)
     before = dict(lobby.settings)
     for name, value in [
-        ("vision", 4), ("vision", "7"), ("vision", 7.0), ("vision", None), ("vision", [3]),
+        ("vision", 2), ("vision", "7"), ("vision", 7.0), ("vision", None), ("vision", [3]),
         ("killReach", True), ("killWait", -6), ("voting", 0), ("nope", 1), (None, 1), ([], 1), ({}, 1),
     ]:
         lobby.change_setting(host, name, value)
@@ -50,11 +50,27 @@ def test_settings_survive_a_rematch():
     assert lobby.phase == "lobby" and lobby.settings["killWait"] == 60
 
 
-def test_times_are_whole_ticks_and_defaults_are_choices():
+def test_numbers_can_be_anything_within_their_limits():
+    lobby, (host, *_) = waiting(4)
+    limits = {}
     for name, setting in SETTINGS.items():
-        assert setting["default"] in setting["choices"]
+        assert setting["default"] in game.allowed(setting)
+        if "choices" in setting:
+            continue
+        least, most = limits[name] = setting["min"], setting["max"]
+        for value in (least, least + 1, most):
+            lobby.change_setting(host, name, value)
+            assert lobby.settings[name] == value
+        for bad in (least - 1, most + 1, 10**9, least + 0.5, str(least), True, None):
+            lobby.change_setting(host, name, bad)
+            assert lobby.settings[name] == most
         if name in ("killWait", "bellWait", "discussion", "voting"):
-            assert all(ticks(s) * TICK_SECONDS == pytest.approx(s) for s in setting["choices"])
+            # To the nearest tick
+            assert all(abs(ticks(s) * TICK_SECONDS - s) <= TICK_SECONDS / 2 + 1e-9 for s in range(least, most + 1))
+    assert {name: most for name, (_, most) in limits.items()} == {
+        "imposters": 3, "vision": 11, "imposterVision": 11, "killReach": 3,
+        "killWait": 60, "bellWait": 120, "discussion": 120, "voting": 180,
+    }  # fmt: skip
 
 
 @pytest.mark.parametrize("imposters", [1, 2, 3])
@@ -73,7 +89,7 @@ def test_number_of_imposters(imposters):
     assert lobby.phase == "play"  # One kill is never enough
 
 
-@pytest.mark.parametrize("vision", SETTINGS["vision"]["choices"])
+@pytest.mark.parametrize("vision", [3, 5, 6, 8, 11])
 def test_vision(vision):
     lobby, (imp, a, *_) = started()
     lobby.settings["vision"] = vision

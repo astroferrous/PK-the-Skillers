@@ -51,16 +51,16 @@ In the lobby, everyone can pick an outfit that nobody else is wearing or design 
 
 ### Lobby settings
 
-| Setting | Normally | Choices |
+| Setting | Normally | Limits |
 |---|---|---|
 | Roofs | On | On, Off |
-| PKers | Auto | Auto, 1, 2 (needs 6 players), 3 (needs 8) |
+| PKers | Auto | Empty for Auto, or 1, 2 (needs 6 players), 3 (needs 8) |
 | Skiller vision | 7 tiles | 3 to 11 |
 | PKer vision | 7 tiles | 3 to 11 |
 | Kill distance | 1 tile | 1 to 3 |
 | Kill cooldown | 24s | 6s to 60s |
-| Meeting cooldown (the bell, at the start and after each meeting) | 15s | None to 120s |
-| Discussion time | 30s | None to 120s |
+| Meeting cooldown (the bell, at the start and after each meeting) | 15s | 0s to 120s |
+| Discussion time | 30s | 0s to 120s |
 | Voting time | 45s | 15s to 180s |
 
 The first kill of a game never has to wait more than 15 seconds. The choices are in `SETTINGS` in `game.py`. Times should be whole multiples of 3 seconds, to land on a tick.
