@@ -170,7 +170,7 @@
         <small id="boss-note"></small>
       </div>
       <p id="alarm" class="hud" hidden><span id="alarm-text" role="alert"></span> <b id="alarm-time"></b></p>
-      <div id="actions" class="hud">
+      <div id="actions" class="hud actions">
         <div id="sabotages" hidden>
           <button id="lights" type="button">Lights out (1)</button>
           <button id="dragon" type="button">Dragon (2)</button>
@@ -216,6 +216,13 @@
           <div id="visitor-board"></div>
           <div id="visitor-time" aria-hidden="true"><i></i></div>
         </div>
+      </section>
+      <section id="door" class="panel hud" aria-labelledby="door-title" hidden>
+        <h2 id="door-title">Which comes next?</h2>
+        <div id="door-shown"></div>
+        <div id="door-choices"></div>
+        <p id="door-says" role="status"></p>
+        <button id="door-leave" type="button">Step back</button>
       </section>
       <section id="task" class="panel hud" aria-labelledby="task-title" hidden>
         <h2 id="task-title"></h2>

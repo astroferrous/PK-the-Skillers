@@ -336,6 +336,7 @@ function unlocked({ progress: token, what }) {
   const won = {
     claws: "You have unlocked the Dragon claws! Put them on at the bank.",
     megas: "You have unlocked the Scythe of vitur, Tumeken's shadow and Twisted bow! Put one on at the bank.",
+    greataxe: "You have unlocked Dharok's greataxe! Put it on at the bank.",
     everything: "Everything is unlocked! Put it on at the bank.",
   };
   $("unlock-message").textContent = token ? won[what] : "That is not the code.";
@@ -810,6 +811,7 @@ function receive(state) {
   showBossBar(state);
   showTask(state);
   showVisitor(state);
+  showDoor(state);
   showPlan(state);
   showVitals(state);
   showVault(state);
@@ -819,7 +821,7 @@ function receive(state) {
   showChat(state);
   playSounds(before, state);
   // Something else needs you.
-  if (!$("world").hidden && (state.you.task || state.you.visitor || state.phase !== before.phase)) showWorld(false);
+  if (!$("world").hidden && (state.you.task || state.you.visitor || state.race?.you?.puzzle || state.phase !== before.phase)) showWorld(false);
 }
 
 // Remembers when things about the King Black Dragon happened, to draw them.
@@ -947,7 +949,7 @@ function nameTag(entry) {
 function showLobby(state) {
   const { phase, host, needed } = state;
   const people = state.roster.map(({ id, name, outfit, out, imposter, away, watching, bot }) => ({ id, name, outfit, out: out && !watching, imposter, away, watching, bot }));
-  const racing = Boolean(state.race);
+  const racing = Boolean(state.race) && !state.race.hunt;
   const beaten = phase === "lobby" ? {} : Object.fromEntries((state.race?.standings ?? []).map((s) => [s.id, s.inside && s.beaten < 6 ? "tunnels" : s.beaten + "/6"]));
   when("lobby", { phase, host, needed, people, racing, beaten }, () => {
     $("count").textContent = people.length + (people.length === 1 ? " player" : " players");
@@ -1534,6 +1536,45 @@ const NEW_TASKS = {
     },
   },
 };
+
+// The puzzle on the door you are at
+function showDoor({ race }) {
+  const puzzle = race?.you?.puzzle;
+  $("door").hidden = !puzzle;
+  when("door", puzzle, () => {
+    if (!puzzle) return;
+    const picture = (one, i) => {
+      const canvas = newCanvas(32, 32);
+      drawDoorPicture(canvas, one);
+      if (i === undefined) {
+        canvas.setAttribute("role", "img");
+        canvas.setAttribute("aria-label", doorPictureName(one));
+        return canvas;
+      }
+      const button = document.createElement("button");
+      button.type = "button";
+      button.append(canvas);
+      button.disabled = puzzle.stuck;
+      button.setAttribute("aria-label", doorPictureName(one));
+      button.title = String(i + 1);
+      button.addEventListener("click", () => send({ type: "door", choice: i }));
+      return button;
+    };
+    const next = document.createElement("span");
+    next.textContent = "?";
+    $("door-shown").replaceChildren(...puzzle.shown.map((one) => picture(one)), next);
+    $("door-choices").replaceChildren(...puzzle.choices.map(picture));
+    $("door-says").textContent = puzzle.stuck ? "Wrong! The pictures change." : "Pick one to open the door.";
+  });
+}
+$("door-leave").addEventListener("click", () => send({ type: "door", choice: null }));
+// Ahead of the other keys, as 1 to 3 are sabotages too
+addEventListener("keydown", (event) => {
+  const at = ["1", "2", "3", "Escape"].indexOf(event.key);
+  if (!game || at < 0 || $("door").hidden || document.querySelector("dialog[open]") || ["INPUT", "SELECT"].includes(event.target.tagName)) return;
+  event.stopImmediatePropagation();
+  if (!event.repeat) send({ type: "door", choice: at === 3 ? null : at });
+}, true);
 
 function showVisitor({ you: { visitor } }) {
   $("visitor").hidden = !visitor;
@@ -2781,6 +2822,7 @@ function draw(now) {
   const things = [
     ...game.tall.filter(({ x, y }) => inPart(area, x, y)).map(({ x, y, sprite }) => ({ x, y, sprite })),
     ...(game.state.race?.you?.doors ?? []).map(([x, y]) => ({ x, y, locked: true })),
+    ...(game.state.race?.you?.puzzles ?? []).map(([x, y]) => ({ x, y, locked: true, puzzle: true })),
     ...[...(game.race?.foes.values() ?? [])].map((foe) => ({ ...position(foe, now), foe })),
     ...game.state.bodies.map(({ id, x, y }) => {
       const age = (now - game.deaths.get(id)) / 1000;
@@ -2804,10 +2846,10 @@ function draw(now) {
     ...(kbd ? [{ x: boss.x, y: boss.y + 1, kbd }] : []),
     ...game.buildings.filter((b) => b.shown > 0).map((b) => ({ x: b.left, y: b.bottom - 0.5, roof: b })),
   ].sort((a, b) => (a.depth ?? a.y) - (b.depth ?? b.y));
-  for (const { x, y, sprite, player, dying, roof, visitor, splash, kbd: dragon, foe, locked } of things) {
+  for (const { x, y, sprite, player, dying, roof, visitor, splash, kbd: dragon, foe, locked, puzzle } of things) {
     if (locked) {
       const sideways = game.map.objects[y - 1][x] === "#" || game.map.objects[y + 1][x] === "#"; // In a passage going left and right
-      drawLockedDoor(c, sx(x * TILE), sy(y * TILE), scale / FINE, sideways);
+      drawLockedDoor(c, sx(x * TILE), sy(y * TILE), scale / FINE, sideways, puzzle);
       continue;
     }
     if (foe) {
@@ -3144,6 +3186,8 @@ function drawMarks(c, tile, unit, { marked, broken, pools = game.pools, me, now,
   // The locked doors you have found
   c.fillStyle = "#ff4a3a";
   for (const [x, y] of game.state.race?.you?.doors ?? []) box(x * tile, y * tile, tile, tile);
+  c.fillStyle = "#5fe0ff";
+  for (const [x, y] of game.state.race?.you?.puzzles ?? []) box(x * tile, y * tile, tile, tile);
   // The boss: a horned head with red eyes
   const { boss } = game.state;
   if (boss && game.state.phase === "play") {
@@ -3201,6 +3245,7 @@ function thingAt({ x, y }) {
     }
     const kind = map.objects[row]?.[column];
     if (map.barrows) {
+      if (state.race?.you?.puzzles?.some(([px, py]) => px === column && py === row)) return thing("puzzle", "Open", "Door");
       const wide = (action, verb, name, first) => ({ ...thing(action, verb, name), x: kind === first ? column : column - 1, more: 1 });
       if (kind === "1" || kind === "2") return wide("search", "Search", "Sarcophagus", "1");
       if (kind === "3") return thing("climb", "Climb-up", "Staircase");

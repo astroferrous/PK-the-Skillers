@@ -4,7 +4,8 @@ tunnels, and one with PKers, for which see Hunt.
 In the race, everyone is for themselves. You dig into the mound of each brother, wake him by
 searching his sarcophagus, and beat him. One of the six is not in his crypt:
 there is a hidden tunnel there instead, which opens once the other five are
-beaten. It leads to a maze, where some doors are locked, with the chest in the
+beaten. It leads to a maze, where some doors are locked and some have a puzzle
+to solve, with the chest in the
 middle of it. The last brother comes for you when you touch the chest. Beat him
 and open it before anyone else does, and you have won.
 
@@ -14,6 +15,8 @@ someone else does not tell you where yours is. The maze is the same for all.
 
 import random
 from dataclasses import dataclass, field
+
+from doors import Puzzle
 
 FULL = 99  # Hitpoints of a player
 MEND = 3  # Ticks to get one back, out of a fight
@@ -68,6 +71,9 @@ class Runner:
     hardest: int = HARDEST
     foe: Foe | None = None
     known: set = field(default_factory=set)  # Tiles of the locked doors they have seen
+    solved: set = field(default_factory=set)  # Tiles of the doors with a puzzle that are open to them
+    noticed: set = field(default_factory=set)  # and of those they have seen
+    puzzle: Puzzle | None = None  # The one they are at
     hits: list = field(default_factory=list)  # The latest on either of the two
     deaths: int = 0
     route: list = field(default_factory=list)  # The brothers to beat in a hunt, in order
@@ -83,6 +89,7 @@ class Race:
         self.place = lobby.map.barrows
         self.runners = {}
         self.locked = frozenset()  # Tiles of the doors that do not open this time
+        self.puzzles = []  # The doors with one, each as its tiles
         self.entry = tuple(self.place["ring"][0])
         self.hit_id = 0
 
@@ -106,6 +113,49 @@ class Race:
         shut = doors[cut] + [tile for i, door in enumerate(inner) if 2 * i + 1 != goal for tile in door]
         self.entry = tuple(ring[corner])
         self.locked = frozenset(tuple(tile) for tile in shut)
+        # A puzzle on the door to the chest and on one along the way there. One
+        # the wrong way too, if there is room, so they don't show which is right.
+        way = [(corner + i) % 8 if turn > 0 else (corner - i - 1) % 8 for i in range(far)]
+        wrong = [(corner - i - 1) % 8 if turn > 0 else (corner + i) % 8 for i in range(8 - far)]
+        wrong = wrong[: wrong.index(cut)]
+        chosen = [inner[goal // 2], doors[random.choice(way[1:])]] + [doors[i] for i in random.sample(wrong, min(1, len(wrong)))]
+        self.puzzles = [tuple(tuple(tile) for tile in door) for door in chosen]
+
+    # ----- Doors with a puzzle -----
+
+    def shut_to(self, player):
+        """The doors this player can't walk through at the moment"""
+        runner = self.runners.get(player.id)
+        solved = runner.solved if runner else ()
+        return {*self.locked, *(tile for door in self.puzzles for tile in door if tile not in solved)}
+
+    def puzzle_beside(self, player):
+        runner = self.runners.get(player.id)
+        if not runner or not runner.inside or runner.foe or not player.alive:
+            return None
+        return next((d for d in self.puzzles if d[0] not in runner.solved and any(apart(t, player.tile) <= 1 for t in d)), None)
+
+    def answer(self, player, choice):
+        """Pick a picture, or with None step back from the door."""
+        runner = self.runners.get(player.id)
+        if not runner or not runner.puzzle:
+            return
+        if choice is None:
+            runner.puzzle = None
+            self.lobby._stand_still(player)
+        elif runner.puzzle.pick(choice):
+            runner.solved |= set(runner.puzzle.door)
+            runner.puzzle = None  # They walk on, if they were going through.
+
+    def mind_door(self, player, runner):
+        """Walking into one of these doors brings its puzzle up, and leaving puts it away."""
+        door = self.puzzle_beside(player)
+        if runner.puzzle and (runner.puzzle.door != door or player.steps):
+            runner.puzzle = None
+        if runner.puzzle:
+            runner.puzzle.wait = max(0, runner.puzzle.wait - 1)
+        elif door and player.blocked and player.path and player.path[0] in door:
+            runner.puzzle = Puzzle(door)
 
     # ----- Where people are -----
 
@@ -142,6 +192,9 @@ class Race:
         chest = beside(self.place["chest"])
         if chest and runner and not runner.foe:
             return [("open", chest, "Open the chest")]
+        door = self.puzzle_beside(player)
+        if door and not runner.puzzle:
+            return [("puzzle", min(door, key=lambda tile: apart(tile, player.tile)), "Open the door")]
         return []
 
     def do(self, player, action):
@@ -160,6 +213,8 @@ class Race:
             self.send(player, self.place["brothers"][self.crypt(player)]["mound"])
         elif action == "search":
             self.search(player)
+        elif action == "puzzle":
+            self.runners[player.id].puzzle = Puzzle(self.puzzle_beside(player))
         else:
             self.open(player)
 
@@ -171,6 +226,7 @@ class Race:
         runner = self.runners.get(player.id)
         if runner:
             runner.foe, runner.hits, runner.hardest = None, [], HARDEST
+            runner.puzzle = None
 
     def search(self, player):
         runner, key = self.runners[player.id], self.crypt(player)
@@ -213,6 +269,7 @@ class Race:
             if not runner or not (player.alive or self.hunting):  # Ghosts still have a route to finish.
                 continue
             self.look(player, runner)
+            self.mind_door(player, runner)
             runner.hits = [hit for hit in runner.hits if self.lobby.tick_count - hit["at"] < SHOWN]
             if runner.foe:
                 self.fight(player, runner)
@@ -223,7 +280,9 @@ class Race:
         """Remember the locked doors they can see, and go another way if one is on theirs."""
         if not runner.inside:
             return
-        new = (self.locked - runner.known) & self.lobby.sight(player)
+        sight = self.lobby.sight(player)
+        runner.noticed |= {tile for door in self.puzzles for tile in door} & sight
+        new = (self.locked - runner.known) & sight
         if new:
             runner.known |= new
             if any(tuple(tile) in new for tile in player.path):
@@ -236,7 +295,7 @@ class Race:
         foe.wait -= 1
         gap = apart(foe.tile, player.tile)
         if gap > 1 and foe.wait < FIRST - 1:
-            path = self.map.find_path(foe.tile, player.tile, runner.known)[:-1]
+            path = self.map.find_path(foe.tile, player.tile, self.shut_to(player))[:-1]
             if path:
                 foe.tile = path[0]
                 foe.steps = [path[0]]
@@ -333,6 +392,8 @@ class Race:
                 "found": runner.tunnel if runner.found else None,
                 "inside": runner.inside,
                 "doors": sorted(runner.known),
+                "puzzles": sorted(runner.noticed - runner.solved),
+                "puzzle": runner.puzzle.view() if runner.puzzle else None,
                 "hits": [{k: hit[k] for k in ("id", "on", "amount", "blocked")} for hit in runner.hits],
             }
             if runner and playing
@@ -396,12 +457,15 @@ class Hunt(Race):
         self.opened = False
         self.runners = {p.id: Runner(self.tunnel, route=route) for p, route in zip(players, deal_routes(len(players)))}
         self.lock()
+        solved = set()  # Once anyone has solved a door, it is open to everybody.
+        for runner in self.runners.values():
+            runner.solved = solved
 
     def regroup(self):
         """Everyone is back at the camp after a meeting."""
         for runner in self.runners.values():
             runner.foe, runner.hits, runner.hardest = None, [], HARDEST
-            runner.inside = False
+            runner.inside, runner.puzzle = False, None
             runner.health = FULL
 
     def progress(self):
@@ -474,7 +538,7 @@ class Hunt(Race):
         first = random.choice(skillers)
         others = [p for p in calm if p is not first]
         for player in [first, *random.sample(others, min(1, len(others)))]:
-            beside = [t for t in self.map.within_steps(player.tile, 1, self.locked) if t != player.tile]
+            beside = [t for t in self.map.within_steps(player.tile, 1, self.shut_to(player)) if t != player.tile]
             key = random.choice(list(BROTHERS))
             self.wake(player, key, random.choice(beside or [player.tile]), "restless")
             self.tell(player, f"{BROTHERS[key]['name']} has come out of the ground for you!")

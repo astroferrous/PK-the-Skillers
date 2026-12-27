@@ -20,7 +20,7 @@ SKILLS = [
 SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not named after their skill
 TASKS_FOR_CAPE = 3
 # Counted after the skills. New ones go last, so that everyone keeps their old counts.
-STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas"]
+STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows"]
 WINS = len(SKILLS)  # Where the wins as a PKer are
 WINS_FOR_CAPE = 1
 # What can be wielded from the bank, by the count of which stat unlocks it. The
@@ -36,6 +36,7 @@ ITEMS = {
     "scythe": {"name": "Scythe of vitur", "slot": "weapon", "stat": "megas", "needed": 1, "how": "Enter a secret code under Skill progress", "twoHanded": True},
     "shadow": {"name": "Tumeken's shadow", "slot": "weapon", "stat": "megas", "needed": 1, "how": "Enter a secret code under Skill progress", "twoHanded": True},
     "twistedbow": {"name": "Twisted bow", "slot": "weapon", "stat": "megas", "needed": 1, "how": "Enter a secret code under Skill progress", "twoHanded": True},
+    "greataxe": {"name": "Dharok's greataxe", "slot": "weapon", "stat": "barrows", "needed": 1, "how": "Survive a Barrows PKers game", "twoHanded": True},
     "antidragon": {"name": "Anti-dragon shield", "slot": "shield", "stat": "burned", "needed": 1, "how": "Get burned by the dragon as a skiller"},
     "defender": {"name": "Dragon defender", "slot": "shield", "stat": "survived", "needed": 1, "how": "Survive a game"},
     "elysian": {"name": "Elysian spirit shield", "slot": "shield", "stat": "survived", "needed": 3, "how": "Survive 3 games"},
@@ -48,6 +49,8 @@ ADMIN_CODE = ("a402a3424bce34a0d4ab114904549618", "ba8267555f342eb042d3bc0020dd4
 CLAWS_CODE = ("fedfc2220c34835ec14c4b8cb79f037d", "21bfb5622b641e51b6f5d11d9681055cfa996b316580003cbf28607937ab2a89")
 # And for the one that unlocks the scythe, shadow and twisted bow
 MEGAS_CODE = ("1c38a7ac9cec964337bee913944c66c8", "bece49d3a86b53a841b26679fa4eb495ac03b64bd0253ff13113ec58477ab7c0")
+# And for the one that unlocks Dharok's greataxe
+AXE_CODE = ("fd6d108ebc1ac9aaf4534a2f4252d467", "8db5f98ace7bc6a82127b3046994b8b393f52b483555bd3eedf93d96022cae50")
 FIRE_CAPE = MAX_CAPE + 1
 
 ON_RENDER = os.environ.get("RENDER") == "true"
@@ -102,14 +105,14 @@ def achieve(counts, stat):
 
 
 def code_unlocks(code):
-    """What a code unlocks: "everything", "claws", "megas" or None.
+    """What a code unlocks: "everything", "claws", "megas", "greataxe" or None.
 
     Slow on purpose, against guessing, so call it from another thread.
     """
     if not isinstance(code, str) or len(code) > 50:
         return None
     typed = " ".join(code.lower().split()).encode("utf-8", "replace")
-    for what, secret in (("everything", ADMIN_CODE), ("claws", CLAWS_CODE), ("megas", MEGAS_CODE)):
+    for what, secret in (("everything", ADMIN_CODE), ("claws", CLAWS_CODE), ("megas", MEGAS_CODE), ("greataxe", AXE_CODE)):
         salt, expected = map(bytes.fromhex, secret)
         if hmac.compare_digest(hashlib.scrypt(typed, salt=salt, n=2**14, r=8, p=1, dklen=32), expected):
             return what
@@ -120,7 +123,7 @@ def unlock(counts, what):
     """What a code said it unlocks"""
     if what == "everything":
         return unlock_all(counts)
-    at = WINS + STATS.index({"claws": "secret", "megas": "megas"}[what])
+    at = WINS + STATS.index({"claws": "secret", "megas": "megas", "greataxe": "barrows"}[what])
     counts[at] = max(1, counts[at])
 
 

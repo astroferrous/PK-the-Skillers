@@ -26,8 +26,9 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Dragon dagger: kill a skiller from behind. Dragon scimitar and abyssal whip: kill a skiller. Armadyl godsword: kill 5.
   - Ancient staff: kill a skiller in a teleblocked place. Voidwaker: report your own kill.
   - Anti-dragon shield: get burned by the dragon as a skiller. Dragon defender: be alive when a game ends. Elysian spirit shield: do that 3 times.
+  - Dharok's greataxe: be alive when a Barrows game with PKers ends, or enter a secret code.
   - Dragon claws: enter a secret code under Skill progress. Scythe of vitur, Tumeken's shadow and twisted bow: enter another.
-- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield and one cape. The godsword, claws, scythe, shadow and twisted bow take both hands, so they rule out a shield.
+- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield and one cape. The godsword, greataxe, claws, scythe, shadow and twisted bow take both hands, so they rule out a shield.
 - All of that counts in games with bots. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress. An admin code, typed in under Skill progress, unlocks everything. Only hashes of the codes are kept, in `progress.py`.
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of. Two people who follow each other dance round and round, as in the real thing.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
@@ -62,7 +63,7 @@ In the lobby, everyone can pick an outfit that nobody else is wearing or design 
 
 ### The Barrows
 
-The host picks between a race and a game with PKers. Bots can't play either, and there are no group events.
+The host picks between a race and a game with PKers. Bots only play in the one with PKers. There are no group events.
 
 #### Race
 
@@ -73,6 +74,7 @@ Everyone is for themselves, with no PKers, tasks or meetings. One player is enou
 - Dharok hits harder the closer he is to death, Verac sometimes hits through prayer, Guthan heals himself, Torag drains your run energy and Ahrim weakens you.
 - One of the six is not in his crypt: a hidden tunnel is there instead. It is picked at random for each player, so following someone does not help. It opens once you have beaten the other five.
 - The tunnels are a maze of nine rooms with some doors locked, different every game but the same for everyone. Your character goes round the locked doors they have seen.
+- Doors with a glowing sign have a puzzle: one on the way to the chest, the one into its room, and sometimes one the wrong way. Walk into the door, then pick which picture comes next (1 to 3). A wrong answer changes the pictures. In a race everyone solves their own. With PKers about, a solved door is open to all.
 - Touch the chest in the middle and the last brother comes for you. Beat him and open it first to win.
 - If you die, you go back to the mound or the start of the tunnels, and keep the brothers you have beaten. Hitpoints come back slowly between fights.
 - The list of players shows how many brothers each has beaten. Everyone can chat all the way through. Nothing done here counts towards capes or weapons.
@@ -130,6 +132,8 @@ The server limits messages, chat, joining and connections. It tells visitors apa
 - `static/sounds.js`: every sound, made in code, and when each one plays
 - `events.py`: the random events
 - `barrows.py`: the Barrows, both the race and the game with PKers
+- `doors.py`: the puzzles on doors in its tunnels
+- `delve.py`: how bots play there
 - `progress.py`: skill progress and other achievements, and what they unlock
 - `tasks.py`: the 24 activities, the tasks made from them, and the lists dealt to players
 - `server.py`: the web server and connections

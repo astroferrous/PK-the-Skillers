@@ -298,7 +298,7 @@ def test_the_admin_code_unlocks_every_cape(monkeypatch):
     asyncio.run(play())
 
 
-@pytest.mark.parametrize("what, name, unlocks", [("claws", "CLAWS_CODE", {"claws"}), ("megas", "MEGAS_CODE", {"scythe", "shadow", "twistedbow"})])
+@pytest.mark.parametrize("what, name, unlocks", [("claws", "CLAWS_CODE", {"claws"}), ("megas", "MEGAS_CODE", {"scythe", "shadow", "twistedbow"}), ("greataxe", "AXE_CODE", {"greataxe"})])
 def test_some_weapons_have_a_code_of_their_own(monkeypatch, what, name, unlocks):
     salt = "11" * 16
     made_up = hashlib.scrypt(b"two words", salt=bytes.fromhex(salt), n=2**14, r=8, p=1, dklen=32).hex()

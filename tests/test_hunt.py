@@ -62,13 +62,14 @@ def test_the_host_picks_the_game_and_it_needs_enough_players():
     assert lobby.hunt and not lobby.race and view(lobby, host)["hunt"]
     with pytest.raises(GameError, match="4 players"):
         lobby.start(host)
-    with pytest.raises(GameError, match="Bots"):
-        lobby.add_bot(host)
+    lobby.add_bot(host)
+    assert len(lobby.players) == 4
     lobby.change_setting(host, "map", 0)
     assert lobby.crypts is None
     lobby.change_setting(host, "map", NUMBER)
     assert lobby.hunt
     lobby.change_setting(host, "barrows", 0)
+    assert list(lobby.players.values()) == players and "bots have left" in said(host)
     lobby.start(host)
     assert lobby.race and not any(p.imposter for p in players)
 
@@ -283,8 +284,8 @@ def test_a_restless_brother_comes_for_two_people_and_counts_for_nothing():
         pkers_hit += pker in hit
         assert lobby.sabotage_wait > 0
         if seed < 4:
+            assert all(apart(runner(lobby, p).foe.tile, p.tile) <= 1 for p in hit)
             for p in hit:
-                assert apart(runner(lobby, p).foe.tile, p.tile) <= 1
                 win_fight(lobby, p)
                 assert runner(lobby, p).beaten == []
     assert 2 < pkers_hit < 25  # So being attacked proves nothing.

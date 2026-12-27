@@ -111,7 +111,7 @@ ENERGISED = ticks(24)  # How long you run without tiring, if you did well
 POOL_WAIT = ticks(40)  # How often a PKer can use an energy pool
 MAX_INBOX = 100
 DARK_VISION = 2
-RACE_ACTIONS = ("dig", "climb", "search", "open")
+RACE_ACTIONS = ("dig", "climb", "search", "open", "puzzle")
 
 # Old School order: straight lines are tried before diagonals.
 DIRECTIONS = [(-1, 0), (1, 0), (0, 1), (0, -1), (-1, 1), (1, 1), (-1, -1), (1, -1)]
@@ -607,8 +607,8 @@ class Lobby:
             return
         if player.id != self.host:
             raise GameError("Only the host can add bots.")
-        if self.crypts:
-            raise GameError("Bots can't play on this map.")
+        if self.race:
+            raise GameError("Bots can't play in the race.")
         if len(self.players) >= MAX_PLAYERS:
             raise GameError("The lobby is full.")
         here = [p.outfit for p in self.players.values() if p.bot]
@@ -724,11 +724,7 @@ class Lobby:
             if name == "map" and value != self.settings["map"]:
                 self.map = MAPS[value]
                 self.crypts = self._new_crypts()
-                bots = [p for p in self.players.values() if p.bot]
-                if self.crypts and bots:
-                    for bot in bots:
-                        self.players.pop(bot.id)
-                    self._announce("The bots have left. They can't play on this map.")
+                self._dismiss_bots()
                 for p in self.players.values():
                     p.emote = None
                     self._to_spawn(p)
@@ -738,6 +734,15 @@ class Lobby:
             self.settings[name] = value
             if name == "barrows" and changed:
                 self.crypts = self._new_crypts()
+                self._dismiss_bots()
+
+    def _dismiss_bots(self):
+        """They don't race in the Barrows, so they go when the host picks that."""
+        bots = [p for p in self.players.values() if p.bot]
+        if self.race and bots:
+            for bot in bots:
+                self.players.pop(bot.id)
+            self._announce("The bots have left. They can't play in the race.")
 
     def next_boss(self):
         """Which boss comes in the next game, by the order the host chose.
@@ -910,6 +915,8 @@ class Lobby:
                 p.inbox.append({"name": None, "text": f"PKer wins: {p.skills[progress.WINS]}", "ghost": False})
             if p.alive and not self.race:
                 self._achieve(p, "burned" if burned and not p.imposter else "survived")
+                if self.hunt:
+                    self._achieve(p, "barrows")
         for name, things in self.earned.items():
             *most, last = things
             self._announce(f"{name} has unlocked the {', '.join(most) + ' and ' if most else ''}{last}!")
@@ -981,7 +988,7 @@ class Lobby:
         What happens on arrival goes through the same checks as the buttons, so
         this never tells anyone whether something out of sight is there.
         """
-        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool", "orb", "bank", "boss", *RACE_ACTIONS):
+        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool", "orb", "bank", "boss", *RACE_ACTIONS, "look"):
             return
         self.walk(player, x, y)
         if player.goal is not None:
@@ -1011,6 +1018,8 @@ class Lobby:
         elif action in RACE_ACTIONS:
             if self.crypts:
                 self.crypts.do(player, action)
+        elif action == "look":
+            pass  # Bots go to places just to see who is there.
         else:
             self.use_trapdoor(player)
 
@@ -1121,7 +1130,7 @@ class Lobby:
         """
         if not self._can_act(player) or not player.imposter:
             return []
-        steps = self.map.within_steps(player.tile, self.settings["killReach"], {*self.shut(), *self.lair()})
+        steps = self.map.within_steps(player.tile, self.settings["killReach"], {*self.shut(player), *self.lair()})
         sight = self.sight(player)
         return sorted(
             (p for p in self._living() if not p.imposter and p.tile in steps and p.tile in sight),
@@ -1222,10 +1231,10 @@ class Lobby:
         for p in self.players.values():
             p.blocked = False
 
-    def shut(self):
-        """The doors nobody alive can walk through at the moment."""
+    def shut(self, player):
+        """The doors a player can't walk through at the moment, if they are alive"""
         if self.crypts:
-            return self.crypts.locked
+            return self.crypts.shut_to(player)
         return self.map.doors[self.teleblock] if self.teleblock else ()
 
     def in_the_way(self, player):
@@ -1380,6 +1389,10 @@ class Lobby:
     def answer_visitor(self, player, choice):
         if self._can_act(player) and player.visitor:
             player.visitor.click(choice)
+
+    def answer_door(self, player, choice):
+        if self.crypts and self._can_act(player):
+            self.crypts.answer(player, choice)
 
     def _entertain(self, player):
         """One tick of a player's visitor, who acts on the answer as they leave."""
@@ -1809,7 +1822,7 @@ class Lobby:
             if max(abs(a.x - b.x), abs(a.y - b.y)) > 1:
                 continue  # They walk up to each other first.
             pace = 2 if a.running and b.running else 1
-            shut = {*self.shut(), *self.lair()}
+            shut = {*self.shut(a), *self.shut(b), *self.lair()}
             for left, top in ((x, y) for y in (max(a.y, b.y) - 1, min(a.y, b.y)) for x in (max(a.x, b.x) - 1, min(a.x, b.x))):
                 ring = [(left, top), (left + 1, top), (left + 1, top + 1), (left, top + 1)]
                 if not all(self.map.is_open(*tile) and tile not in shut for tile in ring):
@@ -1858,7 +1871,7 @@ class Lobby:
         pace = 2 if player.running else 1
         player.steps = []
         player.blocked = False
-        shut = self.shut() if player.alive else ()
+        shut = self.shut(player) if player.alive else ()
         while player.path and len(player.steps) < pace:
             if player.path[0] in shut:
                 player.blocked = True  # They wait there, and walk on when it opens.
@@ -1906,7 +1919,7 @@ class Lobby:
         station = self.station_at(player)
         way_out = self.trapdoor_exit(player)
         done, total = self.task_progress()
-        shut = [spot for spot in self.shut() if sees_all or player.imposter or spot in sight]
+        shut = [spot for spot in self.shut(player) if sees_all or player.imposter or spot in sight]
         return {
             "type": "state",
             "tick": self.tick_count,

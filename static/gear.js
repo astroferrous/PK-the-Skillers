@@ -235,6 +235,30 @@ const GEAR = {
       }
     },
   },
+  greataxe: {
+    lean: 16,
+    leanSide: 22,
+    bothHands: 7,
+    size: 0.9,
+    icon: [9, 22.5, 45, 0.7],
+    draw({ shape, line }) {
+      // A long haft, bound in leather, with a steel butt
+      line("#3f2c1d", [-15, 0], [27, 0], 3);
+      line("#77553a", [-14, -0.7], [26, -0.7], 1);
+      for (const a of [-7, -3, 1, 5]) line("#a08a62", [a, -1], [a + 1, 1], 1);
+      shape("#6b7570", [-17, -2], [-14, -2], [-14, 2], [-17, 2]);
+      // One huge blade, swept down towards the hands, dark with a bright edge
+      shape("#59655f", [17, 1], [18, 7], [12, 10], [7, 16], [13, 18.5], [21, 19], [29, 16.5], [35, 11], [38, 4], [31, 6.5], [27, 1]);
+      shape("#83918a", [19, 2], [20, 8], [15, 12], [21, 15], [28, 13], [32, 9], [28, 7], [25, 2]);
+      shape("#d5ddd6", [7, 16], [13, 18.5], [21, 19], [29, 16.5], [35, 11], [38, 4], [33.5, 9.5], [28, 14], [21, 16.2], [14, 16]);
+      line("#3b4540", [20, 3], [24, 11], 1);
+      // The collar, a spike behind it and another on top
+      shape("#434c47", [16, -2.4], [28, -2.4], [28, 2.4], [16, 2.4]);
+      shape("#83918a", [18, -2], [26, -2], [21, -9]);
+      shape("#83918a", [27, -2], [36, 0], [27, 2]);
+      line("#d5ddd6", [18, -1.4], [26, -1.4], 1);
+    },
+  },
   antidragon: { shield: true, wide: 13, size: 1.4, icon: 1.55, draw({ block, scratch }) {
     block("#8b8b98", 0, 0, 13, 17);
     block("#e08a1c", 1, 1, 11, 15);

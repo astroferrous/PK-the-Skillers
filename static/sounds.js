@@ -325,6 +325,13 @@ const SOUNDS = {
     noise("bandpass", 260, 420, 0, 0.6, 0.8, 0.15);
     [196, 233, 294, 392].forEach((note, i) => tone("sine", note, note, 0.4 + i * 0.16, 0.6, 0.13));
   },
+  // A bolt drawn back, and heavy wood on stone
+  doorOpens({ noise, tone }) {
+    tone("square", 320, 180, 0, 0.06, 0.08);
+    noise("bandpass", 900, 500, 0.08, 0.07, 0.25);
+    noise("lowpass", 420, 160, 0.16, 0.6, 0.4, 0.08);
+    tone("sawtooth", 95, 60, 0.18, 0.5, 0.05, 0.1);
+  },
   brotherDown({ noise, tone }) {
     tone("sawtooth", 300, 45, 0, 0.8, 0.12, 0.05);
     noise("bandpass", 1800, 250, 0, 0.8, 0.3, 0.05);
@@ -517,6 +524,8 @@ function raceSounds(before, state, id) {
   if (!was || !now) return heard;
   const mine = (s) => s.race.foes.some((f) => f.id === id);
   if (mine(state) && !mine(before)) heard.push("coffin");
+  if (was.puzzle && !now.puzzle && now.puzzles.length < was.puzzles.length) heard.push("doorOpens");
+  if (was.puzzle && now.puzzle && now.puzzle.wrong > was.puzzle.wrong) heard.push("wrong");
   if (now.beaten.length > was.beaten.length) heard.push("brotherDown");
   for (const hit of now.hits) if (hit.on === "you" && !was.hits.some((h) => h.id === hit.id)) heard.push(hit.blocked ? "jadBlocked" : "jadHit");
   return heard;

@@ -9,7 +9,9 @@ import random
 import re
 from collections import Counter, defaultdict
 
+from barrows import BROTHERS
 from boss import DEADLY
+from delve import Delver, walk_between
 from tasks import ACTIVITIES, TASKS
 
 NAMES = ["Hans", "Aubury", "Zaff", "Oziach", "Duradel", "Nieve", "WOM", "Romeo", "Konar"]  # In the order of BOTS in characters.js
@@ -35,7 +37,14 @@ def apart(a, b):
 
 
 def the(room):
-    return room if room in ("Ferox Enclave", "Callisto's den") else f"the {room}"
+    if room in ("Ferox Enclave", "Callisto's den") or room.endswith(("'s crypt", "'s mound")):
+        return room
+    return "the " + (room.lower() if room in ("Camp", "Tunnels", "Chest room") else room)
+
+
+def within(room):
+    """As in "in the bank" """
+    return ("on " if room.endswith("mound") else "at " if room == "Camp" else "in ") + the(room)
 
 
 class Working:
@@ -70,7 +79,7 @@ class Claim:
         self.kind, self.speaker, self.target, self.room = kind, speaker, target, room
 
 
-class Bot:
+class Bot(Delver):
     """What one bot remembers and means to do."""
 
     def __init__(self, crew, player):
@@ -112,6 +121,8 @@ class Bot:
         self.joining = None  # Whether they have gone to fight the boss
         self.fought = False
         self.dodged = None  # The breath or attack they have made up their mind about
+        self.was_in = None
+        self.new_delve()
 
     # ----- On the map -----
 
@@ -126,7 +137,12 @@ class Bot:
             return
         if me.alive and self.handle_body():
             return
-        if me.alive and me.imposter:
+        if lobby.hunt:
+            if me.alive and me.imposter:
+                self.prowl()
+            elif not me.imposter:
+                self.delve()
+        elif me.alive and me.imposter:
             self.hunt()
         elif me.imposter:
             return  # Dead PKers have nothing left to do.
@@ -143,10 +159,13 @@ class Bot:
             self.entered = now  # They can't vouch for a room they could hardly see.
         before, sight = self.visible, lobby.sight(me)
         others = [p for p in lobby._living() if p is not me and p.tile in sight]
+        below = lobby.hunt and lobby.hunt.below(me)
+        if lobby.hunt:
+            self.look_below(others)
         self.visible = {p.id for p in others}
         for p in others:
             self.together[p.id] = min(40, self.together[p.id] + 1)
-            self.company[p.id] = {q.id for q in others if q is not p and apart(p.tile, q.tile) <= 5}, now
+            self.company[p.id] = {q.id for q in others if q is not p and apart(p.tile, q.tile) <= (12 if below else 5)}, now
             place = lobby.map.room_at(*p.tile)
             trail = self.seen[p.id]
             if trail and trail[-1][2] == place:
@@ -186,7 +205,7 @@ class Bot:
             return me.imposter is False
         if lobby.body_in_reach(me):
             lobby.report(me)
-        elif not me.errand:
+        elif not (me.errand and me.errand[0] == "report"):
             lobby.go_and_do(me, "report", body.x, body.y)
         return True
 
@@ -386,6 +405,9 @@ class Bot:
         if not self.me.imposter:
             return self.last_room
         if self.excuse is None or self.excuse == self.crew.scene_of:
+            if self.crew.lobby.hunt:
+                self.excuse = self.cover(self.crew.found_in)
+                return self.excuse
             rooms = {self.crew.lobby.map.room_at(*s) for spots in self.crew.lobby.map.stations.values() for s in spots}
             self.excuse = random.choice(sorted(r for r in rooms if r and r != self.crew.scene_of))
         return self.excuse
@@ -394,11 +416,14 @@ class Bot:
         room = self.where()
         if room is None:
             return "I was out on the paths, I hadn't got far."
+        said = self.crew.lobby.hunt and self.fought_alibi(room)
+        if said:
+            return said
         if self.fought and random.random() < 0.6:
-            return f"I fought the King Black Dragon, then I was in {the(room)}."
+            return f"I fought the King Black Dragon, then I was {within(room)}."
         if self.last_work and random.random() < 0.6:
-            return f"I was in {the(room)}. Last task was {DOING[self.last_work]}."
-        return random.choice([f"I was in {the(room)}.", f"I was over at {the(room)}."])
+            return f"I was {within(room)}. Last task was {DOING[self.last_work]}."
+        return random.choice([f"I was {within(room)}.", f"I was over at {the(room)}."])
 
     def opening(self):
         """What to say when a meeting starts, with how urgent it is."""
@@ -419,6 +444,8 @@ class Bot:
             lines.append((1, text, Claim("kill", me.id, self.witnessed)))
         elif self.freezer in {p.id for p in crew.living()}:
             lines.append((1, f"It's {name(self.freezer)}! I saw them cast ice barrage!", Claim("kill", me.id, self.freezer)))
+        elif self.passage_user in {p.id for p in crew.living()}:
+            lines.append((1, f"It's {name(self.passage_user)}! I saw them use a secret passage!", Claim("kill", me.id, self.passage_user)))
         elif crew.last_with(self):
             p = crew.last_with(self)
             lines.append((3, f"Last time I saw {crew.victim}, {p.name} was with them.", Claim("near", me.id, p.id)))
@@ -426,7 +453,7 @@ class Bot:
             who = self.suspect()
             lines.append((2, f"I rang it. I don't trust {name(who)}.", Claim("sus", me.id, who)))
         if crew.finder == me.id and crew.victim:
-            where = f"in {the(crew.found_in)}" if crew.found_in else "out on the paths"
+            where = within(crew.found_in) if crew.found_in else "out on the paths"
             lines.append((2, f"{crew.victim} was dead {where}.", Claim("scene", me.id, room=crew.found_in)))
         elif random.random() < (0.55 if me.imposter else 0.8):
             lines.append((7, self.alibi, Claim("alibi", me.id, room=self.where())))
@@ -470,7 +497,7 @@ class Bot:
                     if not me.imposter:
                         self.suspicion[p.id] += 0.8
                     if self.witnessed is None and random.random() < 0.7:
-                        text = f"I saw {p.name} in {the(room)} not long before."
+                        text = f"I saw {p.name} {within(room)} not long before."
                         crew.queue(self, 4, text, Claim("near", me.id, p.id, room))
                     break
 
@@ -502,14 +529,14 @@ class Bot:
         name = crew.name(claim.speaker)
         text = None
         if self.last_room == claim.room == lobby.map.room_at(*self.me.tile) and now - self.entered > 50:
-            text = f"I've been in {the(claim.room)} for a while, and {name} wasn't there."
-            self.lied[claim.speaker] = f"They weren't in {the(claim.room)}. I was there."
+            text = f"I've been {within(claim.room)} for a while, and {name} wasn't there."
+            self.lied[claim.speaker] = f"They weren't {within(claim.room)}. I was there."
         elif trail:
             tick, tile, place = trail[-1]
             # Not even running could have got them there since.
             if place and crew.way_to(tile, claim.room) > 2 * (now - tick) + 2:
-                text = f"{name} says {the(claim.room)}, but I just saw them in {the(place)}."
-                self.lied[claim.speaker] = f"They said {the(claim.room)}, but I saw them in {the(place)}."
+                text = f"{name} says {the(claim.room)}, but I just saw them {within(place)}."
+                self.lied[claim.speaker] = f"They said {the(claim.room)}, but I saw them {within(place)}."
         if text:
             self.caught.add(claim.speaker)
             self.suspicion[claim.speaker] += 2.4
@@ -555,11 +582,13 @@ class Bot:
             return "I saw them do it!"
         if self.freezer == suspect:
             return "I saw them cast ice barrage!"
+        if self.passage_user == suspect:
+            return "I saw them use a secret passage!"
         if suspect in self.lied:
             return self.lied[suspect]
         for _, _, place in reversed(self.seen[suspect]):
             if place and place == self.crew.scene_of:
-                return f"I saw them in {the(place)}, where the body was."
+                return f"I saw them {within(place)}, where the body was."
         if said:
             return f"Because of what {self.crew.name(said[-1].speaker)} said."
         return "Just a feeling."
@@ -613,6 +642,8 @@ class Crew:
 
     def way_to(self, tile, room):
         """The fewest steps from a tile to anywhere in a room."""
+        if self.lobby.hunt:
+            return walk_between(self.lobby.hunt, tile, room)
         steps = self.lobby.map.within_steps(tile, 60)
         return min((n for spot, n in steps.items() if self.lobby.map.room_at(*spot) == room), default=99)
 
@@ -793,7 +824,7 @@ class Crew:
             if has("body|dead|died|found|killed"):
                 finder = lobby.players.get(self.finder)
                 if finder and finder.bot and finder.alive:
-                    where = f"In {the(self.found_in)}." if self.found_in else "Out on the paths."
+                    where = within(self.found_in).capitalize()[:3] + within(self.found_in)[3:] + "." if self.found_in else "Out on the paths."
                     self.queue(finder.bot, 1, where, Claim("scene", finder.id, room=self.found_in))
                 return
             for bot in asked or random.sample(bots, min(3, len(bots))):
@@ -821,7 +852,7 @@ class Crew:
                 self.reply(target.bot, target.bot.alibi, Claim("alibi", target.id, room=target.bot.where()))
             elif has("not|isn't|isnt|wasn't|wasnt|clear|safe|innocent|fine|good|with me|trust"):
                 self.publish(Claim("clear", speaker.id, target.id))
-            elif has("froze|freeze|frozen|barrage|barraged"):
+            elif has("froze|freeze|frozen|barrage|barraged") or (self.lobby.hunt and has("passage|passages|slab")):
                 self.publish(Claim("kill", speaker.id, target.id))
             elif has("saw|seen|watched|caught") and has("kill|killed|kills|killing|murder|stab|stabbed"):
                 self.publish(Claim("kill", speaker.id, target.id))
@@ -861,6 +892,12 @@ class Crew:
             if plain(room) in plain(said):
                 return room
         words = set(re.findall(r"\w+", plain(said)))
+        if self.lobby.hunt:
+            for key in BROTHERS:  # "Torag's" is his crypt, unless they say the mound.
+                if {key.lower(), key.lower() + "s"} & words:
+                    return f"{key}'s " + ("mound" if "mound" in words else "crypt")
+            if {"tunnel", "tunnels", "maze"} & words:
+                return "Tunnels"
         ends = Counter(plain(room).split()[-1] for room in rooms)
         firsts = Counter(plain(room).split()[0] for room in rooms)
         for room in rooms:

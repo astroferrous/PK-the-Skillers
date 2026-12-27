@@ -934,10 +934,6 @@ button.fold {
 #corner {
   zoom: var(--map-size);
 }
-/* A big one can reach the bottom, so these go beside it. */
-#game:has(> #corner.big:not(.folded)) > #actions {
-  right: calc(22px + 218px * var(--map-size));
-}
 /* The lobby panel scrolls rather than going behind the chat. */
 #game:has(> #chat:not(.folded, [hidden])) > #lobby:not(:has(details[open])) {
   max-height: max(200px, calc(100vh - 40px - 226px * var(--chat-size)));
@@ -1342,11 +1338,28 @@ select {
   pointer-events: none;
   text-shadow: 2px 2px 0 #000;
 }
+/* In the middle, right above the name of the place, and as wide as fits
+   between the panels at the bottom. */
 #actions {
-  right: 12px;
-  bottom: 12px;
-  display: grid;
+  --beside: calc(22px + 218px * var(--map-size));
+  left: 0;
+  right: 0;
+  bottom: 48px;
+  margin: 0 auto;
+  width: max(240px, min(640px, 100vw - 2 * var(--beside)));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
+}
+@media (min-width: 561px) and (min-height: 780px) {
+  /* The panels end well above them, unless one has been made bigger. */
+  #game:not(:has(> #corner.big)) > #actions {
+    --beside: 10px;
+  }
+}
+#game:has(> #chat:not([hidden])) > #actions.actions {
+  --beside: max(22px + 218px * var(--map-size), 20px + 380px * var(--chat-size));
 }
 /* Clicks between the buttons go to the map. */
 #actions,
@@ -1360,8 +1373,10 @@ select {
   font-size: 22px;
 }
 #sabotages {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
 }
 #actions #sabotages button {
@@ -1371,11 +1386,11 @@ select {
   font-size: 18px;
 }
 #targets {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 4px;
-  max-width: 330px;
-  justify-self: end;
   pointer-events: none;
 }
 #targets[hidden] {
@@ -1386,6 +1401,7 @@ select {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  max-width: 160px;
   min-height: 44px;
   padding: 2px 8px 2px 4px;
   font-size: 18px;
@@ -1719,11 +1735,6 @@ select {
   min-height: 40px;
   font-size: 18px;
 }
-@media (min-width: 561px) and (max-height: 780px) {
-  #game:has(> #corner:not(.folded)) > #actions {
-    right: calc(22px + 218px * var(--map-size));
-  }
-}
 @media (max-width: 760px) {
   /* Below the panels, which fill the top of a phone */
   #alarm {
@@ -1735,7 +1746,13 @@ select {
     bottom: 44px;
     white-space: nowrap;
   }
+  #actions {
+    bottom: 76px;
+  }
   /* Keep clear of the chat box. */
+  #game:has(> #chat:not([hidden])) > #actions {
+    bottom: calc(82px + 184px * var(--chat-size));
+  }
   #game:has(> #chat:not([hidden])) #place {
     bottom: calc(20px + 184px * var(--chat-size));
   }
@@ -1744,8 +1761,24 @@ select {
   }
 }
 @media (max-width: 560px) {
-  #actions {
-    bottom: 76px;
+  #game > #actions {
+    width: calc(100vw - 20px);
+  }
+  /* In the lobby, the panels stop above a button for what you are next to. */
+  #game:has(> #chat:not([hidden])):has(> #actions > button:not([hidden])) > #lobby,
+  #game:has(> #chat:not([hidden])):has(> #actions > button:not([hidden])) > #corner {
+    max-height: calc((100vh - var(--picker, 0px) - 184px * var(--chat-size) - 166px) / var(--fit, 1));
+    overflow-y: auto;
+  }
+  #corner {
+    --fit: var(--map-size);
+  }
+  #actions > button,
+  #actions #sabotages button {
+    flex: 1 1 40%;
+    min-width: 0;
+    padding: 4px;
+    font-size: 19px;
   }
   #chat {
     width: calc((100vw - 20px) / var(--chat-size));
@@ -1772,9 +1805,6 @@ select {
   }
   .size output {
     flex: 1;
-  }
-  #game:has(> #corner.big:not(.folded)) > #actions {
-    right: 12px;
   }
   /* No room beside it for those, so it stops above them. */
   #game:has(> #chat[hidden]) > #corner {
@@ -1916,6 +1946,51 @@ select {
 }
 #run.energised {
   background: linear-gradient(#5c9a45, #3a6c2b);
+}
+
+/* The puzzle on a door in the Barrows */
+#door {
+  top: 12px;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: min(330px, calc(100vw - 20px));
+  padding: 10px 12px;
+  text-align: center;
+  z-index: 2;
+}
+#door canvas {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+#door-shown,
+#door-choices {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+#door-shown canvas,
+#door-shown span {
+  background: #2a2419;
+  border: 1px solid #000;
+}
+#door-shown span {
+  width: 64px;
+  height: 64px;
+  font-size: 32px;
+  line-height: 64px;
+  color: #ffd23f;
+}
+#door-choices button {
+  padding: 4px 10px;
+  touch-action: manipulation;
+}
+#door-says {
+  min-height: 1.3em;
+  margin-bottom: 6px;
 }
 
 /* Skill progress */

@@ -38,11 +38,20 @@ def view(lobby, player):
     return lobby.state_for(player)["race"]
 
 
+def solve(lobby, player):
+    """Answer the door they are at, if there is one."""
+    runner = lobby.crypts.runners.get(player.id)
+    puzzle = runner and runner.puzzle
+    if puzzle and not puzzle.wait:
+        lobby.answer_door(player, puzzle.answer)
+
+
 def go(lobby, player, action, tile, limit=200):
     """Walk up to something and do it, as a click on it would."""
     lobby.go_and_do(player, action, *tile)
     for _ in range(limit):
         lobby.tick()
+        solve(lobby, player)
         if player.errand is None and player.goal is None and not player.path and not player.steps:
             return
     raise AssertionError(f"never got to {action} at {tile}, stood at {player.tile}")

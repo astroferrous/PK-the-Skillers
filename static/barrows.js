@@ -200,8 +200,8 @@ function drawCryptWall({ box, slab }, random, beside) {
   box("#7d7650", 0, 3, 32, 1);
 }
 
-// A locked door across a tile of a passage
-function drawLockedDoor(c, left, top, unit, sideways) {
+// A locked door across a tile of a passage, or one with a puzzle, which glows
+function drawLockedDoor(c, left, top, unit, sideways, puzzle) {
   const { box, slab } = pen(c);
   const part = (kind, color, x, y, w, h) => kind(color, left + x * unit, top + y * unit, w * unit, h * unit);
   if (sideways) {
@@ -209,12 +209,43 @@ function drawLockedDoor(c, left, top, unit, sideways) {
     part(box, "#1c1610", 9, -20, 14, 52);
     part(slab, "#5a4028", 10, -18, 12, 49);
     for (const y of [-10, 6, 22]) part(slab, "#3f4440", 9, y, 14, 4);
+    if (puzzle) {
+      part(box, "#0f2f38", 11, -4, 10, 8);
+      part(box, "#5fe0ff", 13, -2, 6, 4);
+    }
     return;
   }
   part(box, "#1c1610", 0, -14, 32, 46);
   for (const x of [1, 11, 21]) part(slab, "#5a4028", x, -13, 10, 44);
   for (const y of [-6, 18]) part(slab, "#3f4440", 0, y, 32, 5);
   for (const x of [5, 15, 25]) for (const y of [-5, 19]) part(box, "#7d8780", x, y, 2, 2);
+  if (puzzle) {
+    part(box, "#0f2f38", 8, 0, 16, 16);
+    for (const [x, y, w, h] of [[14, 2, 4, 3], [12, 5, 8, 3], [10, 8, 12, 3], [10, 12, 3, 2], [15, 12, 3, 2], [20, 12, 2, 2]]) part(box, "#5fe0ff", x, y, w, h);
+  }
+}
+
+// One picture of a door's puzzle: a shape or an arrow, light or dark, over
+// some dots. doors.py makes them up.
+function drawDoorPicture(canvas, { sides, turn, dots, dark }) {
+  const c = canvas.getContext("2d");
+  c.clearRect(0, 0, 32, 32);
+  const { poly, box } = pen(c);
+  const spin = turn === undefined ? 0 : (turn * Math.PI) / 4;
+  const round = (r) => Array.from({ length: sides }, (_, i) => {
+    const a = ((i + (sides === 4 ? 0.5 : 0)) * 2 * Math.PI) / sides - Math.PI / 2;
+    return [16 + r * Math.cos(a), 13 + r * Math.sin(a)];
+  });
+  const arrow = (grow) => [[0, -10 - grow], [8 + grow, -1 + grow / 2], [2.5 + grow, -1 + grow / 2], [2.5 + grow, 9 + grow], [-2.5 - grow, 9 + grow], [-2.5 - grow, -1 + grow / 2], [-8 - grow, -1 + grow / 2]]
+    .map(([x, y]) => [16 + x * Math.cos(spin) - y * Math.sin(spin), 13 + x * Math.sin(spin) + y * Math.cos(spin)]);
+  const outlineOf = (grow) => (sides ? round(10 + grow) : arrow(grow));
+  poly("#f3e6b8", ...outlineOf(2));
+  poly(dark ? "#241d12" : "#e0a030", ...outlineOf(0));
+  for (let i = 0; i < dots; i++) box("#5fe0ff", 16 - dots * 2.5 + i * 5 + 1, 28, 3, 3);
+}
+function doorPictureName({ sides, turn, dots, dark }) {
+  const shape = sides ? ["triangle", "square", "pentagon", "hexagon"][sides - 3] : "arrow pointing " + ["up", "up and right", "right", "down and right", "down", "down and left", "left", "up and left"][turn];
+  return (dark ? "Dark " : "Light ") + shape + ", " + dots + (dots === 1 ? " dot" : " dots");
 }
 
 // A loose slab in a crypt floor, with a secret passage under it
