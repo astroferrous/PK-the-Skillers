@@ -151,11 +151,7 @@ function connect(request) {
     if (socket !== ws) return;
     const message = JSON.parse(event.data);
     if (message.type === "welcome") {
-      tasksForCape = message.tasksForCape;
-      winsForCape = message.winsForCape;
-      items = message.items;
-      stats = message.stats;
-      progressKept = message.progressKept;
+      learnLog(message);
       keepProgress(message.progress, request.type !== "rejoin");
       enter(message);
     }
@@ -277,6 +273,9 @@ let winsForCape = 1;
 let progressKept = true;
 let items = {}; // What can be wielded, from progress.py
 let stats = ["wins"]; // What else is counted, in the order that comes after the skills
+function learnLog(log) {
+  ({ tasksForCape, winsForCape, items, stats, progressKept } = log);
+}
 function myProgress() {
   const counts = String(saved("progress") ?? "").split(":")[0].split(".").map(Number);
   return [...SKILLS, ...stats].map((_, i) => counts[i] || 0);
@@ -344,26 +343,41 @@ function unlocked({ progress: token, what }) {
   $("unlock-message").textContent = token ? won[what] : "That is not the code.";
 }
 
-function showSkills() {
+async function showSkills() {
+  if (!Object.keys(items).length) await fetch("log").then((reply) => reply.json()).then(learnLog).catch(() => null); // Not told yet, on the menu
   $("unlock-code").value = "";
   $("unlock-message").textContent = "";
   $("skills-help").textContent = progressKept
-    ? "Finish " + tasksForCape + " tasks of a skill to earn its cape. Practising in the lobby doesn't count. Win " + (winsForCape === 1 ? "a game" : winsForCape + " games") + " as a PKer for the Fire Cape. Put them on at the bank, where there are weapons and shields to unlock too. Progress is saved in this browser."
+    ? "Finish " + tasksForCape + " tasks of a skill to earn its cape. Practising in the lobby doesn't count. Put on what you have at the bank. Your log is saved in this browser."
     : "The server isn't saving progress at the moment, so it will be lost when the game restarts.";
+  $("log-note").textContent = "Click anything to see how to get it.";
   listSkills();
   $("skills").showModal();
   $("skills").scrollTop = 0; // Opening it moves down to the button.
 }
 function listSkills() {
+  const all = vaultItems();
+  const have = all.filter(({ locked }) => !locked).length;
+  $("skills-count").textContent = have + " / " + all.length;
+  $("skills-count").className = have === all.length ? "all" : have ? "some" : "";
+  fillSlots("log", all, ({ name, locked, how, picture }) => {
+    const about = name + ". " + (locked ? "To unlock: " : "Unlocked: ") + how + ".";
+    const button = slotButton(name, picture, locked, about);
+    button.addEventListener("click", () => {
+      $("log-note").textContent = about;
+      for (const other of document.querySelectorAll("#log-items button")) other.setAttribute("aria-pressed", String(other === button));
+    });
+    return button;
+  });
   $("skill-list").replaceChildren(
-    ...CAPE_NAMES.slice(1).map((name, i) => {
+    ...CAPE_NAMES.slice(1, SKILLS.length + 1).map((name, i) => {
       const [done, needed] = capeProgress(i + 1);
       const row = document.createElement("li");
       const icon = newCanvas(32, 32);
       show(icon, capePicture(CAPES[name]));
       const text = document.createElement("div");
       const count = document.createElement("small");
-      count.textContent = done >= needed ? "Cape earned!" : i > SKILLS.length + 1 ? "Needs a secret code" : done + " / " + needed + ({ "Max Cape": " capes", "Fire Cape": winsForCape === 1 ? " PKer win" : " PKer wins" }[name] ?? "");
+      count.textContent = done >= needed ? "Cape earned!" : done + " / " + needed;
       const bar = document.createElement("div");
       bar.className = "bar";
       bar.append(document.createElement("i"));
@@ -782,7 +796,10 @@ function receive(state) {
   game.specs = game.specs.filter(({ at }) => now - at < 2600);
   followBoss(state, before, now);
   followRace(state, before, now);
-  if (state.progress) keepProgress(state.progress);
+  if (state.progress) {
+    keepProgress(state.progress);
+    if ($("skills").open) listSkills();
+  }
   const visitors = new Map(state.visitors.map((v) => [v.id, v]));
   for (const [id, v] of visitors) {
     const old = game.visitors.get(id);
@@ -2592,7 +2609,7 @@ const vaultItems = () => [
     const [done, needed] = capeProgress(i + 1);
     const how =
       name === "Fire Cape" ? "Win " + (needed === 1 ? "a game" : needed + " games") + " as a PKer"
-      : i > SKILLS.length + 1 ? "Enter a secret code under Skill progress"
+      : i > SKILLS.length + 1 ? "Enter a secret code in the Collection Log"
       : name === "Max Cape" ? "Earn all " + needed + " skill capes (" + done + " of " + needed + ")"
       : "Finish " + needed + " " + name.toLowerCase() + " tasks (" + done + " of " + needed + ")";
     return { slot: "cape", item: i + 1, name: i < SKILLS.length ? name + " cape" : name, picture: capeIcon(i + 1), locked: done < needed, how };
@@ -2619,6 +2636,23 @@ function capeIcon(cape) {
   }
   return capeIcons.get(cape);
 }
+// The rows of slots in the bank and the Collection Log
+function fillSlots(place, all, make) {
+  for (const [list, slot] of [["weapons", "weapon"], ["shields", "shield"], ["hats", "hat"], ["capes", "cape"]]) {
+    $(place + "-" + list).replaceChildren(...all.filter((one) => one.slot === slot).map(make));
+  }
+}
+function slotButton(name, picture, locked, about) {
+  const button = document.createElement("button");
+  const canvas = newCanvas(32, 32);
+  button.type = "button";
+  show(canvas, picture);
+  button.append(canvas);
+  button.className = locked ? "locked" : "";
+  button.setAttribute("aria-label", name + (locked ? ", locked" : ""));
+  button.title = about;
+  return button;
+}
 function showVault({ you, roster }) {
   $("vault").hidden = !you.atBank;
   if (!you.atBank) {
@@ -2641,33 +2675,22 @@ function showVault({ you, roster }) {
         return row;
       }),
     );
-    for (const [list, slots] of [["vault-weapons", ["weapon"]], ["vault-shields", ["shield"]], ["vault-hats", ["hat"]], ["vault-capes", ["cape"]]]) {
-      $(list).replaceChildren(
-        ...all.filter(({ slot }) => slots.includes(slot)).map(({ slot, item, name, picture, locked, how, twoHanded }) => {
-          const on = gear[slot] === item;
-          const button = document.createElement("button");
-          const canvas = newCanvas(32, 32);
-          button.type = "button";
-          show(canvas, picture);
-          button.append(canvas);
-          button.className = locked ? "locked" : "";
-          button.setAttribute("aria-pressed", String(on));
-          button.setAttribute("aria-label", name + (locked ? ", locked" : ""));
-          const about = locked ? name + ". To unlock: " + how + "." : name + (twoHanded ? " (two-handed)" : "");
-          button.title = about;
-          button.addEventListener("click", () => {
-            vault.note = about;
-            if (!locked) {
-              send({ type: "wield", slot, item: on ? (slot === "cape" ? 0 : null) : item });
-              if (slot === "cape") vault.turn = on ? 0 : 2; // To see it
-              else if (vault.turn === 2) vault.turn = 0;
-            }
-            showVault(game.state);
-          });
-          return button;
-        }),
-      );
-    }
+    fillSlots("vault", all, ({ slot, item, name, picture, locked, how, twoHanded }) => {
+      const on = gear[slot] === item;
+      const about = locked ? name + ". To unlock: " + how + "." : name + (twoHanded ? " (two-handed)" : "");
+      const button = slotButton(name, picture, locked, about);
+      button.setAttribute("aria-pressed", String(on));
+      button.addEventListener("click", () => {
+        vault.note = about;
+        if (!locked) {
+          send({ type: "wield", slot, item: on ? (slot === "cape" ? 0 : null) : item });
+          if (slot === "cape") vault.turn = on ? 0 : 2; // To see it
+          else if (vault.turn === 2) vault.turn = 0;
+        }
+        showVault(game.state);
+      });
+      return button;
+    });
     $("vault-note").textContent = vault.note || "Click something to put it on, or again to take it off. Click a dark one to see how to unlock it.";
   });
 }

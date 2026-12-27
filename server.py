@@ -161,11 +161,7 @@ async def handle(client, app, message):
                 "place": place(lobby.map),
                 "settings": SETTINGS,
                 "progress": progress.sign(player.skills),
-                "progressKept": progress.KEPT,
-                "tasksForCape": progress.TASKS_FOR_CAPE,
-                "winsForCape": progress.WINS_FOR_CAPE,
-                "items": progress.ITEMS,
-                "stats": progress.STATS,
+                **LOG,
                 "state": lobby.state_for(player),
             }
         )
@@ -313,6 +309,20 @@ async def say_goodbye(app):
     await asyncio.gather(*(client.ws.close(code=UPDATING) for client in list(app[CLIENTS])), return_exceptions=True)
 
 
+# What there is to earn, for the Collection Log
+LOG = {
+    "progressKept": progress.KEPT,
+    "tasksForCape": progress.TASKS_FOR_CAPE,
+    "winsForCape": progress.WINS_FOR_CAPE,
+    "items": progress.ITEMS,
+    "stats": progress.STATS,
+}
+
+
+async def log(request):
+    return web.json_response(LOG, headers={"Cache-Control": "no-cache"})
+
+
 async def index(request):
     return web.FileResponse(STATIC / "index.html")
 
@@ -331,6 +341,7 @@ def make_app():
     app.on_response_prepare.append(always_check_for_updates)
     app.router.add_get("/", index)
     app.router.add_get("/play", play)
+    app.router.add_get("/log", log)
     app.router.add_static("/static", STATIC)
     return app
 

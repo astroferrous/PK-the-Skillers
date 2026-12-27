@@ -38,7 +38,7 @@
             <label for="name">Your name</label>
             <input id="name" maxlength="12" spellcheck="false" />
             <button id="design-menu" type="button">Custom outfit</button>
-            <button id="skills-menu" type="button">Skill progress</button>
+            <button id="skills-menu" type="button">Collection Log</button>
           </div>
         </div>
         <button id="create" type="button">Create a lobby</button>
@@ -63,7 +63,20 @@
     </main>
 
     <dialog id="skills" class="panel" aria-labelledby="skills-title">
-      <h2 id="skills-title">Skill progress</h2>
+      <h2 id="skills-title">Collection Log</h2>
+      <p id="skills-count"></p>
+      <div id="log-items">
+        <h3>Weapons</h3>
+        <div id="log-weapons" class="slots"></div>
+        <h3>Shields</h3>
+        <div id="log-shields" class="slots"></div>
+        <h3>Hats</h3>
+        <div id="log-hats" class="slots"></div>
+        <h3>Capes</h3>
+        <div id="log-capes" class="slots"></div>
+      </div>
+      <p id="log-note" role="status"></p>
+      <h3>Skills</h3>
       <p id="skills-help"></p>
       <ul id="skill-list"></ul>
       <form id="unlock-form" autocomplete="off">
@@ -160,7 +173,7 @@
           <span id="run-label"></span>
           <span class="bar"><i id="energy"></i></span>
         </button>
-        <button id="skills-button" type="button">Skill progress</button>
+        <button id="skills-button" type="button">Collection Log</button>
         <button id="emote-button" type="button" aria-expanded="false" aria-controls="emotes">Emotes (G)</button>
         <button id="sound" type="button"></button>
         <label id="volume-row">Volume <input id="volume" type="range" min="0" max="100" step="5" /></label>

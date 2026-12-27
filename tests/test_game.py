@@ -34,6 +34,17 @@ def test_real_map_is_well_formed_and_fully_connected():
             assert m.find_path(m.spawns[0], tile)[-1] == tile
 
 
+def test_the_collection_log_is_there_before_joining():
+    async def run():
+        async with TestClient(TestServer(make_app())) as client:
+            log = await (await client.get("/log")).json()
+            assert log["items"] == progress.ITEMS
+            assert log["stats"] == progress.STATS
+            assert log["tasksForCape"] == progress.TASKS_FOR_CAPE
+
+    asyncio.run(run())
+
+
 def test_diagonals_do_not_cut_corners():
     m = small_map(" # ", "   ")
     assert m.find_path((0, 0), (2, 0)) == [(0, 1), (1, 1), (2, 1), (2, 0)]

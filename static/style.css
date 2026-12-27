@@ -589,7 +589,8 @@ button.fold {
   text-align: center;
   justify-self: center;
 }
-#vault h3 {
+#vault h3,
+#skills h3 {
   margin: 0 0 2px;
   font-size: 18px;
   color: #ff981f;
@@ -626,13 +627,13 @@ button.fold {
   gap: 4px;
   margin-bottom: 8px;
 }
-#vault .slots button {
+.slots button {
   min-height: 46px;
   padding: 2px;
   background: #3a3025;
   border-color: #2b231a #6b5c45 #6b5c45 #2b231a;
 }
-#vault .slots canvas {
+.slots canvas {
   display: block;
   margin: auto;
   width: 40px;
@@ -642,7 +643,7 @@ button.fold {
 #vault .slots .locked canvas {
   filter: brightness(0.25) saturate(0.4);
 }
-#vault .slots button[aria-pressed="true"] {
+.slots button[aria-pressed="true"] {
   background: #5a6b2e;
   border-color: #b8d060;
 }
@@ -2030,7 +2031,7 @@ select {
   margin-bottom: 6px;
 }
 
-/* Skill progress */
+/* The Collection Log */
 #skills {
   margin: auto;
   padding: 14px;
@@ -2040,6 +2041,31 @@ select {
 }
 #skills::backdrop {
   background: #000a;
+}
+#skills-count {
+  margin: 0 0 6px;
+  color: #ff4040; /* As in the real one: red for nothing, yellow for some, green for all */
+}
+#skills-count.some {
+  color: #ffff00;
+}
+#skills-count.all {
+  color: #30ff30;
+}
+#log-items {
+  text-align: left;
+}
+#log-items .locked canvas {
+  filter: grayscale(1) brightness(0.6);
+  opacity: 0.55;
+}
+#log-note {
+  position: sticky; /* Seen from any of the rows */
+  bottom: 0;
+  min-height: 2.4em;
+  margin: 0 0 8px;
+  padding: 4px;
+  background: #3a3025;
 }
 #unlock-form {
   display: flex;
