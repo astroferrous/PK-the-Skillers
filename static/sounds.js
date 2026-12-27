@@ -304,6 +304,38 @@ const SOUNDS = {
     noise("lowpass", 1400, 200, 0, 0.3, 0.7);
     tone("triangle", 160, 50, 0, 0.3, 0.4);
   },
+  // The Barrows
+  dig({ noise, tone }) {
+    for (const at of [0, 0.28]) {
+      noise("bandpass", 900, 2200, at, 0.12, 0.4, 0.02);
+      noise("lowpass", 500, 160, at + 0.1, 0.16, 0.8, 0.02);
+    }
+    tone("sine", 220, 60, 0.5, 0.45, 0.3); // And down you go.
+    noise("lowpass", 900, 120, 0.8, 0.25, 0.8);
+  },
+  climb({ noise }) {
+    for (let i = 0; i < 4; i++) noise("bandpass", 1500 + i * 130, 1000, i * 0.13, 0.05, 0.55);
+  },
+  coffin({ noise, tone }) {
+    noise("bandpass", 260, 420, 0, 0.7, 0.9, 0.15);
+    noise("lowpass", 700, 100, 0.65, 0.3, 0.9);
+    tone("sawtooth", 92, 61, 0.3, 0.9, 0.09, 0.3); // He groans.
+  },
+  tunnel({ noise, tone }) {
+    noise("bandpass", 260, 420, 0, 0.6, 0.8, 0.15);
+    [196, 233, 294, 392].forEach((note, i) => tone("sine", note, note, 0.4 + i * 0.16, 0.6, 0.13));
+  },
+  brotherDown({ noise, tone }) {
+    tone("sawtooth", 300, 45, 0, 0.8, 0.12, 0.05);
+    noise("bandpass", 1800, 250, 0, 0.8, 0.3, 0.05);
+    [392, 523].forEach((note, i) => tone("triangle", note, note, 0.5 + i * 0.12, 0.3, 0.14));
+  },
+  raceWon({ tone, noise }) {
+    noise("bandpass", 260, 520, 0, 0.6, 0.8, 0.15); // The lid
+    tune(tone, "triangle", [0, 0, 0, 392, 392, 523, 0, 659, 587, 659, 784, 0, 1047], 0.15, 0.2);
+    tune(tone, "sine", [0, 0, 0, 196, 196, 262, 0, 330, 294, 330, 392, 0, 523], 0.15, 0.16);
+    for (let i = 0; i < 24; i++) tone("sine", 2100 + (i % 4) * 260, 2000 + (i % 4) * 260, 0.9 + i * 0.12, 0.12, 0.04);
+  },
   slain(tools) {
     SOUNDS.roar(tools);
     tools.tone("triangle", 90, 35, 0.9, 0.5, 0.5);
@@ -358,11 +390,11 @@ const SOUNDS = {
 
 // What each letter of the map's floor sounds like
 const SURFACES = {
-  Grass: "gl",
+  Grass: "glij",
   Dirt: "pz",
   Sand: "af",
   Soil: "ev",
-  Stone: "bqwsr",
+  Stone: "bqwsrtu",
   Wood: "dk",
   Rock: "mx",
   Tile: "chyn",
@@ -474,6 +506,22 @@ function taskSound(was, task) {
 // Compares two states in a row, and says what should be heard, with how loud
 // if it comes from somewhere on the map. It only knows what the server lets
 // this player see, so sounds give nothing away.
+// What your own race sounds like. Digging and climbing are heard in the lobby too.
+function raceSounds(before, state, id) {
+  if (!before.race) return [];
+  const heard = [];
+  const at = (s) => s.players.find((p) => p.id === id);
+  const [from, to] = [at(before), at(state)];
+  const [was, now] = [before.race.you, state.race.you];
+  if (from && to && Math.abs(from.x - to.x) + Math.abs(from.y - to.y) > 8) heard.push(!was?.inside && now?.inside ? "tunnel" : to.y > from.y ? "dig" : "climb");
+  if (!was || !now) return heard;
+  const mine = (s) => s.race.foes.some((f) => f.id === id);
+  if (mine(state) && !mine(before)) heard.push("coffin");
+  if (now.beaten.length > was.beaten.length) heard.push("brotherDown");
+  for (const hit of now.hits) if (hit.on === "you" && !was.hits.some((h) => h.id === hit.id)) heard.push(hit.blocked ? "jadBlocked" : "jadHit");
+  return heard;
+}
+
 function soundsFor(before, state, id) {
   const heard = [];
   const { you, phase } = state;
@@ -481,6 +529,7 @@ function soundsFor(before, state, id) {
   const me = state.players.find((p) => p.id === id);
   const from = (name, reach, spots) => heard.push([name, Math.max(0, ...spots.map((spot) => nearness(reach, spot, me)))]);
   if (phase === "play" && before.phase === "lobby") heard.push(you.imposter ? "startPker" : "start");
+  if (state.race && phase === before.phase) heard.push(...raceSounds(before, state, id));
   if (phase === "meeting" && before.phase === "play") heard.push(state.meeting.includes("bell") ? "bell" : "report");
   if (state.voting && !before.voting) heard.push("voting");
   if (phase === "meeting") {

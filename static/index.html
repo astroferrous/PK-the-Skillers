@@ -13,6 +13,7 @@
     <script defer src="/static/gear.js"></script>
     <script defer src="/static/visitors.js"></script>
     <script defer src="/static/boss.js"></script>
+    <script defer src="/static/barrows.js"></script>
     <script defer src="/static/mapart.js"></script>
     <script defer src="/static/scenes.js"></script>
     <script defer src="/static/sounds.js"></script>
@@ -131,6 +132,7 @@
         <div id="tasks" hidden>
           <h3 id="tasks-title"></h3>
           <span id="task-bar" class="bar" role="img"><i></i></span>
+          <p id="race-health" hidden></p>
           <ul id="task-list"></ul>
         </div>
         <button id="start" type="button">Start game</button>
@@ -178,8 +180,10 @@
         <div id="prayers" role="group" aria-label="Prayers" hidden>
           <button id="pray-magic" type="button" aria-pressed="false" aria-label="Protect from Magic (S)"><canvas width="32" height="32" aria-hidden="true"></canvas>Magic (S)</button>
           <button id="pray-ranged" type="button" aria-pressed="false" aria-label="Protect from Missiles (D)"><canvas width="32" height="32" aria-hidden="true"></canvas>Missiles (D)</button>
+          <button id="pray-melee" type="button" aria-pressed="false" aria-label="Protect from Melee (F)" hidden><canvas width="32" height="32" aria-hidden="true"></canvas>Melee (F)</button>
         </div>
         <button id="use" type="button" hidden></button>
+        <button id="race-act" type="button" hidden></button>
         <button id="table" type="button" hidden>Study the map (T)</button>
         <button id="bank" type="button" hidden>Use the bank (T)</button>
         <button id="orb" type="button" hidden>Look into the magic ball (T)</button>

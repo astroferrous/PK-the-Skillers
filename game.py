@@ -10,8 +10,10 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+import barrows
 import boss
 import progress
+from barrows import Race
 from boss import Boss, Jad
 from bots import NAMES, Bot, Crew
 from events import EVENTS
@@ -56,7 +58,7 @@ def imposters_for(players):
 # What the host can change in the lobby. Times are in seconds, and are
 # rounded to whole ticks.
 SETTINGS = {
-    "map": {"label": "Map", "default": 0, "choices": [0, 1]},  # In the order of MAPS
+    "map": {"label": "Map", "default": 0, "choices": [0, 1, 2]},  # In the order of MAPS
     "roofs": {"label": "Roofs", "default": 1, "choices": [1, 0]},  # They hide who is in a building you are not in
     "imposters": {"label": "PKers", "default": 0, "min": 0, "max": 3},  # 0 goes by the player count
     "vision": {"label": "Skiller vision", "default": 7, "min": 3, "max": 11},
@@ -107,6 +109,7 @@ ENERGISED = ticks(24)  # How long you run without tiring, if you did well
 POOL_WAIT = ticks(40)  # How often a PKer can use an energy pool
 MAX_INBOX = 100
 DARK_VISION = 2
+RACE_ACTIONS = ("dig", "climb", "search", "open")
 
 # Old School order: straight lines are tried before diagonals.
 DIRECTIONS = [(-1, 0), (1, 0), (0, 1), (0, -1), (-1, 1), (1, 1), (-1, -1), (1, -1)]
@@ -124,6 +127,7 @@ class GameMap:
         self.height = len(self.floor)
         self.width = len(self.floor[0])
         self.spawns = [tuple(spot) for spot in data["spawns"]]
+        self.barrows = data.get("barrows")  # Where everything is for the race in barrows.py, if this is its map
         self.lairs = [tuple(spot) for spot in data.get("lairs", [])]  # Where the King Black Dragon can land
         self.bell = next(
             ((x, y) for y, row in enumerate(self.objects) for x, kind in enumerate(row) if kind == "G"),
@@ -324,7 +328,7 @@ class GameMap:
         return path[::-1]
 
 
-MAPS = [GameMap.load(), GameMap.load(Path(__file__).with_name("wilderness.json"))]
+MAPS = [GameMap.load(), *(GameMap.load(Path(__file__).with_name(name)) for name in ("wilderness.json", "barrows.json"))]
 
 
 @dataclass
@@ -515,6 +519,7 @@ class Lobby:
 
     def _to_lobby(self):
         self.phase = "lobby"
+        self.race = Race(self) if self.map.barrows else None
         self.timer = 0
         self.voting = False  # Meetings begin with a discussion
         self.play_ticks = 0  # How long this game has been going, without meetings
@@ -586,6 +591,8 @@ class Lobby:
             return
         if player.id != self.host:
             raise GameError("Only the host can add bots.")
+        if self.race:
+            raise GameError("Bots can't play on this map.")
         if len(self.players) >= MAX_PLAYERS:
             raise GameError("The lobby is full.")
         here = [p.outfit for p in self.players.values() if p.bot]
@@ -635,7 +642,7 @@ class Lobby:
     def leave(self, player):
         if self.players.pop(player.id, None) is None:
             return
-        if self.phase in ("lobby", "over") or player.watching:
+        if self.phase in ("lobby", "over") or player.watching or self.race:
             self._announce(f"{player.name} has left.")
         else:
             # The task bar shrinks when an adventurer goes, which would give it away.
@@ -700,6 +707,12 @@ class Lobby:
         if setting and type(value) is int and value in allowed(setting):
             if name == "map" and value != self.settings["map"]:
                 self.map = MAPS[value]
+                self.race = Race(self) if self.map.barrows else None
+                bots = [p for p in self.players.values() if p.bot]
+                if self.race and bots:
+                    for bot in bots:
+                        self.players.pop(bot.id)
+                    self._announce("The bots have left. They can't play on this map.")
                 for p in self.players.values():
                     p.emote = None
                     self._to_spawn(p)
@@ -721,7 +734,9 @@ class Lobby:
         return (first, second)[(self.boss_games + order - 1) % 2]
 
     def players_needed(self):
-        """Enough that one kill can never win the game."""
+        """Enough that one kill can never win the game. Anyone can race alone, against the clock."""
+        if self.race:
+            return 1
         return max(MIN_PLAYERS, 2 * self.settings["imposters"] + 2)
 
     def start(self, player):
@@ -734,10 +749,10 @@ class Lobby:
         for p in [p for p in self.players.values() if p.away is not None]:
             self.leave(p)
         everyone = list(self.players.values())
-        chosen = random.sample(everyone, self.settings["imposters"] or imposters_for(len(everyone)))
+        chosen = [] if self.race else random.sample(everyone, self.settings["imposters"] or imposters_for(len(everyone)))
         # Imposters get a list of their own too, to pretend with.
         for p, tasks in zip(everyone, deal_lists(len(everyone))):
-            p.tasks = tasks
+            p.tasks = [] if self.race else tasks
             p.imposter = p in chosen
             p.trapdoor_wait = 0
             p.alive = True
@@ -754,6 +769,8 @@ class Lobby:
         self.boss_kind = self.next_boss()
         self.boss_games += 1
         self.boss_came = self.boss_slain = False
+        if self.race:
+            self.race.start(everyone)
         self._resume(min(FIRST_WAIT, ticks(self.settings["killWait"])))
 
     def play_again(self, player):
@@ -837,7 +854,7 @@ class Lobby:
         return min(total, sum(p.parts_done.total() for p in adventurers) + self.boss_slain * len(adventurers)), total
 
     def _check_winner(self):
-        if self.phase not in ("play", "meeting", "result"):
+        if self.phase not in ("play", "meeting", "result") or self.race:
             return
         imposters = sum(p.imposter for p in self._living())
         if imposters == 0:
@@ -847,7 +864,12 @@ class Lobby:
         elif imposters * 2 >= len(self._living()):
             self._finish("imposters", "Too few skillers are left to stop them.")
 
+    def win_race(self, player):
+        """They opened the chest first."""
+        self._finish(player.id, f"{player.name} was the first to open the chest.")
+
     def _finish(self, winner, reason, burned=False):
+        """winner: "adventurers", "imposters", or in a race, someone's id"""
         self.winner, self.win_reason = winner, reason
         self.phase = "over"
         self.boss = None
@@ -859,7 +881,7 @@ class Lobby:
             if winner == "imposters" and p.imposter:
                 self._achieve(p, "wins")
                 p.inbox.append({"name": None, "text": f"PKer wins: {p.skills[progress.WINS]}", "ghost": False})
-            if p.alive:
+            if p.alive and not self.race:
                 self._achieve(p, "burned" if burned and not p.imposter else "survived")
         for name, things in self.earned.items():
             *most, last = things
@@ -932,7 +954,7 @@ class Lobby:
         What happens on arrival goes through the same checks as the buttons, so
         this never tells anyone whether something out of sight is there.
         """
-        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool", "orb", "bank", "boss"):
+        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool", "orb", "bank", "boss", *RACE_ACTIONS):
             return
         self.walk(player, x, y)
         if player.goal is not None:
@@ -959,6 +981,9 @@ class Lobby:
             self.use_pool(player)
         elif action == "boss":
             self.attack(player)
+        elif action in RACE_ACTIONS:
+            if self.race:
+                self.race.do(player, action)
         else:
             self.use_trapdoor(player)
 
@@ -1154,7 +1179,14 @@ class Lobby:
 
     def shut(self):
         """The doors nobody alive can walk through at the moment."""
+        if self.race:
+            return self.race.locked
         return self.map.doors[self.teleblock] if self.teleblock else ()
+
+    def in_the_way(self, player):
+        """Tiles their path has to go round: the boss, or the locked doors they know of"""
+        runner = self.race and self.race.runners.get(player.id)
+        return runner.known if runner else self.lair()
 
     def table_in_reach(self, player):
         """Whether a player can use the map table, in a game or just for fun before it."""
@@ -1353,10 +1385,17 @@ class Lobby:
 
     def pray(self, player, kind):
         """Turn on a prayer against Jad, or off if it already is."""
-        if self.can_pray(player) and type(kind) is str and kind in boss.STYLES:
+        if self.can_pray(player) and type(kind) is str and kind in (barrows.STYLES if self.race else boss.STYLES):
             player.prayer = None if player.prayer == kind else kind
 
+    def foe(self, player):
+        """The brother who has come for them, in a race"""
+        runner = self.race and self._can_act(player) and self.race.runners.get(player.id)
+        return runner.foe if runner else None
+
     def can_pray(self, player):
+        if self.race:
+            return self.foe(player) is not None
         it = self.boss
         return bool(self._can_act(player) and it and it.kind == "jad" and not it.ending and (player.fighting or it.apart(player.tile) <= boss.GIVE_UP))
 
@@ -1385,6 +1424,8 @@ class Lobby:
         self._check_winner()
 
     def boss_in_reach(self, player):
+        if self.race:
+            return self.foe(player) is not None
         return bool(self._can_act(player) and self.boss and not self.boss.ending and self.boss.apart(player.tile) <= boss.REACH)
 
     def attack(self, player):
@@ -1394,6 +1435,9 @@ class Lobby:
                 raise GameError("Deal with your visitor first.")
             self._stand_still(player)
             player.fighting = True
+            if self.race:
+                player.goal = self.foe(player).tile  # Up to him, if need be
+                player.errand = ("boss", player.goal)
 
     def _tick_boss(self):
         if not self.boss:
@@ -1603,7 +1647,7 @@ class Lobby:
     # ----- Chat -----
 
     def can_chat(self, player):
-        return self.phase != "play" or not player.alive
+        return self.phase != "play" or not player.alive or self.race is not None  # A race has nothing to give away.
 
     def chat(self, player, text):
         if not isinstance(text, str) or not self.can_chat(player):
@@ -1678,7 +1722,7 @@ class Lobby:
                     player.inbox.append({"name": None, "text": str(error), "ghost": False})
         if self.phase == "play":
             self.play_ticks += 1
-            self._tick_boss()
+            self.race.tick() if self.race else self._tick_boss()
             if self.phase != "play":
                 return
             for player in self.players.values():
@@ -1740,16 +1784,18 @@ class Lobby:
             target = self.players.get(player.following)
             if target and self.can_see(player, target):
                 # Stop one tile short, so they do not stand on top of them.
-                player.path = deque(self.map.find_path(player.tile, target.tile, self.lair())[:-1])
+                player.path = deque(self.map.find_path(player.tile, target.tile, self.in_the_way(player))[:-1])
             else:
                 player.following = None  # Lost them, so go to where they last were.
         if player.goal is not None:
             path = None
-            if player.errand and player.errand[0] == "boss" and self.boss:
+            if player.errand and self.foe(player) and player.errand[0] == "boss":
+                path = self.map.path_where(player.tile, lambda t: apart(t, self.foe(player).tile) <= 1, self.in_the_way(player))
+            elif player.errand and player.errand[0] == "boss" and self.boss:
                 path = self.map.path_where(player.tile, lambda t: self.boss.apart(t) <= boss.REACH, self.lair())
             if path is None:
-                find = self.map.path_beside if player.errand else self.map.find_path
-                path = find(player.tile, player.goal, self.lair())
+                find = self.map.path_beside if player.errand and player.errand[0] != "dig" else self.map.find_path
+                path = find(player.tile, player.goal, self.in_the_way(player))
             player.path = deque(path)
             player.goal = None
         if player.frozen:
@@ -1846,7 +1892,7 @@ class Lobby:
                     "prayer": p.prayer,
                     "facing": p.facing if p.emote in SPECS else None,
                     "frozen": p.frozen > 0 or p.iced > 0,
-                    "swung": p.swung == self.tick_count and self.boss is not None,
+                    "swung": p.swung == self.tick_count and (self.boss or self.race) is not None,
                 }
                 for p in self.players.values()
                 if self.can_see(player, p)
@@ -1868,6 +1914,7 @@ class Lobby:
                 if p.visitor and (p is player or sees_all or p.visitor_tile in sight)
             ],
             "boss": self._boss_view(player, sight),
+            "race": self.race.view(player, sight) if self.race else None,
             "sabotage": {
                 "kind": self.sabotage,
                 "seconds": None if self.sabotage_left is None else seconds(self.sabotage_left),
@@ -1877,7 +1924,7 @@ class Lobby:
             if self.sabotage
             else None,
             # Doors out of sight are a surprise.
-            "teleblock": {"doors": shut, "seconds": seconds(self.teleblock_left)} if shut else None,
+            "teleblock": {"doors": shut, "seconds": seconds(self.teleblock_left)} if shut and not self.race else None,
             "sight": None if sees_all else self._sight_rows(player),
             "meeting": self.meeting if self.phase in ("meeting", "result") else None,
             "voting": self.phase == "meeting" and self.voting,
@@ -1886,7 +1933,7 @@ class Lobby:
             "winner": self.winner,
             "winReason": self.win_reason,
             "summary": self._summary() if self.phase == "over" else None,
-            "taskBar": {"done": done, "total": total} if self.phase != "lobby" else None,
+            "taskBar": {"done": done, "total": total} if self.phase != "lobby" and not self.race else None,
             "you": {
                 "running": player.running,
                 "energy": int(player.energy),
@@ -1971,12 +2018,13 @@ class Lobby:
 
     def _summary(self):
         """How everyone's game went. Only for when it is over, as it gives roles away."""
+        race = self.race.summary() if self.race else {}
         names = ("tiles", "wasted", "kills", "repairs", "reports", "votes", "rightVotes", "events", "boss")
         return {
             "seconds": round(self.play_ticks * TICK_SECONDS),
             "boss": self.boss_kind if self.boss_came else None,
             "players": [
-                {"id": p.id, "done": p.parts_done.total(), "parts": PARTS_EACH, **{name: p.stats[name] for name in names}}
+                {"id": p.id, "done": p.parts_done.total(), "parts": PARTS_EACH, **{name: p.stats[name] for name in names}, **race.get(p.id, {})}
                 for p in self.players.values()
                 if not p.watching
             ],

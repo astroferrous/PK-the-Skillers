@@ -100,13 +100,22 @@ function styleOf(outfit) {
 }
 
 const DARK_EYES = LOOK.find(({ key }) => key === "iris").options[0]; // What everyone has unless they choose
-function drawHat({ box, oval, round, poly, line }, { hat, hatMain: main, hatTrim: trim, iris = DARK_EYES }, dir) {
+function drawHat({ box, oval, round, poly, line }, { hat, hatMain: main, hatTrim: trim, iris = DARK_EYES, crest = "plume" }, dir) {
   const side = dir === "right";
   const back = dir === "up";
   const [dark, light] = [shade(main, 0.66), shade(main, 1.25)];
   if (hat === "helm") {
-    // The plume goes behind the helmet
-    if (side) {
+    // The plume goes behind the helmet. Only the brothers in barrows.js have other crests.
+    if (crest === "cone") {
+      poly(dark, [8, 6], [14, -10], [17, -10], [24, 6]);
+      poly(main, [8, 6], [14, -10], [16, -10], [20, 6]);
+      line(light, 11, 3, 14, -7);
+    } else if (crest === "ridge") {
+      if (side) poly(trim, [5, 8], [6, 0], [13, -3], [21, 0], [21, 4], [9, 5]);
+      else poly(trim, [14, 4], [15, -3], [17, -3], [18, 4]);
+    } else if (crest === "none") {
+      // Bare metal
+    } else if (side) {
       poly(trim, [19, 3], [18, -3], [13, -6], [7, -5], [3, 0], [3, 10], [6, 12], [8, 5], [12, 3]);
       line(shade(trim, 0.7), 14, -3, 7, -1);
       line(shade(trim, 0.7), 6, 0, 5, 9);
@@ -120,8 +129,11 @@ function drawHat({ box, oval, round, poly, line }, { hat, hatMain: main, hatTrim
     box(dark, 22, 5, 2, 12);
     box(dark, 9, 18, 14, 1);
     if (back) {
-      round(trim, 13, 1, 6, 13, 1);
-      box(shade(trim, 0.7), 16, 3, 1, 10);
+      if (crest !== "plume") line(dark, 16, 3, 16, 17);
+      else {
+        round(trim, 13, 1, 6, 13, 1);
+        box(shade(trim, 0.7), 16, 3, 1, 10);
+      }
     } else {
       const x = side ? 15 : 9;
       box(light, x, 8, side ? 10 : 14, 1);

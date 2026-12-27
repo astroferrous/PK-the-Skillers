@@ -71,7 +71,7 @@ def may_try(app, address):
 
 def place(game_map):
     """What the page needs to know about a map. It never changes."""
-    return {"map": game_map.data, "buildings": game_map.buildings, "doors": game_map.doors}
+    return {"map": game_map.data, "buildings": [] if game_map.barrows else game_map.buildings, "doors": game_map.doors}
 
 
 class Client:

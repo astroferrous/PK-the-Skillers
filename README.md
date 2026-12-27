@@ -32,7 +32,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of. Two people who follow each other dance round and round, as in the real thing.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
 - Buildings have roofs, and the one you are in loses its roof. The host can turn roofs off for the whole lobby, which makes it easier for everyone. The front wall and doorways always stay in view.
-- The host picks the map: the town, or the Wilderness around Ferox Enclave.
+- The host picks the map: the town, the Wilderness around Ferox Enclave, or the Barrows, which is a different game (see below).
 - The table in the map room, on the corner of the bank (the watch room in the Wilderness), tells how many people are in each room (T). It cannot tell who they are, and counts bodies too.
 - Every player gets a different task list: one simple task, such as picking a lock in the market, and two in two parts, such as building a raft and then sailing it. The parts go in order. There is an activity for each of the 24 skills, each in a place of its own, and six or more players cover them all between them. The yellow arrows show where to go next (E). So do the blue exclamation points on the minimap. Walking away or a meeting cancels the task.
 - PKers get a list of their own to pretend with, but cannot do tasks.
@@ -59,6 +59,21 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - Sound can be muted (M) or turned down with the slider. The browser remembers both. Footsteps, emotes, kills, repairs and teleblocks get quieter with distance, and cannot be heard from far away. You only hear people you can see, so that sounds give nothing away. Alarms, the bell and the dragon reach everyone.
 
 In the lobby, everyone can pick an outfit that nobody else is wearing or design their own, do any of the tasks for fun, use the trapdoors and, with the ancient staff, cast ice barrage on each other (Z for the nearest, or right-click someone), which only looks real there. With the dragon claws, dragon dagger, voidwaker or Armadyl godsword, right-click someone and choose Spec to run up and use its special attack on them, also only for show. The scythe of vitur, Tumeken's shadow and twisted bow have Attack there instead, and the last two shoot from a distance. Those do not count towards the game.
+
+### The Barrows
+
+On this map everyone races for themselves. There are no PKers, tasks, meetings or group events, and no bots. One player is enough to start, to race the clock.
+
+- Six mounds stand around the camp, each with a brother's crypt under it. Right-click a mound and choose Dig, or stand on it and press E. The stairs lead back up.
+- Search the sarcophagus and that brother comes for you. You fight back by yourself, and step away or attack him again (A) as you like. Turn on the prayer that blocks him: Magic (S) for Ahrim, Missiles (D) for Karil and Melee (F) for the other four. It goes off when he is beaten.
+- Dharok hits harder the closer he is to death, Verac sometimes hits through prayer, Guthan heals himself, Torag drains your run energy and Ahrim weakens you.
+- One of the six is not in his crypt: a hidden tunnel is there instead. It is picked at random for each player, so following someone does not help. It opens once you have beaten the other five.
+- The tunnels are a maze of nine rooms with some doors locked, different every game but the same for everyone. Your character goes round the locked doors they have seen.
+- Touch the chest in the middle and the last brother comes for you. Beat him and open it first to win.
+- If you die, you go back to the mound or the start of the tunnels, and keep the brothers you have beaten. Hitpoints come back slowly between fights.
+- The list of players shows how many brothers each has beaten. Everyone can chat all the way through. Nothing done here counts towards capes or weapons.
+
+`barrows.py` has the rules and `static/barrows.js` the brothers, mounds and winner's scene.
 
 ### Lobby settings
 
@@ -95,10 +110,11 @@ The server limits messages, chat, joining and connections. It tells visitors apa
 - `game.py`: the rules, with no networking
 - `static/sounds.js`: every sound, made in code, and when each one plays
 - `events.py`: the random events
+- `barrows.py`: the Barrows race
 - `progress.py`: skill progress and other achievements, and what they unlock
 - `tasks.py`: the 24 activities, the tasks made from them, and the lists dealt to players
 - `server.py`: the web server and connections
-- `map.json` and `wilderness.json`: the maps, as rows of floor and object letters. Any object blocks its tile. `static/mapart.js` shows what each letter draws.
+- `map.json`, `wilderness.json` and `barrows.json`: the maps, as rows of floor and object letters. Any object blocks its tile. `static/mapart.js` shows what each letter draws.
 - `static/`: the page. All the art is drawn in code, 32 pixels to a tile: `pixels.js` has the tools, `characters.js` the people, `pictures.js` the task windows, `emotes.js` the skill capes and emotes, `gear.js` the weapons and shields, `visitors.js` the random events, `mapart.js` the map and `scenes.js` the title screen and cut scenes.
 
 The home page lists the commit messages under Changes. Run `python log_changes.py "The message"` before each commit to add its message.

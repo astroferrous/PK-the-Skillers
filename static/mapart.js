@@ -22,6 +22,11 @@ const FLOORS = {
   x: ["#4b4550", "#5a5360", "#36313b"], // Slayer cave
   v: ["#4a4038", "#5a4e43", "#3a322c"], // Wilderness ash
   z: ["#7a6650", "#8b765d", "#665441"], // and its paths
+  i: ["#4a5530", "#5d6a3c", "#38421f"], // Swamp grass
+  j: ["#526331", "#6b7d42", "#3a4722"], // A burial mound
+  t: ["#4a4630", "#565138", "#35321f"], // Crypt floor
+  u: ["#6a6440", "#7a734c", "#4c4830"], // The step the chest is on
+  o: ["#0b0a08", "#0b0a08", "#0b0a08"], // Solid rock
   f: ["#dfe8ee", "#f4f8fb", "#bccbd6"], // Snow
   "*": ["#e8541c", "#ffb13d", "#a8280f"], // Lava
   "~": ["#3b78b5", "#5b97cf", "#2f6699"],
@@ -44,7 +49,50 @@ const standing = (name) => (p, c) => {
   p.oval("#00000040", 2, 40, 28, 7);
   c.drawImage(picture(name), 0, 13);
 };
+const coffin = (left) => ({ oval, box, slab, line }) => {
+  // Half of a stone sarcophagus, two tiles wide
+  oval("#00000050", left ? 1 : -4, 40, 35, 8);
+  const [x, w] = left ? [2, 30] : [0, 30];
+  slab("#5a5640", x, 25, w, 20);
+  slab("#736e52", x + (left ? 3 : 0), 28, w - 3, 13);
+  for (let i = left ? 7 : 3; i < 28; i += 9) box("#4a4632", i, 29, 3, 11);
+  slab("#8a8464", x - (left ? 1 : 0), 15, w + 1, 11);
+  box("#a39c78", x, 15, w, 2);
+  line("#5a5640", left ? 6 : 0, 20, left ? 31 : 25, 20, 2);
+};
+const chest = (left) => ({ oval, box, slab }) => {
+  oval("#00000050", left ? 1 : -4, 40, 35, 8);
+  const [x, w] = left ? [3, 29] : [0, 29];
+  slab("#6d6a5c", x, 27, w, 18);
+  slab("#7d7a68", x + (left ? 3 : 0), 31, w - 3, 11);
+  slab("#8d8a78", x - (left ? 1 : 0), 17, w + 1, 11);
+  box("#aaa690", x, 17, w, 2);
+  box("#4f4c40", left ? 7 : 22, 17, 3, 28);
+  slab("#d9b64c", left ? 27 : 0, 24, 5, 9);
+  if (!left) box(OUTLINE, 0, 28, 2, 3);
+};
 const TALL = {
+  1: coffin(true),
+  2: coffin(false),
+  // Steps going up into the dark, from a crypt
+  3({ box, slab }) {
+    box("#1d1b10", 1, 0, 30, 46);
+    for (let i = 0; i < 7; i++) slab(shade("#8a8464", 0.45 + i * 0.1), 3 + (6 - i), 4 + i * 6, 26 - (6 - i) * 2, 6);
+    slab("#5e5836", 0, 0, 4, 46);
+    slab("#5e5836", 28, 0, 4, 46);
+  },
+  4: chest(true),
+  5: chest(false),
+  // A candle as tall as you are
+  6({ oval, line, poly, box, slab }) {
+    oval("#00000050", 8, 41, 16, 5);
+    line("#3f3022", 15, 44, 15, 21, 3);
+    line("#6b5238", 15, 44, 15, 21);
+    slab("#3f3022", 11, 18, 11, 4);
+    box("#e9e1cf", 13, 11, 6, 7);
+    poly("#ff8a2b", [12, 12], [16, 1], [20, 12]);
+    poly("#ffe27a", [14, 12], [16, 5], [18, 12]);
+  },
   // A dead tree
   d({ oval, box, line }) {
     oval("#00000040", 5, 40, 22, 7);
@@ -499,6 +547,7 @@ const FLAT = Object.fromEntries(
 );
 
 function drawFloor({ box, line, slab, oval, specks }, kind, x, y, random, same) {
+  if (kind === "j") kind = "i"; // The mound itself goes on top.
   const [base, light, dark] = FLOORS[kind];
   box(base, 0, 0, 32, 32);
   if (kind === "s") {
@@ -507,7 +556,9 @@ function drawFloor({ box, line, slab, oval, specks }, kind, x, y, random, same) 
       box("#e2dccd", 0, i, 32, 1);
       box(dark, 0, i + 6, 32, 2);
     }
-  } else if ("bkcrwynh".includes(kind)) {
+  } else if (kind === "o") {
+    // Nothing to see
+  } else if ("bkcrwynhtu".includes(kind)) {
     // Tiles, each a little different
     if ((x + y) % 2) box(light, 0, 0, 32, 32);
     box(shade(base, 1.18), 0, 0, 31, 1);
@@ -560,7 +611,7 @@ function drawFloor({ box, line, slab, oval, specks }, kind, x, y, random, same) 
     for (const [dx, dy, at] of [[0, -1, [0, 0, 32, 3]], [0, 1, [0, 30, 32, 2]], [-1, 0, [0, 0, 2, 32]], [1, 0, [30, 0, 2, 32]]]) {
       if (!same(dx, dy)) box("#a9d3ee", ...at);
     }
-  } else if (kind === "g" || kind === "l") {
+  } else if ("glij".includes(kind)) {
     for (let i = 0; i < 14; i++) box(random(2) ? light : dark, random(30), random(31), 1 + random(2), 1);
     for (let i = 0; i < (kind === "l" ? 9 : 3); i++) {
       const [a, b] = [2 + random(27), 5 + random(25)];
@@ -645,7 +696,7 @@ function drawGround(map) {
   }
   // Grass, ash and snow spread over the edges of barer ground: each of these
   // over the ones before it.
-  const spreads = "paezxvglf";
+  const spreads = "paezxviglf";
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const rank = spreads.indexOf(map.floor[y][x]);
@@ -653,7 +704,7 @@ function drawGround(map) {
       const { box } = pen(c, x * 32, y * 32);
       for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
         const edge = map.floor[y + dy]?.[x + dx];
-        if (!edge || !"gvlf".includes(edge) || spreads.indexOf(edge) <= rank) continue;
+        if (!edge || !"gvilf".includes(edge) || spreads.indexOf(edge) <= rank) continue;
         for (let i = 0; i < 32; i += 2) {
           const deep = 1 + random(4);
           const color = FLOORS[edge][random(3)];
@@ -663,11 +714,23 @@ function drawGround(map) {
       }
     }
   }
+  if (map.barrows) {
+    Object.values(map.barrows.brothers).forEach(({ mound: [x, y] }, i) => drawMound(c, x, y, i + 2));
+    // Candlelight on the floor
+    map.objects.forEach((row, y) =>
+      [...row].forEach((kind, x) => {
+        if (kind !== "6") return;
+        for (const size of [190, 140, 90]) pen(c).oval("#ffb13d12", x * 32 + 16 - size / 2, y * 32 + 24 - size / 2, size);
+      }),
+    );
+  }
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const object = map.objects[y][x];
       const { box, slab } = pen(c, x * 32, y * 32);
-      if (object === "#") {
+      if (object === "#" && map.floor[y][x] === "o") {
+        drawCryptWall(pen(c, x * 32, y * 32), random, (dx, dy) => !"tu".includes(map.floor[y + dy]?.[x + dx] ?? "o"));
+      } else if (object === "#") {
         const beside = (dx, dy) => map.objects[y + dy]?.[x + dx] === "#";
         box("#8b8478", 0, 0, 32, 32);
         for (let i = 0; i < 7; i++) box(random(2) ? "#979081" : "#7d766a", random(28), random(30), 3, 1);
@@ -716,7 +779,7 @@ function drawMinimap(map, scale) {
   map.floor.forEach((row, y) =>
     [...row].forEach((kind, x) => {
       const object = map.objects[y][x];
-      c.fillStyle = "#^_".includes(object) ? "#fff3da" : object === "T" || object === "W" ? "#2c5a20" : object === "d" ? "#2a211b" : object === "=" ? "#6b4524" : FLOORS[kind][0];
+      c.fillStyle = kind === "o" ? "#0b0a08" : "#^_".includes(object) ? "#fff3da" : object === "T" || object === "W" ? "#2c5a20" : object === "d" ? "#2a211b" : object === "=" ? "#6b4524" : FLOORS[kind][0];
       c.fillRect(x * scale, y * scale, scale, scale);
     }),
   );

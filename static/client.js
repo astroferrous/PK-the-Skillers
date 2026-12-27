@@ -634,9 +634,8 @@ function readMap({ map, buildings, doors }) {
       if (tallSprites[kind]) tall.push({ x, y, sprite: tallSprites[kind] });
     }),
   );
-  const minimap = drawMinimap(map, MINI);
-  $("minimap").width = minimap.width;
-  $("minimap").height = minimap.height;
+  $("minimap").width = MINI * 64;
+  $("minimap").height = MINI * 48;
   return {
     map,
     buildings: buildings.map((b) => ({ ...b, roof: drawRoof(b, doors[b.name] ?? []), shown: 0 })),
@@ -646,11 +645,23 @@ function readMap({ map, buildings, doors }) {
     pools,
     width: map.floor[0].length,
     height: map.floor.length,
+    area: null, // The part of it you are in, from partOf
     ground: drawGround(map),
-    minimap,
+    minimap: drawMinimap(map, MINI),
     world: null, // The world map's picture, drawn when it is opened
   };
 }
+
+// The Barrows has its crypts and tunnels on the same map, and you only see the
+// part you are in. Other maps are all one part. mini: how the minimap shows it
+function partOf(map, x, y) {
+  const parts = map.barrows?.areas ?? [[0, 0, map.floor[0].length, map.floor.length]];
+  const [left, top, width, height] = parts.find(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h) ?? parts[0];
+  const across = Math.max(width, (height * 4) / 3); // Tiles across the minimap, which is four by three
+  const mini = { tile: (MINI * 64) / across, left: left - (across - width) / 2, top: top - ((across * 3) / 4 - height) / 2, across };
+  return { left, top, width, height, mini };
+}
+const inPart = ({ left, top, width, height }, x, y) => x > left - 1 && x < left + width && y > top - 1 && y < top + height;
 
 function enter({ code, id, key, tickMs, place, settings, state }) {
   const drawing = Boolean(game); // Back after losing connection
@@ -710,6 +721,11 @@ function receive(state) {
     Object.assign(game, readMap(state.place), { eye: null, aim: null, mark: null, shown: {} });
     game.players.clear();
   }
+  const mine = state.players.find((p) => p.id === game.id);
+  if (!game.area || !inPart(game.area, mine.x, mine.y)) {
+    Object.assign(game, { area: partOf(game.map, mine.x, mine.y), world: null });
+    if (!$("world").hidden) showWorld(false);
+  }
   for (const entry of state.roster) {
     entry.worn = entry.outfit; // Without gear, as picked from the wardrobe
     entry.outfit = dress(entry.outfit, entry.gear);
@@ -761,6 +777,7 @@ function receive(state) {
   }
   game.specs = game.specs.filter(({ at }) => now - at < 2600);
   followBoss(state, before, now);
+  followRace(state, before, now);
   if (state.progress) keepProgress(state.progress);
   const visitors = new Map(state.visitors.map((v) => [v.id, v]));
   for (const [id, v] of visitors) {
@@ -852,6 +869,57 @@ function followBoss({ boss, players }, before, now) {
   game.boss = it;
 }
 
+// The brothers on their feet, and the latest hits in your own fight
+function followRace({ race, players }, before, now) {
+  const old = game.race ?? { foes: new Map(), hits: [] };
+  if (!race) {
+    game.race = null;
+    return;
+  }
+  const foes = new Map();
+  for (const foe of race.foes) {
+    const was = old.foes.get(foe.id);
+    const from = was?.key === foe.key && position(was, now);
+    const near = from && Math.hypot(from.x - foe.x, from.y - foe.y) < 4;
+    foes.set(foe.id, {
+      ...foe,
+      start: now,
+      route: near ? [[from.x, from.y], [foe.x, foe.y]] : [[foe.x, foe.y]],
+      came: near ? was.came : now,
+      struckAt: foe.struck ? now : near ? was.struckAt : -Infinity,
+    });
+    // The two of them face each other.
+    const player = game.players.get(foe.id);
+    const them = players.find((p) => p.id === foe.id);
+    if (player && them && !them.steps.length) player.dir = facing(foe.x - them.x, foe.y - them.y, player.dir);
+  }
+  const hits = old.hits.filter(({ at }) => now - at < 1600);
+  for (const hit of race.you?.hits ?? []) {
+    // A spell or a bolt takes a moment to arrive.
+    const far = hit.on === "you" && ["Ahrim", "Karil"].includes(foes.get(game.id)?.key);
+    if (!hits.some((h) => h.id === hit.id)) hits.push({ ...hit, at: now + (far ? SHOT_FLIES * 1000 : 0), dx: ((hit.id * 7) % 9) - 4 });
+  }
+  game.race = { foes, hits };
+}
+const facing = (dx, dy, otherwise) => (!dx && !dy ? otherwise : Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up");
+
+// Where to go next in a race: the mounds left to dig, or what to use where you are
+function raceMarks() {
+  const { race, phase } = game.state;
+  const place = game.map.barrows;
+  if (!race || !["lobby", "play"].includes(phase) || !game.you.alive) return [];
+  const beaten = race.you?.beaten ?? [];
+  const ready = beaten.length === 5; // Then the tunnel opens.
+  const left = Object.keys(BROTHERS).filter((key) => !beaten.includes(key) && (ready || race.you?.found !== key));
+  const me = game.state.players.find((p) => p.id === game.id);
+  const mark = ([x, y], high, wide = 0) => ({ x: x + wide, y, high, kind: x + "," + y });
+  if (game.area.top === 0) return left.map((key) => mark([place.brothers[key].mound[0], place.brothers[key].mound[1] - 1])); // The bare earth on top
+  const crypt = Object.keys(BROTHERS).find((key) => inPart(game.area, ...place.brothers[key].land));
+  if (crypt) return race.foes.some((f) => f.id === game.id) ? [] : [left.includes(crypt) && phase === "play" ? mark(place.brothers[crypt].coffin[0], true, 0.5) : mark(place.brothers[crypt].stairs, true)];
+  const room = game.map.rooms.find((r) => r.name === "Chest room");
+  return !race.foes.some((f) => f.id === game.id) && me.x >= room.left && me.x <= room.right && me.y >= room.top && me.y <= room.bottom ? [mark(place.chest[0], true, 0.5)] : [];
+}
+
 // ---------- Panels ----------
 
 // Runs the update only when the data behind a panel has changed. Rebuilding
@@ -876,20 +944,28 @@ function nameTag(entry) {
 function showLobby(state) {
   const { phase, host, needed } = state;
   const people = state.roster.map(({ id, name, outfit, out, imposter, away, watching, bot }) => ({ id, name, outfit, out: out && !watching, imposter, away, watching, bot }));
-  when("lobby", { phase, host, needed, people }, () => {
+  const racing = Boolean(state.race);
+  const beaten = phase === "lobby" ? {} : Object.fromEntries((state.race?.standings ?? []).map((s) => [s.id, s.inside && s.beaten < 6 ? "tunnels" : s.beaten + "/6"]));
+  when("lobby", { phase, host, needed, people, racing, beaten }, () => {
     $("count").textContent = people.length + (people.length === 1 ? " player" : " players");
     $("players").replaceChildren(
       ...people.map((entry) => {
         const row = document.createElement("li");
         row.append(...nameTag(entry));
         if (entry.out) row.className = "out";
+        if (beaten[entry.id]) {
+          const far = document.createElement("small");
+          far.className = "far";
+          far.textContent = beaten[entry.id];
+          row.append(far);
+        }
         return row;
       }),
     );
     const waiting = phase === "lobby";
     const hosting = host === game.id;
     $("start").hidden = !waiting || !hosting;
-    $("bots").hidden = !waiting || !hosting;
+    $("bots").hidden = !waiting || !hosting || racing; // They can't play there.
     $("add-bot").disabled = people.length >= 10; // MAX_PLAYERS in game.py
     $("remove-bot").disabled = !people.some((p) => p.bot);
     [...$("bot-list").children].forEach((button, i) => {
@@ -951,7 +1027,7 @@ function showWardrobe({ phase, roster }) {
 }
 
 function settingText(name, value) {
-  if (name === "map") return ["Town", "Wilderness"][value];
+  if (name === "map") return ["Town", "Wilderness", "Barrows"][value];
   if (name === "bossOrder") return ["Any", "1, then 2", "2, then 1", "Only 1", "Only 2"][value];
   if (name === "roofs") return value ? "On" : "Off";
   if (name === "energy" || name === "imposterEnergy") return value ? "Infinite" : "Normal";
@@ -983,15 +1059,20 @@ function fillBox(box, name, value) {
   box.value = name === "imposters" && !value ? "" : value;
 }
 
+// The only ones that matter in a race, and what they are called there
+const RACE_SETTINGS = { map: "Map", vision: "Vision", energy: "Run energy" };
+
 // The host gets boxes and menus to change, and everyone else sees the values.
 function showSettings({ phase, host, settings }) {
   $("settings").hidden = phase !== "lobby";
   const hosting = host === game.id;
-  when("setting-list", hosting, () => {
+  const racing = Boolean(game.map.barrows);
+  when("setting-list", { hosting, racing }, () => {
     delete game.shown.settings; // Fresh rows need filling in
     $("setting-list").replaceChildren(
-      ...Object.entries(game.settings).map(([name, setting]) => {
-        const { label, choices } = setting;
+      ...Object.entries(game.settings).filter(([name]) => !racing || name in RACE_SETTINGS).map(([name, setting]) => {
+        const { choices } = setting;
+        const label = racing ? RACE_SETTINGS[name] : setting.label;
         const row = document.createElement("label");
         const value = !hosting ? document.createElement("output") : choices ? document.createElement("select") : numberBox(name, setting);
         value.dataset.name = name;
@@ -1029,7 +1110,41 @@ function activitiesLeft() {
   return you.tasks.flatMap(({ done, parts }) => (you.imposter ? parts : parts.slice(done, done + 1)));
 }
 
-function showTaskList({ you, taskBar }) {
+function showRaceList({ race, phase }) {
+  const { you } = race;
+  $("tasks").hidden = !you;
+  if (!you) return;
+  when("tasks", { beaten: you.beaten, found: you.found, inside: you.inside, health: you.health }, () => {
+    const text = "Brothers beaten: " + you.beaten.length + " of 6";
+    $("tasks-title").textContent = text;
+    $("task-bar").setAttribute("aria-label", text);
+    $("task-bar").firstElementChild.style.width = (100 * you.beaten.length) / 6 + "%";
+    $("race-health").textContent = "Your hitpoints: " + you.health;
+    $("task-list").replaceChildren(
+      ...Object.entries(BROTHERS).map(([key, { name }]) => {
+        const row = document.createElement("li");
+        row.textContent = name;
+        const notes = [];
+        if (you.beaten.includes(key)) row.className = "done";
+        else if (you.found === key) notes.push(you.inside ? "He guards the chest" : you.beaten.length === 5 ? "Your hidden tunnel is open" : "Hidden tunnel here. Beat the others first");
+        for (const note of notes) {
+          const small = document.createElement("small");
+          small.textContent = note;
+          row.append(small);
+        }
+        return row;
+      }),
+    );
+  });
+}
+
+function showTaskList(state) {
+  const { you, taskBar, race } = state;
+  $("race-health").hidden = !race;
+  if (race) {
+    showRaceList(state);
+    return;
+  }
   $("tasks").hidden = !taskBar;
   if (!taskBar) return;
   when("tasks", { taskBar, tasks: you.tasks, imposter: you.imposter }, () => {
@@ -1605,7 +1720,18 @@ function freezeForFun() {
   if (game.state.phase === "lobby") freezePicked();
 }
 
-function showBossBar({ phase, boss, you }) {
+function showBossBar({ phase, boss, you, race }) {
+  const foe = race?.foes.find((f) => f.id === game.id);
+  if (race) {
+    $("boss").hidden = !foe;
+    if (!foe) return;
+    const { name, says, prayer } = BROTHERS[foe.key];
+    $("boss-name").textContent = name;
+    $("boss-health").style.width = foe.health + "%";
+    $("boss-bar").setAttribute("aria-label", "Health: " + foe.health + "%");
+    $("boss-note").textContent = you.prayer === prayer ? "Blocked! Your hitpoints: " + race.you.health : "He uses " + says + ". Your hitpoints: " + race.you.health;
+    return;
+  }
   $("boss").hidden = !boss || phase !== "play";
   if (!boss) return;
   const jad = boss.kind === "jad";
@@ -1621,9 +1747,10 @@ function showBossBar({ phase, boss, you }) {
     : "Near the " + boss.place + ". Leaves in " + boss.seconds + "s" + (you.fighting ? ". You're fighting!" : "");
 }
 
+const PRAYERS = ["magic", "ranged", "melee"];
 function showActions({ phase, you, sabotage, teleblock }) {
   const playing = phase === "play";
-  const role = !playing ? "" : you.watching ? "Watching until the next game" : !you.alive ? "You are a ghost" : you.imposter ? "You are a PKer" : "You are a skiller";
+  const role = !playing ? "" : you.watching ? "Watching until the next game" : !you.alive ? "You are a ghost" : game.state.race ? "Race to the chest" : you.imposter ? "You are a PKer" : "You are a skiller";
   $("role").textContent = role;
   $("role").classList.toggle("imposter", Boolean(you.imposter));
   $("kill").hidden = !(playing && you.alive && you.imposter);
@@ -1645,10 +1772,15 @@ function showActions({ phase, you, sabotage, teleblock }) {
           : "Nobody to ice barrage";
   }
   $("attack").hidden = !you.canFight;
-  $("attack").textContent = "Attack " + (game.state.boss?.kind === "jad" ? "Jad" : "the dragon") + " (A)";
+  const { race } = game.state;
+  $("attack").textContent = "Attack " + (race ? "him" : game.state.boss?.kind === "jad" ? "Jad" : "the dragon") + " (A)";
+  $("race-act").hidden = !race?.near.length;
+  if (race?.near.length) $("race-act").textContent = race.near[0].label + " (E)";
+  $("pray-melee").hidden = !race;
+  $("prayers").classList.toggle("three", Boolean(race));
   $("prayers").hidden = !you.canPray;
   $("prayers").classList.toggle("close", Boolean(you.canFight || you.fighting)); // Then draw() puts them by you.
-  for (const kind of ["magic", "ranged"]) {
+  for (const kind of PRAYERS) {
     if (you.canPray) drawPicture($("pray-" + kind).firstElementChild, kind);
     $("pray-" + kind).setAttribute("aria-pressed", String(you.prayer === kind));
   }
@@ -1799,9 +1931,10 @@ function showBanner(state, before) {
   };
   if (phase === "over") {
     when("over", { winner, host, roster }, () => {
+      const first = roster.find((r) => r.id === winner);
       const imposters = roster.filter((r) => r.imposter).map((r) => r.name);
       banner(
-        winner === "imposters" ? "The PKers win!" : "The skillers win!",
+        typeof winner === "number" ? (winner === game.id ? "You win the race!" : (first?.name ?? "Someone") + " wins the race!") : winner === "imposters" ? "The PKers win!" : "The skillers win!",
         winReason + (imposters.length ? " PKers: " + imposters.join(", ") + "." : ""),
       );
       showSummary(summary, roster);
@@ -1816,7 +1949,9 @@ function showBanner(state, before) {
     }
     if (phase === "play" && before.phase === "lobby") {
       const allies = roster.filter((r) => r.imposter && r.id !== game.id).map((r) => r.name);
-      if (you.imposter) {
+      if (state.race) {
+        banner("Race to the chest!", "Right-click a mound to dig. Beat all six brothers, with the right prayer against each. One crypt hides your way into the tunnels, and the first to open the chest wins.", 9);
+      } else if (you.imposter) {
         banner(
           "You are a PKer",
           "Kill skillers without being caught, and pretend to do tasks. Only PKers can use trapdoors." + (allies.length ? (allies.length > 1 ? " Your partners are " : " Your partner is ") + allies.join(" and ") + "." : ""),
@@ -1835,7 +1970,13 @@ function showSummary({ seconds, players, boss }, roster) {
   $("summary-time").textContent = "Time played: " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
   const role = new Map(roster.map((r) => [r.id, r]));
   // Title, what to show, and the number to compare
-  const columns = [
+  const race = players.some((p) => p.beaten !== undefined);
+  const columns = race ? [
+    ["Brothers beaten", (p) => (p.beaten ?? 0) + "/6", (p) => p.beaten ?? 0],
+    ["Deaths", (p) => p.deaths ?? 0, (p) => p.deaths ?? 0],
+    ["Tiles walked", (p) => p.tiles, (p) => p.tiles],
+    ["Wasted ticks", (p) => p.wasted, (p) => p.wasted],
+  ] : [
     ["Tasks", (p) => (role.get(p.id).imposter ? "-" : p.done + "/" + p.parts), (p) => p.done],
     ["Tiles walked", (p) => p.tiles, (p) => p.tiles],
     ["Wasted ticks", (p) => p.wasted, (p) => p.wasted],
@@ -1864,7 +2005,7 @@ function showSummary({ seconds, players, boss }, roster) {
       ...columns.map(([title, show, value], i) => {
         const text = String(show(p));
         const top = most[i] > 0 && value(p) === most[i] && text !== "-";
-        return cell("td", text, top && (title === "Wasted ticks" ? "slacker" : "best"));
+        return cell("td", text, top && (title === "Wasted ticks" || title === "Deaths" ? "slacker" : "best"));
       }),
     );
     return row;
@@ -1880,20 +2021,23 @@ function showScene({ scene, phase, winner, winReason, roster }, before) {
   if (phase === "over" && before.phase !== "over") {
     const outfits = (imposter) => roster.filter((r) => !r.watching && Boolean(r.imposter) === imposter).map((r) => r.outfit);
     const pk = winner === "imposters";
+    const first = roster.find((r) => r.id === winner);
     game.victory = {
       start: now,
+      racer: first?.outfit,
+      others: roster.filter((r) => !r.watching && r !== first).map((r) => r.outfit),
       pk,
       burning: pk && winReason.includes("dragon"),
       skillers: outfits(false),
       pkers: outfits(true),
-      text: (pk ? "The PKers win! " : "The skillers win! ") + winReason,
+      text: (typeof winner === "number" ? "" : pk ? "The PKers win! " : "The skillers win! ") + winReason,
     };
   } else if (phase !== "over" || now - game.victory?.start > VICTORY_LENGTH) game.victory = null;
   const open = Boolean(scene || game.victory);
   $("scene-hint").hidden = !canSkip();
   if (open !== $("scene").hidden) return;
   $("scene").hidden = !open;
-  if (open) sound.scene(scene ? "fire" : game.victory.pk ? "pkVictory" : "victory");
+  if (open) sound.scene(scene ? "fire" : game.victory.racer !== undefined ? "raceWon" : game.victory.pk ? "pkVictory" : "victory");
   $("scene-text").textContent = "";
   game.sceneStart = performance.now();
 }
@@ -1916,9 +2060,10 @@ function playScene(now) {
   canvas.height = Math.round(innerHeight * ratio);
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (!scene) {
-    const { start, pk, burning, skillers, pkers, text } = game.victory;
+    const { start, pk, burning, skillers, pkers, text, racer, others } = game.victory;
     const t = still ? 3 : Math.max(0, now - start) / 1000;
-    if (pk) drawPkVictory(canvas, skillers, pkers, t, burning);
+    if (racer !== undefined) drawRaceVictory(canvas, racer, others, t);
+    else if (pk) drawPkVictory(canvas, skillers, pkers, t, burning);
     else drawVictory(canvas, skillers, pkers, t);
     if ($("scene-text").textContent !== text) $("scene-text").textContent = text;
     return;
@@ -2032,19 +2177,19 @@ function showWorld(open = $("world").hidden) {
   const box = $("world-scroll");
   const { x, y } = game.state.players.find((p) => p.id === game.id);
   const tile = sizeWorld();
-  box.scrollTo(x * tile - box.clientWidth / 2, y * tile - box.clientHeight / 2);
+  box.scrollTo((x - game.area.left) * tile - box.clientWidth / 2, (y - game.area.top) * tile - box.clientHeight / 2);
 }
 // Fits the map to the screen, and gives the size of a tile
 function sizeWorld() {
   const box = $("world-scroll");
-  const tile = Math.max(15, Math.min(box.clientWidth / game.width, box.clientHeight / game.height));
+  const tile = Math.max(15, Math.min(60, box.clientWidth / game.area.width, box.clientHeight / game.area.height));
   const canvas = $("world-map");
   const ratio = devicePixelRatio || 1;
-  const [width, height] = [Math.round(tile * game.width * ratio), Math.round(tile * game.height * ratio)];
+  const [width, height] = [Math.round(tile * game.area.width * ratio), Math.round(tile * game.area.height * ratio)];
   if (canvas.width !== width || canvas.height !== height) {
     [canvas.width, canvas.height] = [width, height];
-    canvas.style.width = tile * game.width + "px";
-    canvas.style.height = tile * game.height + "px";
+    canvas.style.width = tile * game.area.width + "px";
+    canvas.style.height = tile * game.area.height + "px";
     game.world = null;
   }
   return tile;
@@ -2052,8 +2197,10 @@ function sizeWorld() {
 // The whole map, and the names of its buildings to go over the marks. Nobody
 // else is on it.
 function drawWorldPicture(width, height, tile) {
-  const all = newCanvas(game.width * TILE * FINE, game.height * TILE * FINE);
+  const { area } = game;
+  const all = newCanvas(area.width * TILE * FINE, area.height * TILE * FINE);
   const a = all.getContext("2d");
+  a.translate(-area.left * TILE * FINE, -area.top * TILE * FINE);
   a.drawImage(game.ground, 0, 0);
   for (const { x, y, sprite } of game.tall) a.drawImage(sprite, x * TILE * FINE, (y * TILE - 8) * FINE);
   const picture = newCanvas(width, height);
@@ -2073,7 +2220,12 @@ function drawNames(width, height, tile) {
   c.textAlign = "center";
   c.textBaseline = "middle";
   c.lineJoin = "round";
-  for (const { name, left, top, right, bottom } of game.map.rooms) {
+  const said = new Set(); // The tunnels are many rooms with one name.
+  for (const part of game.map.rooms) {
+    const { name } = part;
+    if (said.has(name) || !inPart(game.area, part.left, part.top)) continue;
+    said.add(name);
+    const [left, right, top, bottom] = [part.left - game.area.left, part.right - game.area.left, part.top - game.area.top, part.bottom - game.area.top];
     const room = (right - left + 2) * tile;
     const lines = [];
     for (const word of name.split(" ")) {
@@ -2419,31 +2571,40 @@ function draw(now) {
     const catchUp = 1 - Math.exp(-Math.max(0, now - eye.at) / 140);
     game.eye = { x: eye.x + (me.x - eye.x) * catchUp, y: eye.y + (me.y - eye.y) * catchUp, at: now };
   }
-  const follow = (tile, screen, tiles) => {
+  const { area } = game;
+  const follow = (tile, screen, first, tiles) => {
     const span = screen / scale;
     const size = tiles * TILE;
-    if (span >= size) return (size - span) / 2;
-    return Math.max(0, Math.min(size - span, (tile + 0.5) * TILE - span / 2));
+    if (span >= size) return first * TILE + (size - span) / 2;
+    return Math.max(first * TILE, Math.min(first * TILE + size - span, (tile + 0.5) * TILE - span / 2));
   };
-  camera = { x: follow(game.eye.x, width, game.width), y: follow(game.eye.y, height, game.height), scale };
+  camera = { x: follow(game.eye.x, width, area.left, area.width), y: follow(game.eye.y, height, area.top, area.height), scale };
   if ($("prayers").classList.contains("close")) {
     // Just below your character, or above if he stands below you. They go by the
     // tile you are heading for, so that they hold still to be clicked.
     const [column, row] = game.players.get(game.id).route.at(-1);
     const tile = (TILE * scale) / ratio;
-    const middle = (n, screen, tiles) => (((n + 0.5) * TILE - follow(n, screen, tiles)) * scale) / ratio;
-    const [x, y] = [middle(column, width, game.width), middle(row, height, game.height)];
+    const middle = (n, screen, first, tiles) => (((n + 0.5) * TILE - follow(n, screen, first, tiles)) * scale) / ratio;
+    const [x, y] = [middle(column, width, area.left, area.width), middle(row, height, area.top, area.height)];
     const { offsetWidth: w, offsetHeight: h } = $("prayers");
-    const top = game.state.boss?.y > row ? Math.max(y - 2.2 * tile - h, $("boss").getBoundingClientRect().bottom + 6) : Math.min(y + 1.2 * tile, innerHeight - h - 8);
+    const enemy = game.state.boss ?? game.state.race?.foes.find((f) => f.id === game.id);
+    const top = enemy?.y > row ? Math.max(y - 2.2 * tile - h, $("boss").getBoundingClientRect().bottom + 6) : Math.min(y + 1.2 * tile, innerHeight - h - 8);
     $("prayers").style.left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)) + "px";
     $("prayers").style.top = top + "px";
   }
   const sx = (x) => Math.round((x - camera.x) * scale);
   const sy = (y) => Math.round((y - camera.y) * scale);
 
-  c.fillStyle = "#2c5a20";
+  c.fillStyle = game.map.barrows ? "#0b0a08" : "#2c5a20";
   c.fillRect(0, 0, width, height);
   c.drawImage(game.ground, sx(0), sy(0), game.width * TILE * scale, game.height * TILE * scale);
+
+  if (game.map.barrows) {
+    // Only the part you are in
+    c.fillStyle = "#0b0a08";
+    const [a, b, d, e] = [sx(area.left * TILE), sy(area.top * TILE), sx((area.left + area.width) * TILE), sy((area.top + area.height) * TILE)];
+    for (const [x, y, w, h] of [[0, 0, width, b], [0, e, width, height - e], [0, 0, a, height], [d, 0, width - d, height]]) if (w > 0 && h > 0) c.fillRect(x, y, w, h);
+  }
 
   // The tile under the mouse, which is where a click will go
   const hover = mouse && $("options").hidden ? tileAt(mouse) : null;
@@ -2452,7 +2613,7 @@ function draw(now) {
     const { x, y } = pointed ?? hover;
     const wide = pointed?.wide ?? 0; // Tiles more each way
     c.fillStyle = pointed ? "#00ffff30" : "#ffffff26";
-    c.fillRect(sx((Math.floor(x) - wide) * TILE), sy((Math.floor(y) - wide) * TILE), (1 + 2 * wide) * TILE * scale, (1 + 2 * wide) * TILE * scale);
+    c.fillRect(sx((Math.floor(x) - wide) * TILE), sy((Math.floor(y) - wide) * TILE), (1 + 2 * wide + (pointed?.more ?? 0)) * TILE * scale, (1 + 2 * wide) * TILE * scale);
   }
 
   if (game.aim && now - game.aim.at > 1500) game.aim = null;
@@ -2489,7 +2650,9 @@ function draw(now) {
   const self = people.find(({ player }) => player.id === game.id);
   const onTop = self && Math.max(...people.filter((p) => Math.abs(p.x - self.x) < 0.5 && Math.abs(p.y - self.y) < 0.5).map((p) => p.y)) + 0.005;
   const things = [
-    ...game.tall.map(({ x, y, sprite }) => ({ x, y, sprite })),
+    ...game.tall.filter(({ x, y }) => inPart(area, x, y)).map(({ x, y, sprite }) => ({ x, y, sprite })),
+    ...(game.state.race?.you?.doors ?? []).map(([x, y]) => ({ x, y, locked: true })),
+    ...[...(game.race?.foes.values() ?? [])].map((foe) => ({ ...position(foe, now), foe })),
     ...game.state.bodies.map(({ id, x, y }) => {
       const age = (now - game.deaths.get(id)) / 1000;
       const outfit = age < DEATH_LENGTH && !still && game.state.roster.find((r) => r.id === id)?.outfit;
@@ -2512,7 +2675,16 @@ function draw(now) {
     ...(kbd ? [{ x: boss.x, y: boss.y + 1, kbd }] : []),
     ...game.buildings.filter((b) => b.shown > 0).map((b) => ({ x: b.left, y: b.bottom - 0.5, roof: b })),
   ].sort((a, b) => (a.depth ?? a.y) - (b.depth ?? b.y));
-  for (const { x, y, sprite, player, dying, roof, visitor, splash, kbd: dragon } of things) {
+  for (const { x, y, sprite, player, dying, roof, visitor, splash, kbd: dragon, foe, locked } of things) {
+    if (locked) {
+      const sideways = game.map.objects[y - 1][x] === "#" || game.map.objects[y + 1][x] === "#"; // In a passage going left and right
+      drawLockedDoor(c, sx(x * TILE), sy(y * TILE), scale / FINE, sideways);
+      continue;
+    }
+    if (foe) {
+      drawFoe(c, foe, people.find((p) => p.player.id === foe.id), x, y, { sx, sy, unit: scale / FINE, now, still });
+      continue;
+    }
     if (dragon) {
       drawBoss(c, {
         ...dragon,
@@ -2532,10 +2704,11 @@ function draw(now) {
       c.drawImage(roof.roof, sx(roof.left * TILE - ROOF_EDGE / FINE_ROOF), sy(roof.top * TILE), (w / FINE_ROOF) * scale, (h / FINE_ROOF) * scale);
       continue;
     }
-    const swing = player && boss && !still ? Math.sin(Math.PI * Math.min(1, (now - (player.swungAt ?? -Infinity)) / 380)) * 4 : 0;
-    const toward = swing > 0.1 ? Math.hypot(boss.x - x, boss.y - y) || 1 : 1; // A lunge at him with each blow
-    const left = sx(x * TILE + (swing * (boss ? boss.x - x : 0)) / toward);
-    const top = sy(y * TILE + (swing * (boss ? boss.y - y : 0)) / toward - 8 - (player || visitor || splash !== undefined ? 2 : 0));
+    const enemy = boss ?? (player && game.race?.foes.get(player.id));
+    const swing = player && enemy && !still ? Math.sin(Math.PI * Math.min(1, (now - (player.swungAt ?? -Infinity)) / 380)) * 4 : 0;
+    const toward = swing > 0.1 ? Math.hypot(enemy.x - x, enemy.y - y) || 1 : 1; // A lunge at him with each blow
+    const left = sx(x * TILE + (swing * (enemy ? enemy.x - x : 0)) / toward);
+    const top = sy(y * TILE + (swing * (enemy ? enemy.y - y : 0)) / toward - 8 - (player || visitor || splash !== undefined ? 2 : 0));
     if (left > width || top > height || left < -16 * scale || top < -24 * scale) continue;
     c.globalAlpha = player?.ghost ? 0.45 : 1;
     if (splash !== undefined) {
@@ -2584,6 +2757,25 @@ function draw(now) {
   }
   if (kbd) for (const { amount, at, dx, dy } of game.boss.hits) drawHit(c, amount, kbd.x + (48 + dx) * kbd.unit, kbd.y + (34 + dy) * kbd.unit, kbd.unit, (now - at) / 1000);
 
+  // Your fight with a brother: what he throws, and the hits on you both
+  if (game.race) {
+    const foe = game.race.foes.get(game.id);
+    const his = foe && position(foe, now);
+    const spot = (at) => [sx((at.x + 0.5) * TILE), sy(at.y * TILE + 2)];
+    for (const each of game.race.foes.values()) {
+      const age = (now - each.struckAt) / 1000;
+      const them = people.find((p) => p.player.id === each.id);
+      if (them && !still && age < SHOT_FLIES && ["Ahrim", "Karil"].includes(each.key)) drawBrotherShot(c, each.key, ...spot(position(each, now)), ...spot(them), scale / FINE, age);
+    }
+    for (const { on, amount, at, dx } of game.race.hits) {
+      const where = on === "you" ? me : his;
+      const age = (now - at) / 1000;
+      if (where && age >= 0 && age < 1.2) drawHit(c, amount, sx((where.x + 0.5) * TILE) + dx * (scale / FINE), sy(where.y * TILE + 3), (scale / FINE) * 0.8, age);
+    }
+    const health = game.state.race.you?.health ?? 99;
+    if (foe || health < 99) drawHealthBar(c, (100 * health) / 99, sx((me.x + 0.5) * TILE), sy(me.y * TILE - 12), scale / FINE);
+  }
+
   // Special attacks, and the hits over whoever got them
   for (const { by, target, kind, hits, best, at } of game.specs) {
     const attacker = game.players.get(by);
@@ -2629,7 +2821,7 @@ function draw(now) {
   const left = activitiesLeft();
   const bob = Math.round(Math.sin(now / 200) * 4) / 2;
   const broken = (game.state.sabotage?.left ?? []).map(([x, y]) => ({ x, y, high: true, color: "#ff4a3a" }));
-  const marked = game.stations.filter(({ kind }) => left.includes(kind));
+  const marked = game.map.barrows ? raceMarks() : game.stations.filter(({ kind }) => left.includes(kind));
   const isBroken = ({ x, y }) => broken.some((b) => b.x === x && b.y === y);
   for (const { x, y, high, color: arrow = "#ffd23f" } of [...marked.filter((s) => !isBroken(s)), ...broken]) {
     for (const [color, grow] of [
@@ -2733,8 +2925,15 @@ function draw(now) {
   }
 
   const mini = $("minimap").getContext("2d");
-  mini.drawImage(game.minimap, 0, 0);
-  drawMarks(mini, MINI, 1, { marked, broken, me, now, still });
+  const { tile: small, left: miniLeft, top: miniTop } = area.mini;
+  mini.imageSmoothingEnabled = false;
+  mini.fillStyle = "#0b0a08";
+  mini.fillRect(0, 0, MINI * 64, MINI * 48);
+  mini.drawImage(game.minimap, area.left * MINI, area.top * MINI, area.width * MINI, area.height * MINI, (area.left - miniLeft) * small, (area.top - miniTop) * small, area.width * small, area.height * small);
+  mini.save();
+  mini.translate(-miniLeft * small, -miniTop * small);
+  drawMarks(mini, small, 1, { marked, broken, me, now, still });
+  mini.restore();
   if (!$("world").hidden) {
     const tile = sizeWorld() * ratio;
     const world = $("world-map");
@@ -2743,7 +2942,10 @@ function draw(now) {
     w.drawImage(game.world.picture, 0, 0);
     // In a meeting, it is only for saying where you were when it was called.
     const plain = game.state.phase === "meeting";
-    drawMarks(w, tile, Math.max(1, tile / 14), { marked: plain ? [] : marked, broken, pools: plain ? [] : game.pools, me, now, still, big: 2 });
+    w.save();
+    w.translate(-area.left * tile, -area.top * tile);
+    drawMarks(w, tile, Math.max(1, Math.min(tile, 30 * ratio) / 14), { marked: plain ? [] : marked, broken, pools: plain ? [] : game.pools, me, now, still, big: 2 });
+    w.restore();
     w.drawImage(game.world.names, 0, 0);
   }
 
@@ -2752,6 +2954,25 @@ function draw(now) {
   );
   const place = room ? room.name : "";
   if ($("place").textContent !== place) $("place").textContent = place;
+}
+
+// A brother, who is hard to see if he has come for someone else
+function drawFoe(c, foe, them, x, y, { sx, sy, unit, now, still }) {
+  const mine = foe.id === game.id;
+  const [dx, dy] = them ? [them.x - x, them.y - y] : [0, 1];
+  const far = Math.hypot(dx, dy) || 1;
+  const lunge = still ? 0 : Math.sin(Math.PI * Math.min(1, Math.max(0, now - foe.struckAt) / 380)) * (["Ahrim", "Karil"].includes(foe.key) ? -2 : 4);
+  const rise = still ? 1 : Math.min(1, (now - foe.came) / 700); // Up out of the ground
+  const moving = foe.route.length > 1 && now - foe.start < game.tickMs && Math.hypot(foe.route[0][0] - foe.x, foe.route[0][1] - foe.y) > 0.2;
+  const sprite = brotherSprite(foe.key, facing(dx, dy, "down"), moving && !still ? (now / 700) % 1 : null);
+  const [left, top] = [sx(x * TILE + (lunge * dx) / far), sy(y * TILE + (lunge * dy) / far - 10)];
+  c.globalAlpha = mine ? 0.3 : 0.12;
+  c.fillStyle = "#000";
+  c.fillRect(left + 5 * unit, top + 43 * unit, 22 * unit, 5 * unit);
+  c.globalAlpha = (mine ? 0.92 : 0.3) * rise;
+  drawPerson(c, sprite, left, top + Math.round((1 - rise) * 26 * unit), unit);
+  c.globalAlpha = 1;
+  if (mine) drawHealthBar(c, foe.health, left + 16 * unit, top - 9 * unit, unit);
 }
 
 // Your next steps, what is broken and where you are, on either map. tile is
@@ -2771,7 +2992,7 @@ function drawMarks(c, tile, unit, { marked, broken, pools = game.pools, me, now,
     }
     for (const { x, y } of spots) {
       const jump = still ? 0 : Math.round(Math.abs(Math.sin(now / 220 + x)) * 7);
-      const top = Math.max(2 * unit, (y + 1) * tile - (22 + jump) * unit);
+      const top = Math.max(game.area.top * tile + 2 * unit, (y + 1) * tile - (22 + jump) * unit);
       const at = (x + 0.5) * tile - 3 * unit;
       const part = (dx, dy, w, h) => box(at + dx * unit, top + dy * unit, w * unit, h * unit);
       for (const [color, grow] of [["#000", 2], ["#2fb4ff", 0]]) {
@@ -2790,6 +3011,9 @@ function drawMarks(c, tile, unit, { marked, broken, pools = game.pools, me, now,
       box((x + 0.5) * tile - (size / 2) * unit, (y + 0.5) * tile - (size / 2) * unit, size * unit, size * unit);
     }
   }
+  // The locked doors you have found
+  c.fillStyle = "#ff4a3a";
+  for (const [x, y] of game.state.race?.you?.doors ?? []) box(x * tile, y * tile, tile, tile);
   // The boss: a horned head with red eyes
   const { boss } = game.state;
   if (boss && game.state.phase === "play") {
@@ -2834,6 +3058,8 @@ function thingAt({ x, y }) {
   if (boss && !boss.ending && you.alive && Math.abs(column - boss.x) <= 1 && Math.abs(Math.floor(y) - boss.y) <= 1) {
     return { action: "boss", verb: "Attack", name: BOSS_NAMES[boss.kind], x: boss.x, y: boss.y, wide: 1 };
   }
+  const foe = state.race?.foes.find((f) => f.id === game.id);
+  if (foe && column === foe.x && [foe.y, foe.y - 1].includes(Math.floor(y))) return { action: "boss", verb: "Attack", name: BROTHERS[foe.key].name, x: foe.x, y: foe.y };
   for (const row of below.reverse()) {
     const thing = (action, verb, name) => ({ action, verb, name, x: column, y: row });
     const body = state.bodies.find((b) => !b.boss && b.x === column && b.y === row);
@@ -2843,6 +3069,12 @@ function thingAt({ x, y }) {
       return state.sabotage.kind === "dragon" ? thing("repair", "Fire", "Ballista") : thing("repair", "Relight", "Brazier");
     }
     const kind = map.objects[row]?.[column];
+    if (map.barrows) {
+      const wide = (action, verb, name, first) => ({ ...thing(action, verb, name), x: kind === first ? column : column - 1, more: 1 });
+      if (kind === "1" || kind === "2") return wide("search", "Search", "Sarcophagus", "1");
+      if (kind === "3") return thing("climb", "Climb-up", "Staircase");
+      if (kind === "4" || kind === "5") return wide("open", "Open", "Chest", "4");
+    }
     const station = ACTIVITY_OBJECTS[kind];
     if (station === "prayer" && needed.includes(station) && isDarkAltar(map, column, row)) return thing("task", "Pray-at", "Zamorak altar");
     if (station && needed.includes(station)) return thing("task", ...ACTIVITY_VERBS[station]);
@@ -2856,6 +3088,14 @@ function thingAt({ x, y }) {
     }
   }
   return undefined;
+}
+
+// The mound at a spot, to dig into it. Clicking one just walks there.
+function moundAt({ x, y }) {
+  if (!game.map.barrows || game.map.floor[Math.floor(y)]?.[Math.floor(x)] !== "j") return undefined;
+  const far = ([a, b]) => Math.max(Math.abs(a - Math.floor(x)), Math.abs(b - Math.floor(y)));
+  const [key] = Object.entries(game.map.barrows.brothers).sort((a, b) => far(a[1].mound) - far(b[1].mound))[0];
+  return { action: "dig", verb: "Dig", name: key + "'s mound", x: Math.floor(x), y: Math.floor(y) };
 }
 
 function walkTo({ x, y, screen }) {
@@ -2928,7 +3168,7 @@ $("game").addEventListener("contextmenu", (event) => {
     // Characters are a tile and a half tall.
     return player.id !== game.id && !roofOver(Math.round(x), Math.round(y)) && spot.x >= x && spot.x < x + 1 && spot.y >= y - 0.65 && spot.y < y + 0.9;
   });
-  const thing = thingAt(spot);
+  const thing = thingAt(spot) ?? moundAt(spot);
   const title = document.createElement("div");
   title.textContent = "Choose Option";
   const option = (verb, name, act) => {
@@ -2979,10 +3219,12 @@ $("minimap").addEventListener("click", (event) => walkOnMap(event, $("minimap"))
 function walkOnMap(event, map) {
   if (!game) return;
   const box = map.getBoundingClientRect();
+  const { area } = game;
+  const from = map === $("minimap") ? { ...area.mini, down: (area.mini.across * 3) / 4 } : { left: area.left, top: area.top, across: area.width, down: area.height };
   send({
     type: "walk",
-    x: Math.floor(((event.clientX - box.left) / box.width) * game.width),
-    y: Math.floor(((event.clientY - box.top) / box.height) * game.height),
+    x: Math.floor(from.left + ((event.clientX - box.left) / box.width) * from.across),
+    y: Math.floor(from.top + ((event.clientY - box.top) / box.height) * from.down),
   });
 }
 $("run").addEventListener("click", () => send({ type: "run", on: !game.you.running }));
@@ -3023,6 +3265,7 @@ for (const [id, key, type = id] of [
   ["freeze", "z"],
   ["attack", "a"],
   ["use", "e", "task"],
+  ["race-act", "e"],
   ["report", "r"],
   ["bell", "b"],
   ["trapdoor", "v"],
@@ -3037,7 +3280,7 @@ for (const [id, key, type = id] of [
   ["pool", "c"],
 ]) {
   const message = type === "sabotage" ? { type, kind: id } : { type, on: true };
-  const act = id === "teleblock" ? chooseTeleblock : id === "kill" ? killPicked : id === "freeze" ? freezePicked : () => send(message);
+  const act = id === "teleblock" ? chooseTeleblock : id === "kill" ? killPicked : id === "freeze" ? freezePicked : id === "race-act" ? raceAct : () => send(message);
   $(id).addEventListener("click", act);
   addEventListener("keydown", (event) => {
     if (!game || document.querySelector("dialog[open]") || event.key.toLowerCase() !== key || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -3045,18 +3288,22 @@ for (const [id, key, type = id] of [
     act();
   });
 }
+function raceAct() {
+  const { action, x, y } = game.state.race.near[0];
+  send({ type: "do", action, x, y });
+}
 // The prayers against Jad. Which is on only changes with the next tick, so show it at once.
-for (const [kind, key] of [["magic", "s"], ["ranged", "d"]]) {
+for (const [kind, key] of [["magic", "s"], ["ranged", "d"], ["melee", "f"]]) {
   const button = $("pray-" + kind);
   const act = () => {
     const on = button.getAttribute("aria-pressed") !== "true";
-    for (const other of ["magic", "ranged"]) $("pray-" + other).setAttribute("aria-pressed", String(on && other === kind));
+    for (const other of PRAYERS) $("pray-" + other).setAttribute("aria-pressed", String(on && other === kind));
     send({ type: "pray", prayer: kind });
   };
   button.addEventListener("click", act);
   addEventListener("keydown", (event) => {
     if (!game || event.repeat || document.querySelector("dialog[open]") || event.key.toLowerCase() !== key || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (["INPUT", "SELECT"].includes(event.target.tagName) || $("prayers").hidden) return;
+    if (["INPUT", "SELECT"].includes(event.target.tagName) || $("prayers").hidden || button.hidden) return;
     act();
   });
 }

@@ -1403,6 +1403,22 @@ select {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+#prayers.three {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+#prayers.close.three {
+  width: 420px;
+}
+#actions #prayers button[hidden] {
+  display: none;
+}
+#players .far {
+  margin-left: 6px;
+  color: #ff981f;
+}
+#race-health {
+  margin: 4px 0;
+}
 #actions #prayers[hidden] {
   display: none;
 }

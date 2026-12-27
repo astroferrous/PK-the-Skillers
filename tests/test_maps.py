@@ -27,7 +27,7 @@ def test_the_host_chooses_the_map():
     lobby.change_setting(a, "map", 1)
     assert lobby.map is MAPS[1] and not b.emote
     assert [p.tile for p in (a, b)] == MAPS[1].spawns[:2]
-    for bad in (2, -1, "1", True, None):
+    for bad in (len(MAPS), -1, "1", True, None):
         lobby.change_setting(a, "map", bad)
     assert lobby.map is MAPS[1] and lobby.state_for(b)["settings"]["map"] == 1
     lobby._to_lobby()
@@ -35,7 +35,7 @@ def test_the_host_chooses_the_map():
     assert len(game.SETTINGS["map"]["choices"]) == len(MAPS)
 
 
-@pytest.mark.parametrize("m", MAPS, ids=["town", "wilderness"])
+@pytest.mark.parametrize("m", [m for m in MAPS if not m.barrows], ids=["town", "wilderness"])  # The other has test_barrows.py.
 class TestEveryMap:
     def test_its_rows_are_even_and_nobody_can_leave_or_get_stuck(self, m):
         assert {len(row) for row in m.floor + m.objects} == {m.width} and len(m.floor) == len(m.objects)
