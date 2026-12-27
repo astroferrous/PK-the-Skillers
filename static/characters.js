@@ -62,8 +62,12 @@ const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "band
 // Everything drawBody needs to know, for either kind of outfit
 function styleOf(outfit) {
   if (outfit.base !== undefined) {
-    const { base, weapon, shield, cape } = outfit; // See dress in gear.js.
+    const { base, weapon, shield, headgear, cape } = outfit; // See dress in gear.js.
     const style = styleOf(base);
+    if (headgear) {
+      Object.assign(style, { hat: GEAR[headgear].hat, hatMain: "#5b861c", hatTrim: "#a34a16" });
+      if (["Spiky", "Mohawk", "Topknot", "Big", "Tuft"].includes(style.hairStyle)) style.hairStyle = "Short";
+    }
     return { ...style, weapon, shield, cape: CAPE_NAMES[cape] ?? style.cape };
   }
   if (outfit >= OUTFITS.length) {
@@ -192,6 +196,29 @@ function drawHat({ box, oval, round, poly, line }, { hat, hatMain: main, hatTrim
     box(light, 7, -2, 3, 1);
     box(dark, 9, 3, 14, 1);
     box(dark, 9, 7, 14, 1);
+  } else if (hat === "ranger") {
+    // A soft green cap, with the brim folded to a beak in front and a feather behind
+    const quill = shade(trim, 1.5);
+    if (side) {
+      poly(trim, [12, 3], [6, -1], [-1, -7], [3, -8], [9, -6], [15, 0]);
+      line(quill, 13, 1, 1, -7);
+      poly(main, [7, 7], [8, 0], [13, -4], [19, -3], [23, 2], [25, 7]);
+      poly(light, [10, 1], [14, -3], [18, -2], [14, 1]);
+      poly(dark, [5, 2], [6, 9], [18, 10], [33, 8], [23, 4], [13, 5]);
+      line(light, 6, 2, 13, 5), line(light, 14, 5, 30, 7);
+    } else {
+      if (!back) poly(trim, [21, 3], [23, -4], [29, -10], [29, -5], [26, 2]), line(quill, 22, 2, 28, -8);
+      poly(main, [7, 7], [8, 0], [13, -4], [20, -4], [24, 0], [25, 7]);
+      poly(light, [10, 1], [14, -3], [18, -3], [13, 1]);
+      if (back) {
+        poly(dark, [5, 2], [16, 6], [27, 2], [26, 9], [16, 11], [6, 9]);
+        poly(trim, [14, 4], [8, -4], [6, -10], [10, -8], [17, 2]);
+        line(quill, 15, 3, 7, -8);
+      } else {
+        poly(dark, [4, 8], [8, 3], [16, 7], [24, 3], [28, 8], [16, 11]);
+        line(light, 5, 7, 8, 4), line(light, 8, 4, 16, 8), line(light, 16, 8, 24, 4), line(light, 24, 4, 27, 7);
+      }
+    }
   } else if (hat === "horned") {
     const [steel, bone] = ["#8b8b98", trim];
     const horn = (way) => {

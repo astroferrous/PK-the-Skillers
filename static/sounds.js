@@ -305,6 +305,11 @@ const SOUNDS = {
     tone("triangle", 160, 50, 0, 0.3, 0.4);
   },
   // The Barrows
+  // Unrolling a clue scroll, and a casket opening
+  scroll: ({ noise }) => [0, 0.09, 0.2].forEach((at) => noise("highpass", 2500, 5200, at, 0.12, 0.25, 0.02)),
+  casket({ tone }) {
+    [[523, 0], [523, 0.12], [523, 0.24], [698, 0.36], [880, 0.56], [1047, 0.76]].forEach(([pitch, at], i) => tone("triangle", pitch, pitch, at, i === 5 ? 0.6 : 0.2, 0.3));
+  },
   dig({ noise, tone }) {
     for (const at of [0, 0.28]) {
       noise("bandpass", 900, 2200, at, 0.12, 0.4, 0.02);
@@ -598,6 +603,8 @@ function soundsFor(before, state, id) {
     const name = taskSound(was.task, you.task);
     if (name) heard.push(name);
   }
+  if (phase === "play" && was.clue && (you.clue ? you.clue.step > was.clue.step : phase === before.phase)) heard.push(you.clue ? "done" : "casket");
+  else if (you.clue && !was.clue) heard.push("scroll");
   if (phase === before.phase && you.atPool && you.energy > was.energy + 5 && !was.visitor) heard.push("pool");
   if (state.teleblock && !before.teleblock) from("teleblock", "teleblock", state.teleblock.doors);
   if (you.visitor && !was.visitor) heard.push("visitor");

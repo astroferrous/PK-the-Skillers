@@ -266,7 +266,7 @@ if (!saved("gear")) {
     save(key, [...look, old.length > LOOK.length ? old[LOOK.length - 1] : 0]);
     if (key === "outfit" && typeof last === "number") cape = last;
   }
-  save("gear", { weapon: null, shield: null, cape });
+  save("gear", { weapon: null, shield: null, hat: null, cape });
 }
 
 // How many tasks of each skill you have finished, as signed by the server.
@@ -712,7 +712,7 @@ function startEmote(player, emote, now) {
   if (player.emote?.kind === emote.kind && Math.abs(player.emote.start - start) < game.tickMs) return;
   player.emote = { kind: emote.kind, start };
   if (emote.ticks > 1 || emote.kind === "barrage" || emote.kind in SPEC_HITS) return; // Those have sounds of their own.
-  const name = emote.kind === "cape" ? "capeEmote" : emote.kind === "clap" || emote.kind === "cheer" ? "clap" : "emote";
+  const name = emote.kind === "cape" ? "capeEmote" : emote.kind === "clap" || emote.kind === "cheer" ? "clap" : emote.kind === "dig" ? "dig" : "emote";
   const me = game.state.players.find((p) => p.id === game.id);
   sound.play(name, player.id === game.id ? 1 : 0.6 * nearness(name, player.route.at(-1), me));
 }
@@ -1245,6 +1245,7 @@ function showTaskList(state) {
     return;
   }
   $("tasks").hidden = !taskBar;
+  showClue(you);
   if (!taskBar) return;
   when("tasks", { taskBar, tasks: you.tasks, imposter: you.imposter }, () => {
     const text = "Tasks: " + taskBar.done + " of " + taskBar.total;
@@ -1266,6 +1267,32 @@ function showTaskList(state) {
         return row;
       }),
     );
+  });
+}
+
+// Your clue scroll: what it says, and for a map, that piece of the world in ink
+function showClue({ clue }) {
+  $("clue").hidden = !clue;
+  when("clue", clue, () => {
+    if (!clue) return;
+    $("clue-title").textContent = "Clue scroll: step " + clue.step + " of " + clue.of;
+    $("clue-text").textContent = clue.text;
+    $("clue-map").hidden = !clue.map;
+    if (!clue.map) return;
+    const { left, top, wide, tall, x, y } = clue.map;
+    const canvas = $("clue-map");
+    [canvas.width, canvas.height] = [wide * TILE, tall * TILE];
+    const c = canvas.getContext("2d");
+    c.filter = "sepia(0.85) contrast(0.9) brightness(1.15)";
+    c.scale(1 / FINE, 1 / FINE);
+    c.translate(-left * TILE * FINE, -top * TILE * FINE);
+    c.drawImage(game.ground, 0, 0);
+    for (const it of game.tall) c.drawImage(it.sprite, it.x * TILE * FINE, (it.y * TILE - 8) * FINE);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.filter = "none";
+    const { line } = pen(c);
+    const [a, b] = [(x - left + 0.5) * TILE, (y - top + 0.5) * TILE];
+    for (const [color, thick] of [["#2c1d0c", 5], ["#d0241a", 3]]) for (const way of [-1, 1]) line(color, a - 7, b - 7 * way, a + 7, b + 7 * way, thick);
   });
 }
 
@@ -1935,6 +1962,7 @@ function showActions({ phase, you, sabotage, teleblock }) {
   }
   $("repair").hidden = !you.repair;
   $("repair").textContent = sabotage?.kind === "dragon" ? "Fire the ballista (F)" : "Relight the brazier (F)";
+  $("dig").hidden = !you.canDig;
   $("table").hidden = !you.canTable;
   $("orb").hidden = !you.canOrb;
   $("bank").hidden = !you.canBank;
@@ -2140,7 +2168,7 @@ function showSummary({ seconds, players, boss, hunt }, roster) {
     ["Kills", (p) => (role.get(p.id).imposter ? p.kills : "-"), (p) => p.kills],
     ["Bodies reported", (p) => p.reports, (p) => p.reports],
     ["Sabotages fixed", (p) => p.repairs, (p) => p.repairs],
-    ...(hunt ? [["Knocked out", (p) => p.knocked, (p) => p.knocked]] : [["Random events", (p) => p.events, (p) => p.events]]),
+    ...(hunt ? [["Knocked out", (p) => p.knocked, (p) => p.knocked]] : [["Random events", (p) => p.events, (p) => p.events], ["Clue scrolls", (p) => p.clues, (p) => p.clues]]),
     ["Right votes", (p) => (p.votes ? p.rightVotes + "/" + p.votes : "-"), (p) => p.rightVotes],
     ...(boss ? [["Damage to " + (boss === "jad" ? "Jad" : "KBD"), (p) => p.boss, (p) => p.boss]] : []),
   ];
@@ -2581,17 +2609,17 @@ function showVault({ you, roster }) {
     paint($("vault-view"), outfit, TURNS[vault.turn]);
     const all = vaultItems();
     $("vault-worn").replaceChildren(
-      ...["cape", "weapon", "shield"].map((slot) => {
+      ...["cape", "hat", "weapon", "shield"].map((slot) => {
         const on = all.find((one) => one.slot === slot && one.item === gear[slot]);
         const both = slot === "shield" && all.some((one) => one.item === gear.weapon && one.twoHanded);
         const row = document.createElement("li");
         const what = document.createElement("small");
         what.textContent = on ? on.name : both ? "Both hands are full" : "Nothing";
-        row.append({ cape: "Cape", weapon: "Weapon", shield: "Shield" }[slot], what);
+        row.append({ cape: "Cape", hat: "Hat", weapon: "Weapon", shield: "Shield" }[slot], what);
         return row;
       }),
     );
-    for (const [list, slots] of [["vault-weapons", ["weapon"]], ["vault-shields", ["shield"]], ["vault-capes", ["cape"]]]) {
+    for (const [list, slots] of [["vault-weapons", ["weapon"]], ["vault-shields", ["shield"]], ["vault-hats", ["hat"]], ["vault-capes", ["cape"]]]) {
       $(list).replaceChildren(
         ...all.filter(({ slot }) => slots.includes(slot)).map(({ slot, item, name, picture, locked, how, twoHanded }) => {
           const on = gear[slot] === item;
@@ -3475,6 +3503,7 @@ for (const [id, key, type = id] of [
   ["bell", "b"],
   ["trapdoor", "v"],
   ["repair", "f"],
+  ["dig", "h"],
   ["lights", "1", "sabotage"],
   ["dragon", "2", "sabotage"],
   ["teleblock", () => (game.state.race?.hunt ? "2" : "3")],

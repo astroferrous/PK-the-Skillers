@@ -1,17 +1,17 @@
 "use strict";
-// What people wield: weapons, shields, and how to put them on any outfit.
+// What people wield: weapons, shields, hats, and how to put them on any outfit.
 // progress.py says how each is unlocked.
 
 // An outfit with gear on. The same one is always the same object.
 const dressed = new Map();
 function dress(outfit, gear) {
   // A browser can still have something saved that is no longer in the game.
-  if (gear) gear = { ...gear, weapon: GEAR[gear.weapon] ? gear.weapon : null, shield: GEAR[gear.shield] ? gear.shield : null };
-  if (!gear || !(gear.weapon || gear.shield || gear.cape)) return outfit;
-  const name = JSON.stringify([outfit, gear.weapon, gear.shield, gear.cape]);
+  if (gear) gear = { ...gear, weapon: GEAR[gear.weapon] ? gear.weapon : null, shield: GEAR[gear.shield] ? gear.shield : null, hat: GEAR[gear.hat] ? gear.hat : null };
+  if (!gear || !(gear.weapon || gear.shield || gear.hat || gear.cape)) return outfit;
+  const name = JSON.stringify([outfit, gear.weapon, gear.shield, gear.hat, gear.cape]);
   if (!dressed.has(name)) {
     if (dressed.size > 500) dressed.clear();
-    dressed.set(name, { base: outfit, weapon: gear.weapon, shield: gear.shield, cape: gear.cape, toString: () => name });
+    dressed.set(name, { base: outfit, weapon: gear.weapon, shield: gear.shield, headgear: gear.hat, cape: gear.cape, toString: () => name });
   }
   return dressed.get(name);
 }
@@ -259,6 +259,31 @@ const GEAR = {
       line("#d5ddd6", [18, -1.4], [26, -1.4], 1);
     },
   },
+  pickaxe: {
+    lean: 32,
+    leanSide: 46,
+    size: 0.8,
+    icon: [10, 24, 40, 0.92],
+    draw({ shape, line }) {
+      // A dark haft, plated in pale stone like the scales of a fish
+      line("#29262b", [-10, 0], [18, 0], 3);
+      line("#4b464d", [-9, -0.8], [17, -0.8], 1);
+      shape("#a79fa6", [-12, -2], [-9, -2.4], [-8, 0], [-9, 2.4], [-12, 2]);
+      for (const a of [2, 6, 10, 14]) {
+        shape("#8d858c", [a, -2.2], [a + 3.6, -1.4], [a + 3.6, 1.4], [a, 2.2]);
+        shape("#c9c1c8", [a, -2.2], [a + 3.6, -1.4], [a + 3.6, 0], [a, 0]);
+      }
+      // A long head, curving down to a point each side
+      for (const way of [-1, 1]) {
+        const at = ([a, w]) => [a, w * way];
+        shape("#8d858c", ...[[17, 1], [18, 6], [15.5, 11], [10, 16], [18, 13], [22, 8], [23, 1]].map(at));
+        shape("#cfc7ce", ...[[20, 1], [20.5, 6], [17.5, 11], [10, 16], [18, 13], [22, 8], [23, 1]].map(at));
+        line("#6d666d", at([18, 6]), at([22, 7.5]), 1);
+      }
+      shape("#29262b", [16, -2.6], [24.5, -2.6], [24.5, 2.6], [16, 2.6]);
+      shape("#58525a", [17, -1.6], [23.5, -1.6], [23.5, 0], [17, 0]);
+    },
+  },
   antidragon: { shield: true, wide: 13, size: 1.4, icon: 1.55, draw({ block, scratch }) {
     block("#8b8b98", 0, 0, 13, 17);
     block("#e08a1c", 1, 1, 11, 15);
@@ -296,6 +321,20 @@ const GEAR = {
     area("#f3dfe3", [13, 9], [20, 6], [18.5, 11], [23, 15], [18, 15], [12, 20], [14.5, 14.5], [11, 13], [15, 12]);
     area("#17607b", [16, 10.5], [18, 12.5], [16, 14], [15, 12.5]);
   } },
+  rangerhat: {
+    // Worn, it is drawn by drawHat in characters.js.
+    hat: "ranger",
+    picture({ poly, line }) {
+      poly("#a34a16", [19, 11], [24, 4], [30, 2], [29, 6], [31, 8], [26, 10], [23, 14]);
+      line("#d9803a", 20, 12, 29, 3, 1);
+      poly("#35540f", [1, 20], [9, 13], [17, 7], [22, 7], [26, 15], [25, 21], [18, 28], [13, 24]);
+      poly("#5b861c", [9, 13], [17, 7], [22, 7], [25, 14], [16, 17]);
+      poly("#79a92c", [11, 12.5], [17, 8], [21, 8], [17, 12]);
+      poly("#4a7016", [1, 20], [14, 16], [25, 14], [25, 21], [18, 28], [13, 23]);
+      line("#79a92c", 2, 19.5, 14, 16.5, 1);
+      line("#263d0a", 14, 23, 24, 16, 1);
+    },
+  },
 };
 
 // A weapon in a hand at x, y. way: 1 with outwards to the right, -1 to the left.

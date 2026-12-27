@@ -134,6 +134,11 @@
           <span id="task-bar" class="bar" role="img"><i></i></span>
           <p id="race-health" hidden></p>
           <ul id="task-list"></ul>
+          <div id="clue" hidden>
+            <h3 id="clue-title"></h3>
+            <p id="clue-text"></p>
+            <canvas id="clue-map" role="img" aria-label="A piece of the map, with an X on it" hidden></canvas>
+          </div>
         </div>
         <button id="start" type="button">Start game</button>
         <p id="waiting"></p>
@@ -189,6 +194,7 @@
         </div>
         <button id="use" type="button" hidden></button>
         <button id="race-act" type="button" hidden></button>
+        <button id="dig" type="button" hidden>Dig (H)</button>
         <button id="table" type="button" hidden>Study the map (T)</button>
         <button id="bank" type="button" hidden>Use the bank (T)</button>
         <button id="orb" type="button" hidden>Look into the magic ball (T)</button>
@@ -255,6 +261,8 @@
           <div id="vault-weapons" class="slots"></div>
           <h3>Shields</h3>
           <div id="vault-shields" class="slots"></div>
+          <h3>Hats</h3>
+          <div id="vault-hats" class="slots"></div>
           <h3>Capes</h3>
           <div id="vault-capes" class="slots"></div>
         </div>

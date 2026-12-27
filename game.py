@@ -12,6 +12,7 @@ from pathlib import Path
 
 import barrows
 import boss
+import clues
 import progress
 from barrows import Hunt, Race
 from boss import Boss, Jad
@@ -386,6 +387,7 @@ class Player:
     tasks: list = field(default_factory=list)  # Their task list
     parts_done: Counter = field(default_factory=Counter)  # Parts finished, by task
     task: object = None  # The task window that is open
+    clue: object = None  # Their clue scroll, from clues.py
     stats: Counter = field(default_factory=Counter)  # For the summary at the end
     inbox: list = field(default_factory=list)  # Chat to send with the next state
     bot: object = None  # Their mind, from bots.py, if nobody is playing them
@@ -788,6 +790,7 @@ class Lobby:
             p.parts_done = Counter()
             p.stats = Counter()
             p.prayer, p.jad_hits = None, 0
+            p.clue = None
         self.play_ticks = 0
         self.boss = None
         self.boss_kind = self.next_boss()
@@ -908,7 +911,7 @@ class Lobby:
         self._end_sabotage()
         self._end_teleblock()
         for p in self.players.values():
-            p.visitor = None
+            p.visitor = p.clue = None
             self._stand_still(p)
             if winner == "imposters" and p.imposter:
                 self._achieve(p, "wins")
@@ -1088,6 +1091,48 @@ class Lobby:
         self._stand_still(player)
         player.emote = kind
         player.emote_at = self.tick_count
+        if player.clue and self.phase == "play" and player.clue.act(kind, player.tile):
+            self._next_clue(player)
+
+    # ----- Clue scrolls -----
+
+    def _find_clue(self, player, where):
+        """Now and then there is a clue scroll. Not in the Barrows, where everyone has a route to follow."""
+        if player.bot or player.clue or self.crypts or self.phase != "play" or random.random() >= clues.FOUND:
+            return
+        player.clue = clues.Clue(self.map)
+        player.inbox.append({"name": None, "text": f"You find a clue scroll {where}! Read it under your tasks.", "ghost": False})
+
+    def can_dig(self, player):
+        return bool(self.phase == "play" and player.clue and player.clue.view()["dig"] and not player.task and not player.visitor)
+
+    def dig(self, player):
+        """Dig for the next step of a clue scroll, which takes a moment. Moving cuts it short."""
+        if self.can_dig(player) and player.emote != "dig":
+            self._stand_still(player)
+            player.emote, player.emote_at = "dig", self.tick_count
+
+    def _dug(self, player):
+        if player.clue and player.clue.dig(player.tile):
+            self._next_clue(player)
+        else:
+            player.inbox.append({"name": None, "text": "Nothing interesting happens.", "ghost": False})
+
+    def _next_clue(self, player):
+        """They have done one step, which was perhaps the last."""
+        if not player.clue.finished:
+            player.inbox.append({"name": None, "text": "You found the next step of your clue scroll!", "ghost": False})
+            return
+        player.clue = None
+        player.stats["clues"] += 1
+        self._achieve(player, "clues")
+        self._refresh(player)
+        player.energised = ENERGISED
+        rare, junk = clues.open_casket()
+        text = f"You open the casket and find a {clues.RARES[rare]}!!" if rare else f"You open the casket and find {junk}"
+        player.inbox.append({"name": None, "text": text + ("" if text[-1] in "!?" else ".") + " You feel full of energy.", "ghost": False})
+        if rare:
+            self._achieve(player, rare)
 
     def can_see(self, player, other):
         if other is player or self.phase in ("lobby", "over") or not player.alive:
@@ -1153,6 +1198,7 @@ class Lobby:
         self.bodies.append(Body(victim.id, victim.name, *victim.tile, killer=player.id))
         player.stats["kills"] += 1
         self._achieve(player, "kills")
+        self._find_clue(player, f"on {victim.name}")
         if self._from_behind(player, victim):
             self._achieve(player, "backstabs")
         if self.teleblock and self.teleblock == (self.hunt.crypt(victim) if self.hunt else self.map.room_at(*victim.tile)):
@@ -1588,6 +1634,7 @@ class Lobby:
                 player.inbox.append({"name": None, "text": text, "ghost": False})
                 return
             player.parts_done[TASK_OF[kind]] += 1
+            self._find_clue(player, "as you finish")
             player.thirsty = True
             if player.bot:
                 self._check_winner()
@@ -1769,6 +1816,8 @@ class Lobby:
                 elif max(abs(player.visitor_tile[0] - player.x), abs(player.visitor_tile[1] - player.y)) > 1:
                     player.visitor_tile = player.tile  # You took a trapdoor.
                 self._entertain(player)
+            if player.emote == "dig" and self.tick_count - player.emote_at == clues.DIG_LENGTH - 1:
+                self._dug(player)
             player.energised = max(0, player.energised - 1)
             player.trapdoor_wait = max(0, player.trapdoor_wait - 1)
             player.freeze_wait = max(0, player.freeze_wait - 1)
@@ -1791,7 +1840,7 @@ class Lobby:
             for player in self.players.values():
                 player.stats["tiles"] += len(player.steps)
                 # Neither walking nor working. Nobody expects it of the dead.
-                busy = player.steps or player.task or player.at_table or player.at_orb or player.visitor or player.frozen or player.fighting
+                busy = player.steps or player.task or player.at_table or player.at_orb or player.visitor or player.frozen or player.fighting or player.emote == "dig"
                 player.stats["wasted"] += player.alive and not busy
             self.bell_wait = max(0, self.bell_wait - 1)
             if self.teleblock:
@@ -1883,7 +1932,7 @@ class Lobby:
             # As people are drawn, sideways unless they go straight up or down
             player.facing = ((bx > ax) - (bx < ax), 0) if bx != ax else (0, (by > ay) - (by < ay))
             player.x, player.y = player.steps[-1]
-        if player.steps or self.tick_count - player.emote_at >= {"barrage": CAST_LENGTH, **dict.fromkeys(SPECS, SPEC_LENGTH)}.get(player.emote, EMOTE_LENGTH):
+        if player.steps or self.tick_count - player.emote_at >= {"barrage": CAST_LENGTH, "dig": clues.DIG_LENGTH, **dict.fromkeys(SPECS, SPEC_LENGTH)}.get(player.emote, EMOTE_LENGTH):
             player.emote = None
         endless = self.settings["imposterEnergy" if player.imposter else "energy"] and self.phase == "play"
         if endless or not player.alive:
@@ -2035,6 +2084,8 @@ class Lobby:
                 if playing
                 else [],
                 "station": station,
+                "clue": player.clue.view() if player.clue else None,
+                "canDig": self.can_dig(player),
                 "task": player.task.view() if player.task else None,
                 "visitor": {**player.visitor.view(), "won": player.visitor.won, "seconds": seconds(player.visitor.left)}
                 if player.visitor
@@ -2084,7 +2135,7 @@ class Lobby:
     def _summary(self):
         """How everyone's game went. Only for when it is over, as it gives roles away."""
         race = self.crypts.summary() if self.crypts else {}
-        names = ("tiles", "wasted", "kills", "repairs", "reports", "votes", "rightVotes", "events", "boss")
+        names = ("tiles", "wasted", "kills", "repairs", "reports", "votes", "rightVotes", "events", "boss", "clues")
         return {
             "seconds": round(self.play_ticks * TICK_SECONDS),
             "boss": self.boss_kind if self.boss_came else None,

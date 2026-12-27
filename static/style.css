@@ -1083,6 +1083,27 @@ select {
 #task-list .done {
   color: #a5ee85;
 }
+#clue {
+  margin-top: 8px;
+  padding: 6px 8px;
+  color: #2c1d0c;
+  text-shadow: none;
+  background: #d8c290;
+  border: 2px solid;
+  border-color: #f0e0b4 #8a6d3a #8a6d3a #f0e0b4;
+}
+#clue h3 {
+  margin: 0 0 2px;
+  color: #7a1f10;
+  text-shadow: none;
+}
+#clue-map {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  border: 1px solid #5b4320;
+  image-rendering: pixelated;
+}
 #task-bar i {
   background: #5fd13a;
 }

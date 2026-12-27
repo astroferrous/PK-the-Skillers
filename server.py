@@ -240,6 +240,8 @@ async def handle(client, app, message):
         lobby.answer_visitor(player, message.get("choice"))
     elif kind == "door":
         lobby.answer_door(player, message.get("choice"))
+    elif kind == "dig":
+        lobby.dig(player)
     elif kind == "vote":
         lobby.vote(player, message.get("id"))
     elif kind == "chat":

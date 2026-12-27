@@ -88,6 +88,8 @@ const POSES = {
   chop: (t) => ({ arms: t < 0.5 ? [[2, 15, 5, 6], [2, 15, 5, 6]] : [[3, 26, 13, 29], [3, 26, 13, 29]], bob: t < 0.5 ? 0 : 1 }),
   juggle: (t) => ({ arms: [[3, 26, 8, 25 + 3 * wave2(t, 2)], [3, 26, 8, 25 - 3 * wave2(t, 2)]] }),
   barrage: () => ({ arms: [[1, 21, 7, 13], [1, 21, 7, 13]] }), // Not one anybody can pick
+  // Nor this: digging, for a clue scroll
+  dig: (t) => ({ arms: t < 0.5 ? [[3, 25, 11, 25], [3, 26, 13, 31]] : [[3, 23, 11, 20], [3, 25, 13, 26]], bob: t < 0.5 ? 2 : 0, head: [0, t < 0.5 ? 2 : 0], over: true }),
   // Nor this: one claw, then the other, then both twice, towards where they face
   claws(t, dir) {
     const [high, low] = [[1, 13, 6, 5], dir === "up" ? [-0.5, 24, -1, 31] : [3, 25, 14, 30]]; // Not over their own back
@@ -195,13 +197,15 @@ function withRight(dir, main, reach, more) {
   const pair = (one, other) => (i ? [other, one] : [one, other]);
   return { dir, arms: pair(main, REST), reach: pair(reach, [[1, 7], [2, 14]]), over: true, ...more };
 }
-const POSE_SPEED = { bow: 0.4, think: 0.6, spin: 1.6, flip: 1.2, pray: 0.5, sneak: 0.6, sway: 0.6, dance: 1.2, drink: 0.6 }; // Goes a second
+const POSE_SPEED = { bow: 0.4, think: 0.6, spin: 1.6, flip: 1.2, pray: 0.5, sneak: 0.6, sway: 0.6, dance: 1.2, dig: 1.1, drink: 0.6 }; // Goes a second
 
 const poseName = (outfit, kind) => (kind === "cape" ? (capeOf(outfit)?.pose ?? "cheer") : kind);
 
 // Someone doing an emote, seconds after it began, with how far up they are
 const FRAMES = 12;
 function emoting(outfit, kind, seconds, dir) {
+  // It takes both hands to dig.
+  if (kind === "dig" && outfit.base !== undefined) outfit = dress(outfit.base, { weapon: null, shield: null, hat: outfit.headgear, cape: outfit.cape });
   const name = poseName(outfit, kind);
   const spec = name in SPEC_HITS; // Only once through, and in finer steps
   const frame = spec ? Math.floor(Math.min(0.99, seconds / SPEC_SECONDS) * 50) : Math.floor(((seconds * (POSE_SPEED[name] ?? 1)) % 1) * FRAMES);
@@ -221,6 +225,19 @@ function drawAround(c, outfit, kind, seconds, x, y, size) {
       const turn = i * 2.4 + seconds * 3;
       at(i % 2 ? "#e8faff" : "#7fd0f5", (i % 2 ? 7 : 25) + Math.cos(turn) * (9 - out * 7), 13 + Math.sin(turn) * (9 - out * 7), 2, 2);
     }
+  } else if (kind === "dig") {
+    // A spade, going in and coming up with earth
+    const down = loop(1 / 1.1) < 0.5 ? 6 : 0;
+    line("#000", x + 16 * size, y + (17 + down) * size, x + 16 * size, y + (38 + down) * size, 4 * size);
+    line("#96673a", x + 16 * size, y + (18 + down) * size, x + 16 * size, y + (37 + down) * size, 2 * size);
+    at("#000", 11, 15 + down, 10, 4), at("#96673a", 12, 16 + down, 8, 2);
+    at("#000", 11, 35 + down, 10, down ? 6 : 11);
+    at("#8b8b98", 12, 36 + down, 8, down ? 4 : 9), at("#dfe3e8", 12, 36 + down, 2, down ? 4 : 8);
+    for (let i = 0; i < 7; i++) {
+      const up = loop(1 / 1.1, 0.5 + i * 0.02);
+      at(i % 2 ? "#6b4a2a" : "#4a3219", 16 + (i - 3) * (2 + up * 5), 44 - Math.sin(up * Math.PI) * (10 + (i % 3) * 5), 3, 3);
+    }
+    at("#4a3219", 6, 45, 20, 3), at("#6b4a2a", 9, 44, 14, 2);
   } else if (kind === "cry") {
     for (const [a, o] of [[9, 0], [21, 0.5]]) at("#8fd3ff", a, 14 + loop(0.7, o) * 24, 3, 4), at("#ffffff", a, 14 + loop(0.7, o) * 24, 1, 1);
   } else if (kind === "angry") {

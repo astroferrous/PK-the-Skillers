@@ -20,7 +20,7 @@ SKILLS = [
 SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not named after their skill
 TASKS_FOR_CAPE = 3
 # Counted after the skills. New ones go last, so that everyone keeps their old counts.
-STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries"]
+STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe"]
 WINS = len(SKILLS)  # Where the wins as a PKer are
 WINS_FOR_CAPE = 1
 # What can be wielded from the bank, by the count of which stat unlocks it. The
@@ -37,9 +37,11 @@ ITEMS = {
     "shadow": {"name": "Tumeken's shadow", "slot": "weapon", "stat": "megas", "needed": 1, "how": "Enter a secret code under Skill progress", "twoHanded": True},
     "twistedbow": {"name": "Twisted bow", "slot": "weapon", "stat": "megas", "needed": 1, "how": "Enter a secret code under Skill progress", "twoHanded": True},
     "greataxe": {"name": "Dharok's greataxe", "slot": "weapon", "stat": "barrows", "needed": 1, "how": "Survive a Barrows PKers game", "twoHanded": True},
+    "pickaxe": {"name": "3rd age pickaxe", "slot": "weapon", "stat": "pickaxe", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
     "antidragon": {"name": "Anti-dragon shield", "slot": "shield", "stat": "burned", "needed": 1, "how": "Get burned by the dragon as a skiller"},
     "defender": {"name": "Dragon defender", "slot": "shield", "stat": "survived", "needed": 1, "how": "Survive a game"},
     "elysian": {"name": "Elysian spirit shield", "slot": "shield", "stat": "survived", "needed": 3, "how": "Survive 3 games"},
+    "rangerhat": {"name": "Ranger hat", "slot": "hat", "stat": "rangerhat", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
 }  # fmt: skip
 MAX_CAPE = len(SKILLS) + 1
 # A salt and hash of the admin code, which unlocks everything. The code itself is
@@ -136,7 +138,7 @@ def unlock_all(counts):
     needed = [TASKS_FOR_CAPE] * len(SKILLS)
     for stat in STATS:
         takes = [item["needed"] for item in ITEMS.values() if item["stat"] == stat]
-        needed.append(max(takes + {"wins": [WINS_FOR_CAPE], "diaries": [1]}.get(stat, [])))
+        needed.append(max(takes + {"wins": [WINS_FOR_CAPE], "diaries": [1]}.get(stat, []), default=0))
     counts[:] = [max(pair) for pair in zip(counts, needed)]
 
 
@@ -156,13 +158,13 @@ def may_wield(counts, slot, item):
     if slot == "cape":
         return type(item) is int and 0 <= item <= QUEST_CAPE and may_wear(counts, item)
     if item is None:
-        return slot in ("weapon", "shield")
+        return slot in ("weapon", "shield", "hat")
     kind = ITEMS.get(item) if type(item) is str else None
     return bool(kind) and kind["slot"] == slot and counts[WINS + STATS.index(kind["stat"])] >= kind["needed"]
 
 
 def bare():
-    return {"weapon": None, "shield": None, "cape": 0}
+    return {"weapon": None, "shield": None, "hat": None, "cape": 0}
 
 
 def wield(gear, slot, item):
