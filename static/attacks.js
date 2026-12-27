@@ -3,10 +3,10 @@
 // or that has none there: how they stand for it, and what is drawn around it.
 
 const BASICS = { dds: "stab", claws: "rake", voidwaker: "hack", godsword: "heave", whip: "flick", scimitar: "slice", greataxe: "cleave", pickaxe: "peck", staff: "cast", maul: "pound", warhammer: "clobber", zaryte: "bolt", dinhs: "shove", dragonaxe: "hew", harpoon: "jab", darkbow: "loose", shortbow: "nip", fang: "pierce" };
-const BASIC_HITS = { stab: [0.3], rake: [0.32], hack: [0.34], heave: [0.42], flick: [0.4], slice: [0.3], cleave: [0.46], peck: [0.36], cast: [0.62], pound: [0.46], clobber: [0.38], bolt: [0.54], shove: [0.34], hew: [0.36], jab: [0.3], loose: [0.64], nip: [0.42], pierce: [0.3] };
+const BASIC_HITS = { stab: [0.3], rake: [0.32], hack: [0.34], heave: [0.42], flick: [0.4], slice: [0.3], cleave: [0.46], peck: [0.36], cast: [0.62], pound: [0.38], clobber: [0.38], bolt: [0.54], shove: [0.34], hew: [0.36], jab: [0.3], loose: [0.64], nip: [0.42], pierce: [0.3] };
 const MOVES = { ...SPEC_HITS, ...BASIC_HITS };
 // When each starts and finishes its swing, out of 1
-const SWINGS = { stab: [0.2, 0.3], rake: [0.18, 0.32], hack: [0.2, 0.36], heave: [0.26, 0.44], slice: [0.18, 0.34], cleave: [0.32, 0.48], peck: [0.24, 0.38], cast: [0.3, 0.36], pound: [0.32, 0.47], clobber: [0.22, 0.39], shove: [0.2, 0.34], hew: [0.22, 0.38], jab: [0.2, 0.3], pierce: [0.2, 0.3], fang: [0.34, 0.45], maul: [0.14, 0.27], warhammer: [0.38, 0.52], dinhs: [0.32, 0.46] };
+const SWINGS = { stab: [0.2, 0.3], rake: [0.18, 0.32], hack: [0.2, 0.36], heave: [0.26, 0.44], slice: [0.18, 0.34], cleave: [0.32, 0.48], peck: [0.24, 0.38], cast: [0.3, 0.36], clobber: [0.22, 0.39], shove: [0.2, 0.34], hew: [0.22, 0.38], jab: [0.2, 0.3], pierce: [0.2, 0.3], fang: [0.34, 0.45], warhammer: [0.38, 0.52], dinhs: [0.32, 0.46] };
 SHOT.cast = 0.36;
 SHOT.bolt = 0.36;
 SHOT.loose = 0.42;
@@ -31,6 +31,41 @@ function swingPose(kind, t, dir, { up, front, side, lean, other, bob = 2, lift =
     pose.arms[i] = between([4, 22, 25, 14], [3, 25, 20, 28], dir === "up" ? 1 - u : u);
     pose.reach[i] = between([[0, -4], [3, -10]], [[4, 5], [9, 7]], u);
   }
+  return pose;
+}
+// When each sweep of the granite maul starts and finishes. It hits halfway, as it passes them.
+const SWEEPS = { pound: [[0.28, 0.48]], maul: [[0.14, 0.3], [0.36, 0.52]] };
+// How far round it is, from 0 on their right to 1 on their left
+function sweptBy(kind, t) {
+  return SWEEPS[kind].reduce((at, [from, to], i) => {
+    const u = Math.max(0, Math.min(1, (t - from) / (to - from)));
+    return at + (i % 2 ? -1 : 1) * u * u * (3 - 2 * u);
+  }, 0);
+}
+// Which way across the screen something held out level points then: right and
+// down, each up to 1. The ground is seen at a slant, so less up and down.
+function levelOut(dir, u) {
+  const facing = { right: 0, left: 0, down: 90, up: 270 }[dir] ?? 90; // Left is right in a mirror.
+  const turn = ((facing + 110 - 220 * u) * Math.PI) / 180;
+  return [Math.cos(turn), Math.sin(turn) * 0.55 - 0.12];
+}
+function sweep(kind, t, dir) {
+  if (t < 0.05 || t > 0.74) return withRight(dir, [2, 25, 5, 30], [[2, 6], [5, 11]], {});
+  const u = sweptBy(kind, t);
+  const [right, down] = levelOut(dir, u);
+  const way = dir === "down" ? -1 : 1;
+  const along = (...stops) => (u < 0.5 ? between(stops[0], stops[1], u * 2) : between(stops[1], stops[2], u * 2 - 1));
+  const main = dir === "up" ? along([-0.5, 22, -1, 27], [2, 18, 9, 17], [3, 20, 15, 20]) : along([1, 23, 2, 27], [3, 25, 12, 29], [4, 24, 18, 26]);
+  const reach = along([[0, 6], [3, 10]], [[6, 4], [12, 7]], [[5, 3], [10, 4]]);
+  const pose = withRight(dir, main, reach, {
+    lean: (Math.atan2(right * way, -down) * 180) / Math.PI,
+    long: Math.max(0.5, Math.hypot(right, down)),
+    bob: 1 + Math.round(Math.sin(Math.PI * u)),
+  });
+  // The other hand is on the haft too.
+  const i = dir === "up" || dir === "left" ? 0 : 1;
+  pose.arms[i] = [3, main[1], 24 - main[2], main[3] + 1];
+  pose.reach[i] = [[4, 5], [reach[1][0] - 3, reach[1][1] + 1]];
   return pose;
 }
 // Facing away, it comes up and over instead, so as to end on whoever is ahead.
@@ -65,10 +100,11 @@ Object.assign(POSES, {
   cast: (t, dir) => swingPose("cast", t, dir, { up: [[2, 20, 5, 15], [2, 14, 6, 8]], front: [[2, 21, 5, 17], [3, 24, 10, 28]], side: [[[2, 2], [5, -4]], [[7, 0], [13, 0]]], lean: { up: [4, 10], down: [4, 165], side: [4, 70] }, lift: 2 }),
   flick: (t, dir) => POSES.whip(t, dir),
   bolt: (t, dir) => POSES.zaryte(t + SHOT.zaryte - SHOT.bolt, dir),
-  pound: (t, dir) => swingPose("pound", t, dir, { ...OVERHEAD, lean: { up: [120, 0], down: [-25, 190], side: [-50, 112] }, other: true, lift: 3, bob: 4 }),
+  // The granite maul: one wide sweep from side to side, and as its special attack
+  // two back to back, there and straight back again
+  pound: (t, dir) => sweep("pound", t, dir),
+  maul: (t, dir) => sweep("maul", t, dir),
   clobber: (t, dir) => swingPose("clobber", t, dir, { ...OVERHEAD, lean: { up: [110, 0], down: [-18, 188], side: [-45, 104] }, bob: 3 }),
-  // The maul's special attack: up and down before anyone can blink, with both feet off the ground
-  maul: (t, dir) => swingPose("maul", t, dir, { ...OVERHEAD, lean: { up: [150, -4], down: [-60, 196], side: [-85, 118] }, other: true, lift: 9, bob: 5 }),
   // The warhammer's: whirled right round overhead first, then brought down
   warhammer(t, dir) {
     if (t < 0.05 || t > 0.76) return withRight(dir, [2, 25, 5, 30], [[2, 6], [5, 11]], {});
@@ -94,9 +130,7 @@ Object.assign(POSES, {
 // What the blade leaves in the air: how wide, how thick, its colours, and
 // whether it comes down from overhead or goes across
 const TRAILS = {
-  pound: { out: 40, thick: 13, colors: ["#4a4a46", "#a9a9a3", "#f0f0ea"] },
   clobber: { out: 36, thick: 11, colors: ["#6e0f08", "#d1301c", "#ffd9cc"] },
-  maul: { out: 44, thick: 18, colors: ["#3c3c39", "#c6c6c0", "#ffffff"] },
   warhammer: { out: 40, thick: 15, colors: ["#7d1209", "#ff5a36", "#ffe9b0"] },
   hack: { out: 37, thick: 8, colors: ["#5c1784", "#c04dff", "#ffe6ff"] },
   slice: { out: 36, thick: 7, colors: ["#6a6a76", "#d8dce6", "#ffffff"], across: true },
@@ -107,7 +141,7 @@ const TRAILS = {
 };
 function drawBasic(c, kind, seconds, x, y, size, dir) {
   if (kind === "rake") drawRake(c, seconds, x, y, size, dir);
-  if (kind === "maul") drawQuake(c, seconds, x, y, size, dir);
+  if (kind in SWEEPS) drawSweeps(c, kind, seconds, x, y, size, dir);
   if (kind === "warhammer") drawShatter(c, seconds, x, y, size, dir);
   if (kind === "dinhs") drawBash(c, seconds, x, y, size);
   if (kind === "shove") drawShove(c, seconds, x, y, size, dir);
@@ -148,7 +182,7 @@ function drawBasic(c, kind, seconds, x, y, size, dir) {
   });
   // Dust off the ground for the axe, and sparks off the pickaxe
   const since = (t - SWINGS[kind][1]) / 0.24;
-  if (["cleave", "peck", "pound", "clobber", "hew"].includes(kind) && since >= 0 && since < 1) {
+  if (["cleave", "peck", "clobber", "hew"].includes(kind) && since >= 0 && since < 1) {
     const [dx, dy] = { left: [-34, 38], right: [34, 38], up: [6, -12], down: [-4, 52] }[dir] ?? [-4, 52];
     c.globalAlpha = see * (1 - since);
     for (let i = 0; i < 12; i++) {
@@ -279,44 +313,59 @@ function drawIceBolt(c, seconds, x, y, tx, ty, size, dir) {
 
 // Where a blow lands, in the picture's own pixels, by the way they face
 const STRUCK = { left: [-16, 30], right: [48, 30], up: [16, -2], down: [16, 62] };
-// The maul: the ground cracks open under them, and stones fly
-function drawQuake(c, seconds, x, y, size, dir) {
-  const { line, box, oval } = pen(c);
-  const age = (seconds / SPEC_SECONDS - SPEC_HITS.maul[0]) / 0.5;
-  if (age < 0 || age >= 1) return;
-  const [a, b] = STRUCK[dir] ?? STRUCK.down;
-  const low = dir === "left" || dir === "right" ? 15 : dir === "up" ? -6 : 0;
-  const at = (dx, dy) => [x + (a + dx) * size, y + (b + low + dy) * size];
+// The maul: the air it sweeps aside, then a crack of stone on whoever it meets
+function drawSweeps(c, kind, seconds, x, y, size, dir) {
+  const { poly, box, line } = pen(c);
+  const t = seconds / SPEC_SECONDS;
   const see = c.globalAlpha;
-  const random = numbers(7);
-  const grown = Math.min(1, age * 5);
-  c.globalAlpha = see * (1 - age) ** 0.7;
-  for (let i = 0; i < 9; i++) {
-    // Each crack in three jagged parts
-    const turn = (i / 9) * 2 * Math.PI + 0.3;
-    let from = [0, 0];
-    for (let k = 1; k < 4; k++) {
-      const far = k * 7 * grown;
-      const off = turn + (random(100) / 100 - 0.5) * 0.7;
-      const to = [Math.cos(off) * far, Math.sin(off) * far * 0.45];
-      line("#1c1712", ...at(...from), ...at(...to), (4 - k) * size);
-      from = to;
+  const hard = kind === "maul";
+  const mirror = dir === "left" ? -1 : 1;
+  const point = (u, r) => {
+    const [right, down] = levelOut(dir, u);
+    return [x + (16 + right * mirror * r) * size, y + (27 + down * r) * size];
+  };
+  SWEEPS[kind].forEach(([from, to], i) => {
+    const swept = Math.abs(sweptBy(kind, Math.min(t, to)) - (i % 2));
+    const fade = t < from ? 0 : 1 - Math.max(0, t - to) / 0.12;
+    if (swept > 0 && fade > 0) {
+      const steps = 24;
+      (hard ? ["#4a4a46", "#c6c6c0", "#ffffff"] : ["#4a4a46", "#a9a9a3", "#f0f0ea"]).forEach((color, k) => {
+        const thick = (hard ? 15 : 11) * [1, 0.6, 0.25][k];
+        const wide = (n) => thick * Math.sin(Math.PI * Math.min(1, (n / swept) * 0.92));
+        for (let s = 0; s < steps * swept; s++) {
+          const [n, m] = [s / steps, Math.min(swept, (s + 1) / steps)];
+          const [a, b] = i % 2 ? [1 - n, 1 - m] : [n, m];
+          c.globalAlpha = see * fade * (0.1 + 0.7 * (n / swept));
+          poly(color, point(a, 38), point(b, 38), point(b, 38 - wide(m)), point(a, 38 - wide(n)));
+        }
+      });
     }
-  }
-  if (age < 0.25) {
-    c.globalAlpha = see * (1 - age * 4);
-    const r = 8 + age * 70;
-    const [px, py] = at(0, 0);
-    oval("#fff6dc", px - r * size, py - r * 0.45 * size, 2 * r * size, 0.9 * r * size);
-  }
-  c.globalAlpha = see * (1 - age);
-  for (let i = 0; i < 18; i++) {
-    const out = Math.cos(i * 2.4) * (6 + age * 34);
-    const up = Math.sin(Math.min(1, age * 1.3) * Math.PI) * (12 + (i % 5) * 8);
-    const big = 2 + (i % 3);
-    box("#2a2a28", ...at(out - 0.7, -up - 0.7), (big + 1.4) * size, (big + 1.4) * size);
-    box(["#a9a9a3", "#7a7a75", "#c9b48a"][i % 3], ...at(out, -up), big * size, big * size);
-  }
+    const age = (t - MOVES[kind][i]) / (hard ? 0.3 : 0.22);
+    if (age < 0 || age >= 1) return;
+    // A flash where it lands, and chips knocked on in the way it was going
+    const [a, b] = STRUCK[dir] ?? STRUCK.down;
+    const [px, py] = [x + a * size, y + b * size];
+    const on = { right: [0, -1], left: [0, -1], up: [-1, 0], down: [1, 0] }[dir] ?? [1, 0];
+    const push = i % 2 ? -1 : 1;
+    if (age < 0.4) {
+      c.globalAlpha = see * (1 - age / 0.4);
+      for (let k = 0; k < 8; k++) {
+        const turn = (k * Math.PI) / 4 + 0.2;
+        const [near, far] = [3 + age * 14, (hard ? 9 : 6) + age * (hard ? 34 : 22)];
+        line(k % 2 ? "#ffffff" : "#c6c6c0", px + Math.cos(turn) * near * size, py + Math.sin(turn) * near * size, px + Math.cos(turn) * far * size, py + Math.sin(turn) * far * size, (hard ? 2.2 : 1.5) * size);
+      }
+    }
+    c.globalAlpha = see * (1 - age);
+    for (let k = 0; k < (hard ? 12 : 6); k++) {
+      const spread = Math.cos(k * 2.4) * (4 + age * 14);
+      const flown = age * (10 + (k % 4) * 6) * push;
+      const up = Math.sin(Math.min(1, age * 1.2) * Math.PI) * (5 + (k % 5) * 4);
+      const big = 2 + (k % 2);
+      const [cx, cy] = [px + (spread + on[0] * flown) * size, py + (on[1] * flown * 0.5 - up) * size];
+      box("#2a2a28", cx - 0.7 * size, cy - 0.7 * size, (big + 1.4) * size, (big + 1.4) * size);
+      box(["#a9a9a3", "#7a7a75", "#d8d8d2"][k % 3], cx, cy, big * size, big * size);
+    }
+  });
   c.globalAlpha = see;
 }
 // The warhammer: sparks drawn to it as it whirls, then armour flying to pieces

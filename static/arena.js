@@ -203,11 +203,11 @@ function showArena({ arena, phase, you, roster }) {
   $("eat").title = mine.sharks ? "Eat a shark (" + SHARK_KEY + ")" : "No sharks left";
   $("eat").setAttribute("aria-label", mine.sharks ? "Eat a shark, " + mine.sharks + " left" : "No sharks left");
   $("special").disabled = !mine.canSpecial || mine.special < mine.cost;
-  $("special").setAttribute("aria-pressed", String(mine.armed > 0));
+  $("special").setAttribute("aria-pressed", String(mine.armed));
   $("special").style.setProperty("--full", mine.special + "%");
   const hint = document.createElement("small");
   hint.textContent = "(Space)";
-  $("special").replaceChildren(...(mine.canSpecial ? [(mine.armed > 1 ? "2 specs " : "Special ") + mine.special + "%", hint] : ["No special"]));
+  $("special").replaceChildren(...(mine.canSpecial ? ["Special " + mine.special + "%", hint] : ["No special"]));
   $("fight-time").textContent = Math.floor(arena.seconds / 60) + ":" + String(arena.seconds % 60).padStart(2, "0");
 }
 

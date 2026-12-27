@@ -404,7 +404,6 @@ class Player:
     sparring: tuple | None = None  # The dummy they are hitting
     spar_special: bool = False  # Whether the next blow is a special attack
     spar_ready: int = 0  # The tick from which they can strike again
-    twice: bool = False  # Whether they asked for two of the maul's special attacks in the lobby, which land together
     steps: list = field(default_factory=list)  # Tiles crossed in the last tick
     running: bool = True
     energy: float = MAX_ENERGY
@@ -514,7 +513,7 @@ SCYTHE_HITS = (50, 25, 12)  # Each half as hard as the one before
 # The hardest that each special attack can hit, as on a dummy. The staff's is ice barrage.
 MOST = {
     "dds": [48, 48], "voidwaker": [105], "godsword": [85], "shadow": [75], "twistedbow": [90], "bowfa": [66], "blowpipe": [40], "trident": [45],
-    "whip": [50], "scimitar": [47], "maul": [55], "warhammer": [75], "zaryte": [55], "dinhs": [40], "claws": [48, 24, 12, 13], "scythe": [*SCYTHE_HITS], "staff": [30],
+    "whip": [50], "scimitar": [47], "maul": [55, 55], "warhammer": [75], "zaryte": [55], "dinhs": [40], "claws": [48, 24, 12, 13], "scythe": [*SCYTHE_HITS], "staff": [30],
     "darkbow": [48, 48], "shortbow": [32, 32], "fang": [50],
 }  # fmt: skip
 # The weapons with a special attack for fun, and how hard each hits. How they
@@ -526,7 +525,7 @@ SPECS = {
     "godsword": lambda: [random.randint(10, 85) if random.random() < 0.85 else 0],
     "whip": lambda: [random.randint(1, 50) if random.random() < 0.85 else 0],
     "scimitar": lambda: [random.randint(1, 47) if random.random() < 0.85 else 0],
-    "maul": lambda: [random.randint(10, 55) if random.random() < 0.85 else 0],
+    "maul": lambda: [random.randint(10, 55) if random.random() < 0.85 else 0 for _ in range(2)],
     "warhammer": lambda: [random.randint(15, 75) if random.random() < 0.85 else 0],
     "zaryte": lambda: [random.randint(25, 55)],  # Which never misses either
     "dinhs": lambda: [random.randint(10, 40) if random.random() < 0.85 else 0],
@@ -1182,8 +1181,6 @@ class Lobby:
         """
         if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool", "orb", "bank", "boss", "dummy", "dummySpec", *RACE_ACTIONS, "look"):
             return
-        waiting = player.errand == ("dummySpec", (x, y)) or (player.sparring == (x, y) and player.spar_special)
-        player.twice = action == "dummySpec" and waiting and player.gear["weapon"] == "maul"
         self.walk(player, x, y)
         if player.goal is not None:
             player.errand = (action, player.goal)
@@ -1237,7 +1234,6 @@ class Lobby:
         """Run up to someone, or near enough, and use a special attack, in the lobby. It does nothing to them."""
         if self.phase != "lobby" or player.gear["weapon"] not in SPECS:
             return
-        player.twice = player.gear["weapon"] == "maul" and player.specing is not None and player.specing == target_id
         self.follow(player, target_id)
         if player.following is not None and player.following == target_id:
             player.specing = target_id
@@ -1296,7 +1292,7 @@ class Lobby:
             weapon = arena.WEAPONS.get(item, arena.FISTS)
             special, player.spar_special = player.spar_special, False
             if special:  # Always as hard as it can be
-                hits = MOST[item] * (2 if at_once and player.twice else 1)
+                hits = MOST[item]
                 best = [hit >= 10 for hit in hits]
             else:
                 hits = [weapon.hit()]
@@ -1337,7 +1333,7 @@ class Lobby:
             if dx or dy:
                 player.facing = ((dx > 0) - (dx < 0), 0) if abs(dx) >= abs(dy) else (0, (dy > 0) - (dy < 0))
             player.emote, player.emote_at = weapon, self.tick_count
-            hits = [hit for _ in range(2 if weapon == "maul" and player.twice else 1) for hit in SPECS[weapon]()]
+            hits = SPECS[weapon]()
             self.specs.append(Spec(f"{self.tick_count}-{player.id}", player.id, target.id, weapon, hits, self.tick_count))
 
     def do_emote(self, player, kind):

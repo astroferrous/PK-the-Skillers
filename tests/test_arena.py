@@ -146,7 +146,7 @@ def test_usual_attacks_hit_much_lower_than_special_ones(item):
     for _ in range(300):
         me.special, me.armed = 100, True
         special.append(lobby.arena.strike(a, me, b))
-        assert me.special == (75 if item in ("staff", "fang") else 50)
+        assert me.special == {"staff": 75, "fang": 75, "maul": 0}.get(item, 50)
     assert max(special) > max(usual)
     if item != "staff":  # Whose special attack is ice barrage
         assert sum(special) > 1.8 * sum(usual)
@@ -599,42 +599,32 @@ def test_the_mauls_special_attack_does_not_wait_its_turn():
     assert not fighter(lobby, a).armed and [s for s in lobby.specs if s.by == a.id][-1].special
 
 
-def test_two_of_the_mauls_special_attacks_land_together(monkeypatch):
+def test_the_mauls_special_attack_hits_twice_for_all_of_the_energy(monkeypatch):
     lobby, (a, b) = lobby_of(2)
     face(a, b)
     me, other = fighter(lobby, a), fighter(lobby, b)
-    monkeypatch.setattr(lobby, "special_hits", lambda weapon: [55])
+    monkeypatch.setattr(game.random, "random", lambda: 0)  # Everything hits,
+    monkeypatch.setattr(game.random, "randint", lambda low, high: high)  # and as hard as it can.
     wield(lobby, a, "maul")
+    assert lobby.state_for(a)["arena"]["you"]["cost"] == 100
     lobby.arena.attack(a, b.id)
     a.swing_wait = 7
-    for _ in range(5):  # However often they ask, it is two at most.
+    for _ in range(3):  # Asking again changes nothing.
         lobby.arena.ready_special(a, True)
-    assert me.armed == 2 and lobby.state_for(a)["arena"]["you"]["armed"] == 2
+    assert lobby.state_for(a)["arena"]["you"]["armed"] is True
     was = other.health
     lobby.tick()
     blow = [s for s in lobby.specs if s.by == a.id]
     assert len(blow) == 1 and blow[0].hits == [55, 55] and blow[0].best == [True, True]
     assert was - other.health == 110 and me.special == 0 and not me.armed
-    lobby.arena.ready_special(a, True)
-    assert not me.armed  # Nothing left to do it with
-    me.special = 60  # Enough for one
-    lobby.arena.ready_special(a, True)
-    lobby.arena.ready_special(a, True)
-    assert me.armed == 1
+    for energy, enough in ((50, False), (99.9, False), (100, True)):
+        me.special = energy
+        lobby.arena.ready_special(a, True)
+        assert me.armed is enough
     lobby.arena.ready_special(a, False)
     assert not me.armed
-    # One after the other, a tick apart, works as well.
-    me.special, other.health = 100, 200
-    for left in (52, 4):
-        lobby.arena.ready_special(a, True)
-        lobby.tick()
-        assert me.special == pytest.approx(left, abs=4) and not me.armed
-    # Nothing else can do two.
-    me.special = 100
-    wield(lobby, a, "whip")
-    lobby.arena.ready_special(a, True)
-    lobby.arena.ready_special(a, True)
-    assert me.armed == 1
+    # Everything else still costs what it did.
+    assert {item: arena.special_cost(item) for item in ("whip", "dds", "staff", "fang")} == {"whip": 50, "dds": 50, "staff": 25, "fang": 25}
 
 
 def test_the_warhammers_special_attack_weakens_whoever_it_hits(monkeypatch):

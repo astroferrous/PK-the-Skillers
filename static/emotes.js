@@ -255,7 +255,7 @@ const POSES = {
 };
 const SPEC_SECONDS = 1.2; // For a special attack, as SPEC_LENGTH in game.py
 // When each hit of one lands, out of 1, by the weapon
-const SPEC_HITS = { maul: [0.27, 0.4], warhammer: [0.52], zaryte: [0.6], darkbow: [0.68, 0.8], shortbow: [0.38, 0.6], dinhs: [0.46], claws: [0.12, 0.3, 0.58, 0.8], dds: [0.22, 0.54], voidwaker: [0.52], fang: [0.46], godsword: [0.46], scythe: [0.4, 0.44, 0.48], shadow: [0.76], twistedbow: [0.62], bowfa: [0.62], blowpipe: [0.5], trident: [0.66], whip: [0.46], scimitar: [0.44] };
+const SPEC_HITS = { maul: [0.22, 0.44], warhammer: [0.52], zaryte: [0.6], darkbow: [0.68, 0.8], shortbow: [0.38, 0.6], dinhs: [0.46], claws: [0.12, 0.3, 0.58, 0.8], dds: [0.22, 0.54], voidwaker: [0.52], fang: [0.46], godsword: [0.46], scythe: [0.4, 0.44, 0.48], shadow: [0.76], twistedbow: [0.62], bowfa: [0.62], blowpipe: [0.5], trident: [0.66], whip: [0.46], scimitar: [0.44] };
 const JUST_ATTACKS = ["scythe", "shadow", "twistedbow", "bowfa", "blowpipe", "trident"]; // The ones without a special attack
 const SHOT = { darkbow: 0.46, shortbow: 0.18, zaryte: 0.4, shadow: 0.42, twistedbow: 0.42, bowfa: 0.42, blowpipe: 0.34, trident: 0.36 }; // When what they shoot sets off
 const SNAPS = [SHOT.shortbow, 0.4]; // When each arrow of the magic shortbow's does

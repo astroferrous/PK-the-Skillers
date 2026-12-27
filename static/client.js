@@ -3893,7 +3893,7 @@ for (const [id, key, type = id] of [
 show($("eat").firstElementChild, sharkPicture());
 for (const [id, key, act] of [
   ["eat", SHARK_KEY, () => send({ type: "eat" })],
-  ["special", " ", () => send({ type: "special", on: Boolean(game.state.arena?.you?.twice) || $("special").getAttribute("aria-pressed") !== "true" })],
+  ["special", " ", () => send({ type: "special", on: $("special").getAttribute("aria-pressed") !== "true" })],
   ...[0, 1, 2, 3].map((i) => [null, String(i + 1), () => useSlot(i)]),
 ]) {
   if (id) $(id).addEventListener("click", act);

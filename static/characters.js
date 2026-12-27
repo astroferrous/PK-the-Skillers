@@ -712,7 +712,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     } else if (s.weapon && i === right) {
       const { lean, leanSide = lean, ahead = 0, turned } = GEAR[s.weapon];
       const tilt = pose.lean ?? (side ? leanSide : lean);
-      drawWeapon(tools, s.weapon, x + (side && !gripped ? (GEAR[s.weapon].slab && still && pose.reach ? 0 : ahead) + (i ? 2 : 0) : 0), tip, side || i ? 1 : -1, tilt, undefined, pose.pull, GEAR[s.weapon].slab && side ? 0.45 : turned && side && pose.lean === undefined ? -1 : 1);
+      drawWeapon(tools, s.weapon, x + (side && !gripped ? (GEAR[s.weapon].slab && still && pose.reach ? 0 : ahead) + (i ? 2 : 0) : 0), tip, side || i ? 1 : -1, tilt, undefined, pose.pull, GEAR[s.weapon].slab && side ? 0.45 : turned && side && pose.lean === undefined ? -1 : 1, pose.long);
       if (!back && !GEAR[s.weapon].slab) fingers(x, tip); // Round it
       if (gripped && !back) fingers(...gripArm(1 - i)[2]);
     }

@@ -356,10 +356,13 @@ const SOUNDS = {
     noise("lowpass", 1500, 300, 0.64, 0.09, 0.6);
   },
   maul({ noise, tone }) {
-    noise("bandpass", 500, 2200, 0.1, 0.2, 0.5, 0.12);
-    tone("sine", 140, 32, 0.32, 0.7, 0.95);
-    noise("lowpass", 1600, 120, 0.32, 0.4, 0.9);
-    for (let i = 0; i < 7; i++) noise("bandpass", 900 + i * 230, 500, 0.5 + i * 0.07, 0.05, 0.22); // Stones coming down
+    // Two smashes, back to back
+    for (const at of [0.26, 0.53]) {
+      noise("bandpass", 500, 1900, at - 0.13, 0.13, 0.4, 0.08);
+      tone("sine", 150, 38, at, 0.4, 0.9);
+      noise("lowpass", 1700, 150, at, 0.24, 0.85);
+      for (let i = 0; i < 3; i++) noise("bandpass", 900 + i * 230, 500, at + 0.1 + i * 0.05, 0.04, 0.18); // Chips of stone
+    }
   },
   warhammer({ noise, tone }) {
     for (const at of [0.08, 0.27]) noise("bandpass", 350, 1300, at, 0.22, 0.35, 0.1);

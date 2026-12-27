@@ -841,9 +841,11 @@ const GEAR = {
 };
 
 // A weapon in a hand at x, y. way: 1 with outwards to the right, -1 to the left.
-function drawWeapon({ poly, line }, key, x, y, way, lean = GEAR[key].lean, size = GEAR[key].size ?? 1, pull = 0, thin = 1) {
+function drawWeapon({ poly, line }, key, x, y, way, lean = GEAR[key].lean, size = GEAR[key].size ?? 1, pull = 0, thin = 1, long = 1) {
   const turn = (lean * Math.PI) / 180;
-  const at = ([a, wide]) => {
+  // long: less than 1 when it points towards you or away, and so looks shorter
+  const at = ([along, wide]) => {
+    const a = along * long;
     const w = wide * thin;
     return [x + way * size * (a * Math.sin(turn) + w * Math.cos(turn)), y + size * (w * Math.sin(turn) - a * Math.cos(turn))];
   };
