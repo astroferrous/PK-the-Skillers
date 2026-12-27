@@ -69,6 +69,7 @@ SETTINGS = {
     "freezeWait": {"label": "Freeze cooldown", "default": 15, "min": 0, "max": 60},
     "freezeReach": {"label": "Freeze distance", "default": 5, "min": 1, "max": 10},
     "boss": {"label": "Group event after", "default": 90, "min": 0, "max": 300},  # 0 is never
+    "bossOrder": {"label": "Group event order", "default": 0, "choices": [0, 1, 2, 3, 4]},  # See next_boss
     "bellWait": {"label": "Meeting cooldown", "default": 15, "min": 0, "max": 120},
     "discussion": {"label": "Discussion time", "default": 30, "min": 0, "max": 120},
     "voting": {"label": "Voting time", "default": 45, "min": 15, "max": 180},
@@ -501,6 +502,7 @@ class Lobby:
 
     def __init__(self, code, game_map):
         self.boss_kind = random.choice(list(boss.NAMES))  # The last one to come
+        self.boss_games = 0  # How many have started since the host chose their order
         self.code = code
         self.map = game_map
         self.players = {}
@@ -701,7 +703,22 @@ class Lobby:
                 for p in self.players.values():
                     p.emote = None
                     self._to_spawn(p)
+            if name == "bossOrder" and value != self.settings[name]:
+                self.boss_games = 0
             self.settings[name] = value
+
+    def next_boss(self):
+        """Which boss comes in the next game, by the order the host chose.
+
+        The page calls them event 1 and event 2, so as not to spoil them.
+        """
+        first, second = boss.NAMES
+        order = self.settings["bossOrder"]
+        if order == 0:  # They take turns, whichever came first.
+            return second if self.boss_kind == first else first
+        if order in (3, 4):
+            return (first, second)[order - 3]
+        return (first, second)[(self.boss_games + order - 1) % 2]
 
     def players_needed(self):
         """Enough that one kill can never win the game."""
@@ -734,7 +751,8 @@ class Lobby:
             p.prayer, p.jad_hits = None, 0
         self.play_ticks = 0
         self.boss = None
-        self.boss_kind = "jad" if self.boss_kind == "kbd" else "kbd"  # They take turns.
+        self.boss_kind = self.next_boss()
+        self.boss_games += 1
         self.boss_came = self.boss_slain = False
         self._resume(min(FIRST_WAIT, ticks(self.settings["killWait"])))
 
