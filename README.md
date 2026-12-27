@@ -48,6 +48,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Anyone alive can put the first two right (F). The bell cannot be rung meanwhile, but reporting a body ends a sabotage.
 - Once a game, 90 seconds in, there is a group event that is worth turning up for. The host can change when it comes, turn it off with 0, or choose the order that the two events come in from game to game.
 - Report a body within 2 tiles (R), or ring the bell south of the bank once per game (B).
+- In a meeting you only see the voting board, its chat and the world map (W), and the server sends nobody's place, as what people were doing when it was called would give them away.
 - Meetings start with a discussion, when nobody can vote. Then voting opens, and closes early once everyone has voted. Ties and skips throw nobody out. Otherwise everyone watches the player being thrown to a dragon, and learns their role once the fire is out.
 - Skillers win by finishing every task between them, or by voting out every PKer. PKers win once they match the skillers in number.
 - When a game ends, the winners get a scene of their own, which can be skipped after 5 seconds, then a summary shows how it went for everyone: tasks, tiles walked, ticks wasted standing around while alive, kills, bodies reported, sabotages fixed and votes for a PKer.
@@ -55,7 +56,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - If someone loses connection or refreshes, their character stands still and waits for them for a minute (15 seconds in the lobby), and meetings do not wait for their vote. After that they are out, along with their tasks, and everyone is told whether they were a PKer. The same goes for pressing Leave.
 - Anyone who joins during a game watches it as a ghost, and plays in the next one.
 - Chat shows over people's heads as well as in the chat box.
-- Every panel can be minimized with the button in its corner. The map and chat panels each have a size of their own, for everything in them, from 75% to 200%, which the browser remembers.
+- Every panel can be minimized with the button in its corner, except the voting board. The map and chat panels each have a size of their own, for everything in them, from 75% to 200%, which the browser remembers.
 - The world map (W) fills the screen, with every building named, your next steps and where you are. Click it to walk. It never shows anyone else. In a meeting it only shows the rooms, and where you were when it was called.
 - Sound can be muted (M) or turned down with the slider. The browser remembers both. Footsteps, emotes, kills, repairs and teleblocks get quieter with distance, and cannot be heard from far away. You only hear people you can see, so that sounds give nothing away. Alarms, the bell and the dragon reach everyone.
 

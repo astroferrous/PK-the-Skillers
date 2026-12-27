@@ -1519,7 +1519,7 @@ class Lobby:
                     continue
                 blow = min(it.health, random.randint(0, boss.HARDEST))
                 it.health -= blow
-                it.hits.append({"id": it.hits[-1]["id"] + 1 if it.hits else 1, "amount": blow, "at": self.tick_count})
+                it.hits.append({"id": it.hits[-1]["id"] + 1 if it.hits else 1, "amount": blow, "at": self.tick_count, "by": p.id})
                 p.swing_wait, p.swung = boss.SWING, self.tick_count
                 p.stats["boss"] += blow
                 dx, dy = it.tile[0] - p.x, it.tile[1] - p.y
@@ -1907,6 +1907,8 @@ class Lobby:
         playing = self.phase not in ("lobby", "over")
         sees_all = not playing or not player.alive
         sight = None if sees_all else self.sight(player)
+        # Where people were when a meeting was called would give things away.
+        closed = self.phase in ("meeting", "result")
 
         def role_known(p):
             return self.phase == "over" or (playing and player.imposter and p.imposter)
@@ -1958,17 +1960,17 @@ class Lobby:
                     "swung": p.swung == self.tick_count and (self.boss or self.crypts) is not None,
                 }
                 for p in self.players.values()
-                if self.can_see(player, p)
+                if p is player or (self.can_see(player, p) and not closed)
             ],
             "bodies": [
                 {"id": b.id, "name": b.name, "x": b.x, "y": b.y, "boss": b.boss}
                 for b in self.bodies
-                if sees_all or (b.x, b.y) in sight
+                if not closed and (sees_all or (b.x, b.y) in sight)
             ],
             "casts": [
                 {"id": cast.id, "x": cast.x, "y": cast.y, "splash": cast.splash}
                 for cast in self.casts
-                if sees_all or (cast.x, cast.y) in sight
+                if not closed and (sees_all or (cast.x, cast.y) in sight)
             ],
             "specs": [{"id": spec.id, "by": spec.by, "target": spec.target, "kind": spec.kind, "hits": spec.hits, "best": best_hits(spec.kind, spec.hits)} for spec in self.specs] if self.phase == "lobby" else [],
             "visitors": [
@@ -1976,7 +1978,7 @@ class Lobby:
                 for p in self.players.values()
                 if p.visitor and (p is player or sees_all or p.visitor_tile in sight)
             ],
-            "boss": self._boss_view(player, sight),
+            "boss": self._boss_view(player, set() if closed else sight),
             "race": self.crypts.view(player, sight) if self.crypts else None,
             "sabotage": {
                 "kind": self.sabotage,
@@ -2076,7 +2078,7 @@ class Lobby:
             }
             if it.attack and seen
             else None,
-            "hits": [{"id": hit["id"], "amount": hit["amount"]} for hit in it.hits] if seen else [],
+            "hits": [{"id": hit["id"], "amount": hit["amount"], "by": hit["by"] if hit["by"] in self.players and self.can_see(player, self.players[hit["by"]]) else None} for hit in it.hits] if seen else [],
         }
 
     def _summary(self):

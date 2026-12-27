@@ -574,7 +574,12 @@ function soundsFor(before, state, id) {
       }
     }
     const swung = state.players.filter((p) => p.swung);
-    if (swung.length) from("attack", "blow", swung.map((p) => [p.x, p.y]));
+    // Weapons with moves of their own sound like them too.
+    const soundOf = ({ id: who }) => {
+      const weapon = state.roster.find((r) => r.id === who)?.gear?.weapon;
+      return weapon in SPEC_HITS ? weapon : "attack";
+    };
+    for (const kind of new Set(swung.map(soundOf))) from(kind, "blow", swung.filter((p) => soundOf(p) === kind).map((p) => [p.x, p.y]));
   }
   if (phase === before.phase) {
     for (const { id: cast, x, y, splash } of state.casts) {

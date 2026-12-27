@@ -753,7 +753,8 @@ function receive(state) {
     player.frozenAt = data.frozen ? (player.frozenAt ?? now) : null;
     startEmote(player, data.emote, now);
     if (data.facing) player.dir = data.facing[0] ? (data.facing[0] > 0 ? "right" : "left") : data.facing[1] < 0 ? "up" : "down";
-    if (data.swung) player.swungAt = now;
+    if (data.steps.length) player.strike = null; // Off before it was done
+    if (data.swung) strikeWith(player, state, now);
     // Walk on from wherever the player is drawn right now, so an early or
     // late tick never makes anyone jump.
     const here = position(player, now);
@@ -826,6 +827,21 @@ function receive(state) {
   if (!$("world").hidden && (state.you.task || state.you.visitor || state.race?.you?.puzzle || state.phase !== before.phase)) showWorld(false);
 }
 
+// A blow in a real fight. With a weapon that has moves of its own, they act
+// those out. How hard it hits has nothing to do with it.
+function strikeWith(player, { boss, race }, now) {
+  player.swungAt = now;
+  const enemy = boss ?? race?.foes.find((f) => f.id === player.id);
+  const weapon = player.outfit?.weapon;
+  player.strike = enemy && weapon in SPEC_HITS && !matchMedia("(prefers-reduced-motion: reduce)").matches ? { kind: weapon, start: now, x: enemy.x, y: enemy.y } : null;
+}
+const striking = (player, now) => (player.strike && now - player.strike.start < SPEC_SECONDS * 1000 ? player.strike : null);
+// How long until a blow with their weapon lands, for showing the hit then
+const landsAfter = (id, now) => {
+  const strike = game.players.has(id) && striking(game.players.get(id), now);
+  return strike ? SPEC_HITS[strike.kind].at(-1) * SPEC_SECONDS * 1000 : 0;
+};
+
 // Remembers when things about the King Black Dragon happened, to draw them.
 function followBoss({ boss, players }, before, now) {
   if (!boss) {
@@ -860,9 +876,9 @@ function followBoss({ boss, players }, before, now) {
     }
   } else if (it.attack && !(it.attack.landed && now - it.attack.landsAt < 600)) it.attack = null;
   it.strikes = it.strikes.filter(({ at }) => now - at < 1200);
-  for (const { id, amount } of boss.hits) {
+  for (const { id, amount, by } of boss.hits) {
     if (it.hits.some((h) => h.id === id)) continue;
-    it.hits.push({ id, amount, at: now, dx: ((id * 37) % 60) - 30, dy: ((id * 23) % 34) - 17 });
+    it.hits.push({ id, amount, at: now + landsAfter(by, now), dx: ((id * 37) % 60) - 30, dy: ((id * 23) % 34) - 17 });
   }
   it.hits = it.hits.filter(({ at }) => now - at < 1200);
   // Whoever hits him turns to face him.
@@ -902,7 +918,7 @@ function followRace({ race, players }, before, now) {
   for (const hit of race.you?.hits ?? []) {
     // A spell or a bolt takes a moment to arrive.
     const far = hit.on === "you" && ["Ahrim", "Karil"].includes(foes.get(game.id)?.key);
-    if (!hits.some((h) => h.id === hit.id)) hits.push({ ...hit, at: now + (far ? SHOT_FLIES * 1000 : 0), dx: ((hit.id * 7) % 9) - 4 });
+    if (!hits.some((h) => h.id === hit.id)) hits.push({ ...hit, at: now + (far ? SHOT_FLIES * 1000 : hit.on === "foe" ? landsAfter(game.id, now) : 0), dx: ((hit.id * 7) % 9) - 4 });
   }
   game.race = { foes, hits };
 }
@@ -1978,7 +1994,6 @@ function showMeeting(state) {
   const open = phase === "meeting" || phase === "result";
   if ($("meeting").hidden === open) {
     $("meeting").hidden = !open;
-    setFold($("meeting"), false);
     // One chat box, which moves into the meeting while it is on.
     (open ? $("meeting-chat") : $("game")).append($("chat"));
     game.shown.chat = null; // Moving it loses its place
@@ -2263,13 +2278,13 @@ function setFold(panel, folded) {
 // These stay how you left them. On a phone, the settings start out of
 // the way, and so does the chat on a small one.
 const folds = saved("folds") ?? (innerWidth <= 560 ? { settings: true, chat: innerHeight <= 600 } : {});
-for (const id of ["lobby", "map-pick", "corner", "settings", "chat", "meeting", "banner"]) {
+for (const id of ["lobby", "map-pick", "corner", "settings", "chat", "banner"]) {
   const panel = $(id);
   setFold(panel, Boolean(folds[id]));
   panel.querySelector(".fold").addEventListener("click", () => {
     const folded = !panel.classList.contains("folded");
     setFold(panel, folded);
-    if (id === "meeting" || id === "banner") return;
+    if (id === "banner") return;
     folds[id] = folded;
     save("folds", folds);
   });
@@ -2672,7 +2687,7 @@ function position(player, now) {
   const [bx, by] = player.route[leg + 1];
   const part = progress - leg;
   const moving = part < 1 && Math.hypot(bx - ax, by - ay) > 0.01;
-  if (moving && !(player.emote?.kind in SPEC_HITS)) {
+  if (moving && !(player.emote?.kind in SPEC_HITS) && !striking(player, now)) {
     if (Math.abs(bx - ax) > 0.01) player.dir = bx > ax ? "right" : "left";
     else player.dir = by > ay ? "down" : "up";
   }
@@ -2693,6 +2708,7 @@ function walking(player, x, y, moving, now) {
   if (!going) player.gone = 0; // Set off on the same foot every time.
   // They are drawn acting it out, and special attacks start before the last step is quite done.
   if (player.emote && (!going || player.emote.kind in SPEC_HITS)) return null;
+  if (striking(player, now)) return null;
   return spriteOf(player.outfit, player.dir, going ? player.gone : null, player.running);
 }
 
@@ -2880,7 +2896,7 @@ function draw(now) {
       continue;
     }
     const enemy = boss ?? (player && game.race?.foes.get(player.id));
-    const swing = player && enemy && !still ? Math.sin(Math.PI * Math.min(1, (now - (player.swungAt ?? -Infinity)) / 380)) * 4 : 0;
+    const swing = player && enemy && !still && !striking(player, now) ? Math.sin(Math.PI * Math.min(1, (now - (player.swungAt ?? -Infinity)) / 380)) * 4 : 0;
     const toward = swing > 0.1 ? Math.hypot(enemy.x - x, enemy.y - y) || 1 : 1; // A lunge at him with each blow
     const left = sx(x * TILE + (swing * (enemy ? enemy.x - x : 0)) / toward);
     const top = sy(y * TILE + (swing * (enemy ? enemy.y - y : 0)) / toward - 8 - (player || visitor || splash !== undefined ? 2 : 0));
@@ -2900,7 +2916,7 @@ function draw(now) {
       c.fillRect(left + 3.5 * scale, top + 21.5 * scale, 9 * scale, 3.5 * scale);
     }
     if (player && !sprite) {
-      const { kind, start } = player.emote;
+      const { kind, start } = striking(player, now) ?? player.emote;
       const seconds = still ? 0.3 : Math.max(0, now - start) / 1000;
       const { sprite: acting, lift } = emoting(player.outfit, kind, seconds, player.dir);
       drawPerson(c, acting, left, top - Math.round(lift) * (scale / FINE), scale / FINE);
@@ -2930,7 +2946,7 @@ function draw(now) {
     const spot = spotOf(id, now);
     if (spot) drawHit(c, blocked ? 0 : 33, sx((spot.x + 0.5) * TILE), sy(spot.y * TILE + 4), kbd.unit * 0.9, (now - at) / 1000);
   }
-  if (kbd) for (const { amount, at, dx, dy } of game.boss.hits) drawHit(c, amount, kbd.x + (48 + dx) * kbd.unit, kbd.y + (34 + dy) * kbd.unit, kbd.unit, (now - at) / 1000);
+  if (kbd) for (const { amount, at, dx, dy } of game.boss.hits) if (now >= at) drawHit(c, amount, kbd.x + (48 + dx) * kbd.unit, kbd.y + (34 + dy) * kbd.unit, kbd.unit, (now - at) / 1000);
 
   // Your fight with a brother: what he throws, and the hits on you both
   if (game.race) {
@@ -2952,16 +2968,21 @@ function draw(now) {
   }
 
   // Special attacks, and the hits over whoever got them
-  for (const { by, target, kind, hits, best, at } of game.specs) {
+  const strikes = [...game.players.values()].flatMap((player) => {
+    const strike = striking(player, now);
+    return strike ? [{ by: player.id, kind: strike.kind, hits: [], at: strike.start, enemy: (!boss && game.race?.foes.get(player.id)) || strike }] : [];
+  });
+  for (const { by, target, kind, hits, best, at, enemy } of [...game.specs, ...strikes]) {
     const attacker = game.players.get(by);
+    c.globalAlpha = attacker?.ghost ? 0.45 : 1;
     const age = (now - at) / 1000;
-    if (attacker?.emote?.kind === kind && !(kind in SHOT) && kind !== "voidwaker" && !still) {
+    if ((enemy || attacker?.emote?.kind === kind) && !(kind in SHOT) && kind !== "voidwaker" && !still) {
       const { x, y } = position(attacker, now);
       if (!roofOver(Math.round(x), Math.round(y))) ({ claws: drawClawing, dds: drawSwipes, godsword: drawJudgement, scythe: drawReap })[kind](c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE, attacker.dir);
     }
     const player = game.players.get(target);
-    if (!player) continue;
-    const { x, y } = position(player, now);
+    if (!player && !enemy) continue;
+    const { x, y } = enemy ? (enemy.route ? position(enemy, now) : enemy) : position(player, now);
     if (roofOver(Math.round(x), Math.round(y))) continue;
     if (kind in SHOT && attacker && !still) {
       const from = position(attacker, now);
@@ -2976,6 +2997,7 @@ function draw(now) {
       drawHit(c, hit, sx(x * TILE + 8 + a), sy(y * TILE + 3 + b), (scale / FINE) * 0.75, since, best[i]);
     });
   }
+  c.globalAlpha = 1;
 
   // Doors that a PKer has teleblocked
   for (const [x, y] of game.state.teleblock?.doors ?? []) {

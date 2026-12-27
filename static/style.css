@@ -485,9 +485,6 @@ button.fold {
   font: 20px/1 Bold, sans-serif;
 }
 #banner .head,
-#meeting .head {
-  justify-content: center;
-}
 #game > .folded > :not(.head),
 #settings.folded > :not(.head) {
   display: none !important;
@@ -496,14 +493,10 @@ button.fold {
 #game > #corner.folded > #run {
   display: block !important;
 }
-#game > #meeting.folded > #meeting-status {
-  display: block !important;
-}
-#game > #meeting.folded {
-  top: 8px;
-  bottom: auto;
-  width: min(60vw, 420px);
-  padding: 6px 12px;
+/* Nothing but the vote and the world map can be seen in a meeting. What people
+   were doing when it was called would give them away. */
+#game:has(> #meeting:not([hidden])) > :not(#meeting, #world, #scene, #lost) {
+  visibility: hidden;
 }
 #game > #banner.folded {
   top: 8px;
