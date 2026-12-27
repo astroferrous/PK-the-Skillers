@@ -74,7 +74,45 @@ const chest = (left) => ({ oval, box, slab }) => {
   slab("#d9b64c", left ? 27 : 0, 24, 5, 9);
   if (!left) box(OUTLINE, 0, 28, 2, 3);
 };
+// A bank booth: a counter, and behind it a glass screen in a wooden frame, with a
+// slot to pass things through. panel is what is set into the front of the counter.
+const booth = ({ wood, board, top, panel }) => ({ box, slab, oval, poly, specks }, c) => {
+  // The screen, with its two feet showing over the top. You can see through the glass.
+  for (const x of [4, 23]) slab(shade(wood, 0.8), x, 1, 5, 3);
+  slab(wood, 2, 2, 28, 28);
+  box(shade(wood, 1.25), 3, 3, 26, 1);
+  c.clearRect(6, 6, 20, 12);
+  box("#b9d2e070", 6, 6, 20, 12);
+  poly("#ffffff66", [11, 6], [15, 6], [8, 18], [6, 18], [6, 15]);
+  poly("#ffffff44", [19, 6], [21, 6], [14, 18], [12, 18]);
+  slab(board, 6, 19, 20, 9);
+  box(shade(board, 1.3), 6, 19, 20, 1);
+  oval(shade(board, 0.4), 11, 22, 10, 12);
+  // The counter
+  slab(wood, 0, 28, 32, 20);
+  box(shade(wood, 1.3), 0, 28, 32, 1);
+  slab(top, 3, 29, 26, 4);
+  box(shade(wood, 1.15), 0, 34, 32, 1);
+  box(shade(wood, 0.6), 0, 47, 32, 1);
+  if (panel === "crystal") {
+    slab("#e4eae7", 4, 36, 24, 10);
+    poly("#5cb0a6", [16, 35], [22, 41], [16, 47], [10, 41]);
+    poly("#c6fbf2", [16, 36], [16, 46], [11, 41]);
+  } else {
+    box(shade(wood, 0.55), 4, 36, 24, 10);
+    slab(panel, 5, 37, 22, 8);
+    specks(shade(panel, 1.25), 5, 37, 21, 7, 9, 3, 1);
+    specks(shade(panel, 0.75), 5, 37, 21, 7, 9, 3, 1);
+  }
+};
+const BOOTHS = {
+  usual: { wood: "#80591c", board: "#a87c34", top: "#77716a", panel: "#827b74" },
+  elven: { wood: "#8c7860", board: "#6f5d4c", top: "#cfd3dc", panel: "crystal" },
+  swamp: { wood: "#50462e", board: "#645a3e", top: "#39321f", panel: "#5e5130" },
+};
+
 const TALL = {
+  B: booth(BOOTHS.usual),
   1: coffin(true),
   2: coffin(false),
   // Steps going up into the dark, from a crypt
@@ -333,15 +371,17 @@ TALL.grave = ({ oval, round, box, line, specks }) => {
   oval("#5a3d22", 0, 42, 32, 6);
   for (const x of [2, 8, 23, 28]) line("#6fae4a", x, 44, x + 1, 39);
 };
-const tallSprites = Object.fromEntries(
-  Object.entries(TALL).map(([kind, draw]) => {
-    const canvas = newCanvas(32, 48);
-    const c = canvas.getContext("2d");
-    draw(pen(c), c);
-    outline(canvas);
-    return [kind, canvas];
-  }),
-);
+const tallSprite = (draw) => {
+  const canvas = newCanvas(32, 48);
+  const c = canvas.getContext("2d");
+  draw(pen(c), c);
+  outline(canvas);
+  return canvas;
+};
+const tallSprites = Object.fromEntries(Object.entries(TALL).map(([kind, draw]) => [kind, tallSprite(draw)]));
+// The booths on the maps that have their own
+const boothSprites = { elven: tallSprite(booth(BOOTHS.elven)), swamp: tallSprite(booth(BOOTHS.swamp)) };
+const tallSpriteOf = (map, kind) => (kind === "B" && boothSprites[map.barrows ? "swamp" : map.look]) || tallSprites[kind];
 
 const trapdoor = ({ slab, box, round }) => {
   round("#2a2018", 1, 1, 30, 30, 2);
@@ -363,16 +403,6 @@ const bench = ({ slab, box, oval }) => {
 
 // Flat or tile-high objects, drawn once into the ground picture. 32 square.
 const OBJECTS = {
-  B({ box, slab }) {
-    box("#54351a", 0, 6, 32, 26);
-    slab("#a06c3c", 0, 5, 32, 9);
-    box("#c08a4c", 0, 7, 32, 1);
-    box("#d9b64c", 0, 14, 32, 2);
-    box("#97761a", 0, 16, 32, 1);
-    slab("#6b4524", 3, 19, 26, 10);
-    slab("#7a4f28", 6, 21, 20, 6);
-    box("#d9b64c", 15, 23, 2, 2);
-  },
   R({ slab, box, oval, poly }) {
     slab("#4a4a50", 1, 1, 30, 30);
     slab("#6a6a72", 2, 2, 28, 10);

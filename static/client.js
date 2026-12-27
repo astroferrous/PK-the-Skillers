@@ -721,7 +721,7 @@ function readMap({ map, buildings, doors }) {
     [...row].forEach((kind, x) => {
       if (ACTIVITY_OBJECTS[kind]) stations.push({ x, y, high: Boolean(tallSprites[kind]), kind: ACTIVITY_OBJECTS[kind] });
       if (kind === POOL_LETTER) pools.push({ x, y });
-      if (tallSprites[kind]) tall.push({ x, y, sprite: tallSprites[kind] });
+      if (tallSprites[kind]) tall.push({ x, y, sprite: tallSpriteOf(map, kind) });
     }),
   );
   $("minimap").width = MINI * 64;
