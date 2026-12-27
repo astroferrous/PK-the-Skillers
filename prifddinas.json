@@ -2,7 +2,7 @@
  "look": "elven",
  "rooms": [
   {
-   "name": "Seren's garden",
+   "name": "Garden of Seren",
    "left": 6,
    "top": 5,
    "right": 13,
@@ -128,7 +128,7 @@
    "bottom": 37
   },
   {
-   "name": "The Gauntlet",
+   "name": "Gauntlet",
    "left": 26,
    "top": 32,
    "right": 33,

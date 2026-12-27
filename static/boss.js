@@ -1,11 +1,12 @@
 "use strict";
-// The bosses: how the King Black Dragon, TzTok-Jad and Zulrah look, attack, get hit and die.
+// The bosses: how the King Black Dragon, TzTok-Jad, Zulrah and the Hunllef look, attack, get hit and die.
 
-const BOSS_NAMES = { kbd: "King Black Dragon", jad: "TzTok-Jad", zulrah: "Zulrah" };
+const BOSS_NAMES = { kbd: "King Black Dragon", jad: "TzTok-Jad", zulrah: "Zulrah", hunllef: "Crystalline Hunllef" };
 // left and floor are where his three tiles start and end, and over is room for his wings to beat.
 const KBD = { width: 200, height: 150, left: 58, floor: 140, over: 20 };
 const KBD_LANDS = 1.1; // Seconds he takes to come down
 const BREATH_COLORS = {
+  crystal: ["#1f9c90", "#b8fff4", "#ffffff"],
   fire: ["#ff5a1a", "#ffd23f", "#fff3c0"],
   ice: ["#5fb8ff", "#c4ecff", "#ffffff"],
   shock: ["#a35bff", "#e3c2ff", "#ffffff"],
@@ -391,11 +392,13 @@ function drawBoss(c, { kind, x, y, unit, seconds, age, flip, breathing, attack, 
   const gone = leaving === "gone" ? Math.min(1, ending / 2.4) : 0;
   const aloft = landing < 1 || gone > 0;
   const beat = Math.sin(seconds * (aloft ? 14 : 2.2));
-  const pose = kind === "jad" ? jadPose(beat, attack) : { sway: Math.round(beat * (aloft ? 1 : 2)), flap: Math.round(beat * (aloft ? 7 : 1)), glow: breathing ? BREATH_COLORS[breathing] : null, aloft };
-  const up = (1 - landing) ** 2 * 260 + gone ** 2 * 420;
+  const crystal = kind === "hunllef";
+  const casting = crystal && attack ? Math.round(Math.max(0, Math.min(1, attack.left > 0 ? (1.8 - attack.left) / 0.5 : (attack.left + 0.4) / 0.4)) * 5) / 5 : 0;
+  const pose = kind === "jad" ? jadPose(beat, attack) : crystal ? { form, sway: Math.round(Math.sin(seconds * 2.2) * 2), roar: casting, tail: Math.round(Math.sin(seconds * 1.7) * 2) } : { sway: Math.round(beat * (aloft ? 1 : 2)), flap: Math.round(beat * (aloft ? 7 : 1)), glow: breathing ? BREATH_COLORS[breathing] : null, aloft };
+  const up = crystal ? 0 : (1 - landing) ** 2 * 260 + gone ** 2 * 420; // The Hunllef takes shape where it is.
   const fall = leaving === "slain" ? Math.min(1, ending / 0.9) : 0;
   c.save();
-  c.globalAlpha *= Math.min(1, leaving === "slain" ? Math.max(0, (3 - ending) / 1.2) : 1 - gone * 0.6);
+  c.globalAlpha *= Math.min(1, leaving === "slain" ? Math.max(0, (3 - ending) / 1.2) : crystal ? landing * (1 - gone) : 1 - gone * 0.6);
   c.translate(x + 48 * unit, y + 96 * unit);
   c.fillStyle = "#0005";
   const wide = 46 * (1 - Math.min(0.6, up / 500));
@@ -404,12 +407,159 @@ function drawBoss(c, { kind, x, y, unit, seconds, age, flip, breathing, attack, 
     c.fillRect(-half * unit, (row - 6) * unit, 2 * half * unit, unit);
   }
   c.scale(flip ? -1 : 1, 1 - fall * 0.62); // He sinks down as he dies.
-  const frame = kbdFrame(pose, kind === "jad" ? drawJad : drawKbd);
+  const frame = kbdFrame(pose, { jad: drawJad, hunllef: drawHunllef }[kind] ?? drawKbd);
   c.drawImage(frame, (-48 - KBD.left) * unit, (-KBD.floor - KBD.over - 2 - Math.round(up)) * unit, KBD.width * unit, (KBD.height + KBD.over) * unit);
   c.restore();
 }
 
 // How Jad stands. attack: what it is, and seconds until it lands, less than 0 after.
+// The Crystalline Hunllef, crouched and facing left. Its crystals glow in the colour of its form.
+const HUNLLEF_COLORS = {
+  ranged: { glow: ["#1fbf62", "#7dffa0", "#e6ffe0"], lit: "#3df08a", dim: "#1c9c5c" },
+  magic: { glow: ["#5a48e0", "#a49cff", "#f0ecff"], lit: "#8f86ff", dim: "#5546c0" },
+};
+const HUNLLEF_MOUTH = [30, 84];
+const BOSS_MOUTHS = { zulrah: ZULRAH_MOUTH, hunllef: HUNLLEF_MOUTH };
+const shotColors = (kind, form) => (kind === "zulrah" ? ZULRAH_COLORS[form].glow : kind === "hunllef" ? HUNLLEF_COLORS[form].glow : undefined);
+function drawHunllef({ box, line, poly }, { form = "magic", sway = 0, roar = 0, tail = 0 }) {
+  const [deep, dark, hide, mid, light, pale] = ["#0f3f42", "#1f6466", "#378c8a", "#55aaa4", "#86d0c6", "#d2fbf2"];
+  const { lit, dim, glow } = HUNLLEF_COLORS[form];
+  const floor = KBD.floor;
+  const down = sway * 0.5;
+  const body = (color, ...points) => poly(color, ...points.map(([x, y]) => [x, y + down]));
+  // A crystal, light on one side: its base from a to b, and its tip
+  const shard = ([ax, ay], [bx, by], [tx, ty], one = mid, two = pale) => {
+    const middle = [(ax + bx) / 2, (ay + by) / 2 + down];
+    poly(deep, [ax - 1, ay + down + 1], [tx, ty + down - 2], [bx + 1, by + down + 1]);
+    poly(two, [ax, ay + down], [tx, ty + down], middle);
+    poly(one, middle, [tx, ty + down], [bx, by + down]);
+  };
+  const claws = (x, y, count, main) => {
+    for (let i = 0; i < count; i++) {
+      const at = x + i * 8;
+      poly(deep, [at + 7, y - 9], [at + 11, y - 2], [at - 10, y + 2 - i]);
+      poly(main, [at + 7, y - 7], [at + 9, y - 3], [at - 7, y + 1 - i]);
+    }
+  };
+  // The tail, over its back and down to a barb
+  const [tx, ty] = [tail * 3, -Math.abs(tail)];
+  for (const [color, wide] of [[deep, 11], [hide, 7], [mid, 3]]) {
+    const path = [[154, 52], [167, 45 + ty], [178 + tx * 0.5, 54 + ty], [182 + tx, 76]];
+    path.slice(1).forEach((to, i) => line(color, path[i][0], path[i][1] + down, to[0], to[1] + down, wide));
+  }
+  poly(deep, [174 + tx, 70 + down], [189 + tx, 74 + down], [188 + tx * 1.4, 94 + down], [180 + tx * 1.8, 112 + down], [172 + tx, 90 + down]);
+  poly(lit, [177 + tx, 74 + down], [182 + tx, 76 + down], [180 + tx * 1.8, 107 + down], [175 + tx, 89 + down]);
+  poly(mid, [182 + tx, 76 + down], [187 + tx, 78 + down], [185 + tx * 1.4, 93 + down], [180 + tx * 1.8, 107 + down]);
+  // The legs on the far side
+  poly(deep, [142, 80], [170, 84], [176, 104], [165, 118], [170, floor - 9], [146, floor - 7], [152, 118], [144, 102]);
+  poly(dark, [146, 82], [167, 87], [172, 103], [161, 118], [165, floor - 11], [150, floor - 10], [156, 118], [149, 102]);
+  claws(142, floor - 7, 3, mid);
+  poly(deep, [66, 80], [94, 84], [92, 108], [84, floor - 10], [58, floor - 9], [70, 112]);
+  poly(dark, [70, 82], [90, 87], [88, 107], [80, floor - 12], [63, floor - 12], [74, 112]);
+  claws(48, floor - 9, 3, mid);
+  // The body: heavy shoulders, narrow at the waist
+  body(deep, [54, 72], [60, 48], [78, 28], [104, 20], [130, 28], [152, 40], [170, 58], [172, 84], [150, 90], [128, 82], [112, 100], [86, 106], [64, 94]);
+  body(dark, [57, 72], [63, 50], [80, 31], [104, 23], [129, 31], [150, 43], [167, 60], [169, 81], [150, 86], [127, 78], [110, 96], [87, 102], [67, 92]);
+  body(hide, [60, 70], [66, 51], [82, 34], [104, 26], [128, 34], [148, 46], [158, 62], [138, 70], [120, 68], [106, 84], [84, 88], [66, 82]);
+  body(mid, [66, 54], [82, 36], [104, 28], [116, 34], [104, 50], [84, 60], [68, 68]);
+  body(lit, [70, 50], [84, 34], [106, 27], [94, 42], [80, 54]);
+  body(light, [106, 28], [122, 33], [116, 46], [104, 50], [96, 44]);
+  body(dim, [84, 62], [106, 52], [112, 66], [100, 82], [86, 78]);
+  body(lit, [86, 64], [104, 55], [102, 68], [92, 74]);
+  for (const [a, b, d, e] of [[118, 44, 124, 72], [128, 42, 136, 70], [139, 48, 147, 68]]) line(dark, a, b + down, d, e + down, 2);
+  for (const [a, b, d, e] of [[116, 38, 128, 42], [127, 42, 138, 48]]) line(light, a, b + down, d, e + down, 1);
+  // Crystals over its hips, like folded wings
+  shard([150, 58], [162, 66], [184, 12], mid, light);
+  shard([138, 62], [154, 70], [164, 4], dim, lit);
+  shard([130, 56], [142, 64], [143, 18], mid, light);
+  // The legs on the near side
+  poly(deep, [130, 58 + down], [160, 58 + down], [168, 84], [154, 102], [164, 118], [162, floor], [130, floor], [142, 118], [132, 98]);
+  poly(hide, [134, 61 + down], [157, 61 + down], [163, 84], [149, 102], [159, 119], [157, floor - 3], [136, floor - 3], [147, 118], [137, 97]);
+  poly(mid, [136, 62 + down], [148, 62 + down], [150, 82], [143, 98], [137, 92]);
+  poly(lit, [140, 64 + down], [147, 64 + down], [146, 86], [141, 92]);
+  poly(light, [149, 104], [156, 118], [153, floor - 8], [147, floor - 6], [150, 118]);
+  claws(126, floor, 4, pale);
+  poly(deep, [80, 66 + down], [110, 70 + down], [116, 96], [108, 118], [110, floor], [76, floor], [90, 116], [84, 96]);
+  poly(hide, [84, 69 + down], [107, 73 + down], [112, 96], [103, 118], [105, floor - 3], [82, floor - 3], [95, 116], [88, 95]);
+  poly(mid, [86, 70 + down], [98, 72 + down], [100, 94], [97, 114], [90, 95]);
+  poly(light, [97, 118], [103, 119], [101, floor - 7], [93, floor - 6]);
+  shard([104, 84], [112, 96], [128, 92], dim, lit); // At the elbow
+  claws(68, floor, 4, pale);
+  // The head, low in front, which comes up to cast
+  const turn = roar * 0.3;
+  const head = ([x, y]) => {
+    const [a, b] = [x - 72, y - 68];
+    return [72 + a * Math.cos(turn) - b * Math.sin(turn), 68 + a * Math.sin(turn) + b * Math.cos(turn) - roar * 5 + sway];
+  };
+  const face = (color, ...points) => poly(color, ...points.map(head));
+  // A great blade of a horn
+  face(deep, [48, 62], [38, 36], [22, 39], [4, 42], [17, 22], [19, -2], [32, 16], [46, 32], [66, 54]);
+  face(light, [50, 58], [40, 34], [24, 36], [9, 39], [20, 22], [21, 4], [31, 18], [44, 33], [62, 54]);
+  face(mid, [54, 57], [42, 34], [31, 27], [21, 4], [31, 18], [44, 33], [62, 54]);
+  face(pale, [9, 39], [20, 22], [21, 5], [24, 24], [22, 34]);
+  const jaw = 3 + roar * 13;
+  face(deep, [32, 84], [62, 82], [72, 88], [60, 98 + jaw * 0.6], [44, 100 + jaw], [36, 95 + jaw]);
+  face(hide, [38, 88 + jaw * 0.6], [62, 86], [68, 88], [59, 95 + jaw * 0.6], [45, 97 + jaw], [40, 94 + jaw]);
+  face(pale, [40, 94 + jaw], [46, 92 + jaw * 0.8], [38, 86 + jaw * 0.7]);
+  face("#2a1252", [30, 80], [62, 80], [62, 88 + jaw * 0.2], [40, 89 + jaw * 0.6]);
+  if (roar > 0.2) {
+    face(glow[0], [32, 81], [58, 81], [56, 87 + jaw * 0.3], [40, 87 + jaw * 0.6]);
+    face(glow[1], [36, 82], [52, 82], [48, 86 + jaw * 0.3], [41, 85 + jaw * 0.5]);
+  }
+  face(deep, [18, 80], [26, 66], [44, 54], [64, 50], [84, 58], [84, 76], [70, 86], [52, 83], [36, 84], [26, 94]);
+  face(hide, [21, 79], [29, 67], [45, 57], [64, 53], [80, 60], [80, 75], [69, 83], [52, 80], [35, 81], [26, 89]);
+  face(mid, [21, 79], [29, 67], [45, 57], [64, 53], [58, 66], [40, 74], [30, 80]);
+  face(light, [30, 67], [46, 57], [62, 54], [50, 63], [36, 70]);
+  face(pale, [21, 79], [31, 75], [35, 81], [26, 90]); // Its beak
+  face(lit, [62, 66], [80, 62], [79, 74], [68, 80]);
+  for (const x of [41, 49, 57]) face(pale, [x, 80], [x + 5, 80], [x + 2, 87]);
+  face(deep, [38, 71], [54, 64], [54, 71], [42, 75]);
+  face(glow[1], [42, 71], [52, 67], [51, 71], [44, 74]);
+  const [ex, ey] = head([47, 71]);
+  box(glow[2], ex - 1, ey - 1, 3, 2);
+  const ear = [[66, 60], [78, 62], [82, 24]].map(head);
+  poly(deep, [ear[0][0] - 2, ear[0][1]], [ear[2][0], ear[2][1] - 3], [ear[1][0] + 2, ear[1][1]]);
+  poly(pale, ear[0], ear[2], [(ear[0][0] + ear[1][0]) / 2, ear[0][1] + 1]);
+  poly(mid, [(ear[0][0] + ear[1][0]) / 2, ear[0][1] + 1], ear[2], ear[1]);
+}
+
+// Crystals bursting out of the ground, on the tiles from x, y. age is in seconds.
+function drawSpikes(c, x, y, size, unit, age) {
+  if (age > 1.2) return;
+  const { poly, box } = pen(c);
+  const see = c.globalAlpha;
+  const up = Math.min(1, age / 0.12) * (age > 0.75 ? Math.max(0, 1 - (age - 0.75) / 0.4) : 1);
+  const random = numbers(11);
+  const spots = Array.from({ length: 14 }, (_, i) => [(((i * 9) % 14) + 0.5 + random(9) / 10) / 15, (i + 1) / 15, 0.6 + random(5) / 10]);
+  for (const [a, b, tall] of spots) {
+    const [px, py, h, w] = [x + a * size, y + b * size + 4 * unit, 34 * tall * up * unit, 5 * unit];
+    poly("#0f3f42", [px - w - unit, py + unit], [px + unit, py - h - 3 * unit], [px + w + unit, py + unit]);
+    poly("#c6fbf2", [px - w, py], [px + unit, py - h], [px, py]);
+    poly("#4fb3a8", [px, py], [px + unit, py - h], [px + w, py]);
+  }
+  c.globalAlpha = see * Math.max(0, 1 - age / 0.6);
+  for (let i = 0; i < 18; i++) box(i % 2 ? "#e8fffb" : "#6fd6ca", x + size / 2 + Math.cos(i * 2.4) * age * (50 + (i % 4) * 22) * unit, y + size / 2 + (Math.sin(i * 2.4) * age * 60 - Math.sin(Math.min(1, age / 0.6) * Math.PI) * 26) * unit, 3 * unit, 3 * unit);
+  c.globalAlpha = see;
+}
+
+// A tornado on the tile from x, y
+function drawTornado(c, x, y, unit, seconds, seen = 1) {
+  const { oval, box } = pen(c);
+  const see = c.globalAlpha;
+  c.globalAlpha = see * 0.35 * seen;
+  oval("#000", x + 7 * unit, y + 24 * unit, 18 * unit, 7 * unit);
+  for (let i = 0; i < 13; i++) {
+    const wide = 3 + i * 1.25;
+    const [px, py] = [x + (16 + Math.sin(seconds * 9 - i * 0.55) * (1 + i * 0.28)) * unit, y + (27 - i * 3.6) * unit];
+    c.globalAlpha = see * 0.62 * seen;
+    oval(i % 3 === 0 ? "#e6fffb" : i % 3 === 1 ? "#8fd8d0" : "#5fb0ac", px - wide * unit, py - 2.5 * unit, 2 * wide * unit, 5 * unit);
+    c.globalAlpha = see * 0.8 * seen;
+    const around = seconds * 13 + i * 1.9;
+    box("#ffffff", px + Math.cos(around) * wide * unit, py + Math.sin(around) * 1.5 * unit, 2 * unit, unit);
+  }
+  c.globalAlpha = see;
+}
+
 const JAD_FIRE = ["#ff6a1a", "#ffe04a", "#fff6c8"];
 const JAD_THROW = 0.6; // Seconds before it lands that it leaves him
 function jadPose(beat, attack) {
@@ -452,7 +602,7 @@ function drawJadShot(c, kind, jad, tx, ty, left, colors = kind === "magic" ? JAD
   const ball = (color, px, py, r) => oval(color, px - r * unit, py - r * unit, 2 * r * unit, 2 * r * unit);
   if (t >= 0 && t < 1) {
     if (kind === "magic" || jad.form) {
-      const [mx, my] = jad.form ? ZULRAH_MOUTH : JAD_MOUTH[1];
+      const [mx, my] = BOSS_MOUTHS[jad.kind] ?? JAD_MOUTH[1];
       const from = [x + (48 + (flip ? -1 : 1) * (mx - 48 - KBD.left)) * unit, y + (94 + my - KBD.floor) * unit];
       for (let i = 5; i >= 0; i--) {
         const at = Math.max(0, t - i * 0.05);

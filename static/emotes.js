@@ -170,6 +170,8 @@ const POSES = {
     pose.reach[i] = [[1 - 5 * pull, 3], [7 - 8 * pull, 1]];
     return pose;
   },
+  // The Bowfa is drawn the same way.
+  bowfa: (t, dir) => POSES.twistedbow(t, dir),
   // The whip, swung back overhead and cracked forward. pull: drawLash has the lash.
   whip(t, dir) {
     const out = t > LASH[0] && t < LASH[1];
@@ -225,9 +227,9 @@ const POSES = {
 };
 const SPEC_SECONDS = 1.2; // For a special attack, as SPEC_LENGTH in game.py
 // When each hit of one lands, out of 1, by the weapon
-const SPEC_HITS = { claws: [0.12, 0.3, 0.58, 0.8], dds: [0.22, 0.54], voidwaker: [0.52], godsword: [0.46], scythe: [0.4, 0.44, 0.48], shadow: [0.76], twistedbow: [0.62], blowpipe: [0.5], trident: [0.66], whip: [0.46], scimitar: [0.44] };
-const JUST_ATTACKS = ["scythe", "shadow", "twistedbow", "blowpipe", "trident"]; // The ones without a special attack
-const SHOT = { shadow: 0.42, twistedbow: 0.42, blowpipe: 0.34, trident: 0.36 }; // When what they shoot sets off
+const SPEC_HITS = { claws: [0.12, 0.3, 0.58, 0.8], dds: [0.22, 0.54], voidwaker: [0.52], godsword: [0.46], scythe: [0.4, 0.44, 0.48], shadow: [0.76], twistedbow: [0.62], bowfa: [0.62], blowpipe: [0.5], trident: [0.66], whip: [0.46], scimitar: [0.44] };
+const JUST_ATTACKS = ["scythe", "shadow", "twistedbow", "bowfa", "blowpipe", "trident"]; // The ones without a special attack
+const SHOT = { shadow: 0.42, twistedbow: 0.42, bowfa: 0.42, blowpipe: 0.34, trident: 0.36 }; // When what they shoot sets off
 const LASH = [0.36, 0.66]; // When the whip is out straight
 // How far through its sweep the scimitar is
 function SEVER(t) {
@@ -538,7 +540,7 @@ function drawLash(c, seconds, x, y, tx, ty, size, dir) {
 }
 // Where something shot from x, y towards tx, ty is. Both are like x and y above. up: how high its path curves.
 function flying(kind, t, x, y, tx, ty, size, dir, up) {
-  const starts = { shadow: { right: [46, 14], left: [-14, 14], up: [31, -14], down: [0, 50] }, twistedbow: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, blowpipe: { right: [41, 16], left: [-9, 16], up: [15, -7], down: [16, 44] }, trident: { right: [50, 17], left: [-18, 17], up: [28, -16], down: [20, 52] } };
+  const starts = { shadow: { right: [46, 14], left: [-14, 14], up: [31, -14], down: [0, 50] }, twistedbow: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, bowfa: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, blowpipe: { right: [41, 16], left: [-9, 16], up: [15, -7], down: [16, 44] }, trident: { right: [50, 17], left: [-18, 17], up: [28, -16], down: [20, 52] } };
   const [a, b] = starts[kind][dir] ?? starts[kind].down;
   const [from, to] = [[x + a * size, y + b * size], [tx + 16 * size, ty + 24 * size]];
   const u = (t - SHOT[kind]) / (SPEC_HITS[kind][0] - SHOT[kind]);
@@ -599,6 +601,42 @@ function drawSun(c, seconds, x, y, tx, ty, size, dir) {
     disc("#160d14", px, py, r);
     c.globalAlpha = see;
   }
+}
+// The Bowfa's arrow: a splinter of crystal that trails light, and shatters
+function drawCrystalArrow(c, seconds, x, y, tx, ty, size, dir) {
+  const { box, line, poly, oval } = pen(c);
+  const t = seconds / SPEC_SECONDS;
+  const { u, at, to, far: whole } = flying("bowfa", t, x, y, tx, ty, size, dir, 3);
+  const see = c.globalAlpha;
+  if (u >= 0 && u < 1) {
+    const [px, py] = at(u);
+    const [qx, qy] = at(u - 0.02);
+    const far = Math.hypot(px - qx, py - qy) || 1;
+    const [dx, dy] = [((px - qx) / far) * size, ((py - qy) / far) * size];
+    for (let k = 1; k < 12 && 12 + k * 6 < u * whole + 16; k++) {
+      c.globalAlpha = see * (1 - k / 12) * 0.75;
+      line(k % 2 ? "#5fd8cc" : "#d8fffa", px - dx * (8 + k * 6), py - dy * (8 + k * 6), px - dx * (14 + k * 6), py - dy * (14 + k * 6), (4 - k * 0.25) * size);
+      if (k % 3 === 0) box("#ffffff", px - dx * k * 7 - dy * 4 * Math.sin(k * 2 + t * 30), py - dy * k * 7 + dx * 4 * Math.sin(k * 2 + t * 30), size, size);
+    }
+    c.globalAlpha = see;
+    poly("#1f6f6a", [px + dx * 8, py + dy * 8], [px - dy * 4, py + dx * 4], [px - dx * 18, py - dy * 18], [px + dy * 4, py - dx * 4]);
+    poly("#8ff0e4", [px + dx * 6, py + dy * 6], [px - dy * 2.5, py + dx * 2.5], [px - dx * 14, py - dy * 14], [px + dy * 2.5, py - dx * 2.5]);
+    line("#ffffff", px - dx * 10, py - dy * 10, px + dx * 4, py + dy * 4, size);
+  } else if (u >= 1) {
+    const age = (t - SPEC_HITS.bowfa[0]) / 0.26;
+    if (age >= 1) return;
+    c.globalAlpha = see * (1 - age) * 0.5;
+    const r = (6 + age * 15) * size;
+    oval("#b8fff4", to[0] - r, to[1] - r, 2 * r, 2 * r);
+    c.globalAlpha = see * (1 - age);
+    for (let i = 0; i < 12; i++) {
+      const turn = i * 2.4;
+      const out = (4 + age * (14 + (i % 3) * 6)) * size;
+      const [sx, sy] = [to[0] + Math.cos(turn) * out, to[1] + Math.sin(turn) * out];
+      poly(["#5fd8cc", "#ffffff", "#a8f0e6"][i % 3], [sx, sy - 3 * size], [sx + 2 * size, sy], [sx, sy + 3 * size], [sx - 2 * size, sy]);
+    }
+  }
+  c.globalAlpha = see;
 }
 // A dart from the blowpipe, dripping venom, and the puff it leaves behind
 function drawDart(c, seconds, x, y, tx, ty, size, dir) {

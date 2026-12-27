@@ -235,6 +235,33 @@ const GEAR = {
       }
     },
   },
+  // The bow of Faerdhinen: jagged crystal with a guard round its wooden grip. Its string is only light, there when it is drawn.
+  bowfa: {
+    lean: 54,
+    leanSide: 62,
+    icon: [17.5, 17, 45, 0.7],
+    draw({ shape, line, pull = 0 }) {
+      const nock = [0, -6 - 8 * pull];
+      for (const way of [-1, 1]) {
+        const at = ([a, w]) => [a * way, w];
+        if (pull) line("#d8fffa", at([20, -7]), nock, 1);
+        shape("#1d5a5a", ...[[1, 7], [5, 7.5], [9, 4.5], [13, 6.5], [13.5, 2.5], [18, 0], [24, -8], [18, -4.5], [13, -2], [11, -5], [9.5, -0.5], [6, 1.5], [3, 4]].map(at));
+        shape("#7fc9c4", ...[[2, 6], [5, 6.3], [9, 3.4], [12, 4.8], [12.4, 1.8], [17, -1], [22, -6.4], [17, -3.2], [12, -0.8], [10.8, -3], [10, 0.6], [6.5, 2.7], [3.5, 5]].map(at));
+        shape("#d2fbf6", ...[[3, 6], [6, 5], [10, 2.2], [15, -0.6], [20, -4.6], [15, -1.6], [9.5, 1.4], [6, 3.6]].map(at));
+      }
+      // The guard: a corner of crystal on the side of the string
+      line("#1d5a5a", [-5.5, 2.5], [-6.5, -5.5], 3.4);
+      line("#1d5a5a", [-6.5, -5.5], [3.5, -2], 3.4);
+      line("#a8e4de", [-5.5, 2.5], [-6.5, -5.5], 1.6);
+      line("#7fc9c4", [-6.5, -5.5], [3.5, -2], 1.6);
+      shape("#3a2c18", [-3.4, 1], [3.4, 1], [3.4, 5], [-3.4, 5]);
+      shape("#8a6f45", [-2.6, 1.8], [2.6, 1.8], [2.6, 4], [-2.6, 4]);
+      if (pull) {
+        line("#8ff0e4", nock, [0, nock[1] + 19], 1.8);
+        shape("#ffffff", [-1.8, nock[1] + 17], [0, nock[1] + 24], [1.8, nock[1] + 17]);
+      }
+    },
+  },
   greataxe: {
     lean: 16,
     leanSide: 22,

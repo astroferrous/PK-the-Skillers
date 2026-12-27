@@ -251,6 +251,29 @@ const SOUNDS = {
     noise("bandpass", 2600, 5200, 0.51, 0.24, 0.35, 0.03);
     noise("lowpass", 900, 150, 0.74, 0.16, 0.7);
   },
+  bowfa({ noise, tone }) {
+    // Light drawn tight, let go, and glass breaking
+    for (let i = 0; i < 5; i++) tone("sine", 700 + i * 110, 760 + i * 110, 0.16 + i * 0.05, 0.1, 0.05);
+    tone("triangle", 520, 240, 0.5, 0.25, 0.3);
+    noise("bandpass", 3600, 7000, 0.51, 0.24, 0.3, 0.02);
+    for (const [pitch, at] of [[2093, 0.74], [2637, 0.77], [3136, 0.81], [2349, 0.86]]) tone("sine", pitch, pitch * 0.97, at, 0.22, 0.12);
+    noise("highpass", 4500, 7500, 0.74, 0.16, 0.25);
+  },
+  // The Hunllef: its attacks, crystals out of the ground, and a tornado setting off
+  hunllef({ noise, tone }) {
+    tone("sawtooth", 130, 70, 0, 0.6, 0.16);
+    noise("bandpass", 500, 1400, 0.05, 0.6, 0.25, 0.2);
+    for (const [pitch, at] of [[784, 0.2], [988, 0.4], [1319, 0.6]]) tone("triangle", pitch, pitch * 1.02, at, 0.5, 0.12);
+  },
+  crystals({ noise, tone }) {
+    noise("lowpass", 700, 120, 0, 0.35, 0.7);
+    for (const [pitch, at] of [[1568, 0], [2093, 0.04], [2794, 0.09], [1865, 0.15], [3322, 0.2]]) tone("sine", pitch, pitch * 0.96, at, 0.3, 0.14);
+    noise("highpass", 4000, 7000, 0.02, 0.3, 0.3);
+  },
+  tornado({ noise }) {
+    noise("bandpass", 300, 1100, 0, 0.9, 0.5, 0.35);
+    noise("bandpass", 1100, 350, 0.8, 0.9, 0.45, 0.1);
+  },
   blowpipe({ noise, tone }) {
     // A breath in, a sharp puff, and the prick of the dart
     noise("highpass", 1500, 3000, 0.12, 0.24, 0.08, 0.15);
@@ -594,9 +617,9 @@ function soundsFor(before, state, id) {
     const { boss } = state;
     if (boss && !before.boss) heard.push("roar");
     if (boss?.ending && !before.boss?.ending) heard.push(boss.ending === "slain" ? "slain" : "roar");
-    if (boss?.breath?.ticks === 0) from({ fire: "flames", ice: "barrage", shock: "teleblock", tail: "crash", venom: "splash" }[boss.breath.kind], "breath", [[boss.breath.x, boss.breath.y]]);
+    if (boss?.breath?.ticks === 0) from({ fire: "flames", ice: "barrage", shock: "teleblock", tail: "crash", venom: "splash", crystal: "crystals" }[boss.breath.kind], "breath", [[boss.breath.x, boss.breath.y]]);
     const { attack } = boss ?? {};
-    if (attack && before.boss?.attack?.id !== attack.id) from(boss.kind === "zulrah" ? "spit" : attack.kind === "magic" ? "jadMagic" : "jadRanged", "breath", [[boss.x, boss.y]]);
+    if (attack && before.boss?.attack?.id !== attack.id) from(boss.kind === "zulrah" ? "spit" : boss.kind === "hunllef" ? "hunllef" : attack.kind === "magic" ? "jadMagic" : "jadRanged", "breath", [[boss.x, boss.y]]);
     if (attack?.ticks === 0) {
       for (const blocked of [true, false]) {
         const at = attack.on.filter((o) => o.blocked === blocked).flatMap(({ id: who }) => [...state.players, ...state.bodies].filter((p) => p.id === who));
@@ -605,6 +628,8 @@ function soundsFor(before, state, id) {
     }
     if (boss && before.boss && boss.under !== before.boss.under) from("dive", "breath", [[boss.x, boss.y]]);
     const stung = (boss?.hurts ?? []).filter((h) => !before.boss?.hurts.some((o) => o.id === h.id)).flatMap(({ on }) => [...state.players, ...state.bodies].filter((p) => p.id === on));
+    const winds = (boss?.storms ?? []).filter(({ id: storm }) => !before.boss?.storms.some((o) => o.id === storm));
+    if (winds.length) from("tornado", "breath", winds.map(({ x, y }) => [x, y]));
     if (stung.length) from("jadHit", "breath", stung.map((p) => [p.x, p.y]));
     const swung = state.players.filter((p) => p.swung);
     // Weapons with moves of their own sound like them too.

@@ -29,8 +29,9 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Dharok's greataxe: be alive when a Barrows game with PKers ends, or enter a secret code.
   - Ranger hat and 3rd age pickaxe: finish clue scrolls. Each is in 1 casket out of 50.
   - Toxic blowpipe, trident of the swamp and serpentine helm: 1 in 10 each from one of the group events, for everyone who fought in it.
+  - Bow of Faerdhinen: 1 in 10 from another, for everyone who fought in it and lived.
   - Dragon claws: enter a secret code in the Collection Log. Scythe of vitur, Tumeken's shadow and twisted bow: enter another.
-- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield, one hat and one cape. The godsword, greataxe, claws, scythe, shadow, twisted bow and blowpipe take both hands, so they rule out a shield.
+- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield, one hat and one cape. The godsword, greataxe, claws, scythe, shadow, twisted bow, Bow of Faerdhinen and blowpipe take both hands, so they rule out a shield.
 - All of that counts in games with bots. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress. An admin code, typed in in the Collection Log, unlocks everything. Only hashes of the codes are kept, in `progress.py`.
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of. Two people who follow each other dance round and round, as in the real thing.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.

@@ -1,7 +1,7 @@
 """The bosses. One turns up once a game, for everyone to fight together.
 
 The King Black Dragon never kills anyone. TzTok-Jad does, if he hits someone
-twice without the right prayer on, and Zulrah if it hurts them three times.
+twice without the right prayer on, and Zulrah or the Hunllef if it hurts them three times.
 Everyone is told at once, so that it is never taken for a PKer's doing. PKers can hit a boss as hard as anyone, and get
 hit like anyone, or they would be easy to pick out in the crowd around it.
 """
@@ -19,7 +19,8 @@ HARDEST = 10  # The most one can do
 REST = 7  # Ticks between two breaths
 WARNING = 3  # Ticks you have to get out of the way
 SHOWN = 2  # Ticks a breath can be seen for once it lands
-NAMES = {"kbd": "The King Black Dragon", "jad": "TzTok-Jad", "zulrah": "Zulrah"}
+NAMES = {"kbd": "The King Black Dragon", "jad": "TzTok-Jad", "zulrah": "Zulrah", "hunllef": "The Crystalline Hunllef"}
+SHORT = {"kbd": "The dragon", "jad": "Jad", "zulrah": "Zulrah", "hunllef": "The Hunllef"}
 STYLES = ("magic", "ranged")  # Jad's attacks, and the prayers against them
 WIND_UP = 4  # Ticks from him starting an attack to it landing
 JAD_REST = 4  # Ticks between two of them
@@ -39,9 +40,21 @@ SPIT_REST = 3
 VENOM = 0.35  # How often it spits venom at the ground along with an attack
 CLOUD_LASTS = 9  # Ticks that stays
 ZULRAH_STAYS = 125
-DROPS = {"zulrah": ("blowpipe", "trident", "serpentine")}  # As in ITEMS in progress.py
+DROPS = {"zulrah": ("blowpipe", "trident", "serpentine"), "hunllef": ("bowfa",)}  # As in ITEMS in progress.py
 DROP_CHANCE = 0.1  # Of each, for each person who hit it
+ALIVE_ONLY = ("hunllef",)  # Whose drops are only for those who survived it
 ROAMS = 4  # Tiles from where it first rose that it comes up
+
+# The Hunllef. It keeps to one style for a few attacks, then changes. Crystals burst
+# out of the ground, and tornadoes chase people until they fade.
+HUNLLEF_STAYS = 130
+CLAW_WIND = 3
+CLAW_REST = 4
+SWAPS = 4  # Attacks between changes of style
+SPIKES = 0.25  # How often crystals come up along with an attack
+STORM_EVERY = 32  # Ticks between tornadoes
+STORM_LASTS = 9
+STORM_MOST = 2  # Tornadoes at a time
 
 
 class Boss:
@@ -49,7 +62,7 @@ class Boss:
     deadly = DEADLY  # How many hits kill, if any do
     under = 0  # Ticks until it comes back up, if it dives
     form = None
-    clouds = hurts = ()
+    clouds = hurts = storms = ()
 
     def __init__(self, tile, place, health, at):
         self.tile = tile  # Its middle. It is three tiles square.
@@ -224,4 +237,91 @@ class Zulrah(Boss):
                         self.attack = {"id": self.attacks, "kind": FORMS[self.form], "ticks": SPIT_WIND, "on": dict.fromkeys(fighters)}
                         if near and random.random() < VENOM:
                             self._aim(near, "venom")
+        return events
+
+
+class Hunllef(Boss):
+    kind = "hunllef"
+    deadly = 3
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.left = HUNLLEF_STAYS
+        self.form = random.choice(STYLES)  # What it attacks with, which its crystals show
+        self.rest = CLAW_REST
+        self.attacks = 0
+        self.storm_in = STORM_EVERY // 2
+        self.stormed = 0  # How many tornadoes there have been
+        self.storms = []  # Tornadoes: where, whom each is after and ticks left
+        self.hurts = []
+
+    def end(self, how):
+        super().end(how)
+        self.storms = []
+
+    def wait(self):
+        super().wait()
+        self.storms = []
+        self.rest = CLAW_REST
+
+    def _blow(self, where):
+        """Every tornado goes a tile towards whoever it is after, but rests every third tick, so that walking is enough."""
+        for storm in self.storms:
+            storm["left"] -= 1
+            if storm["on"] not in where:
+                storm["left"] = 0
+            elif storm["left"] % 3:
+                x, y = where[storm["on"]]
+                storm["x"] += (x > storm["x"]) - (x < storm["x"])
+                storm["y"] += (y > storm["y"]) - (y < storm["y"])
+        self.storms = [storm for storm in self.storms if storm["left"] > 0]
+
+    def caught(self, on, tile):
+        """Whether a tornado has caught someone. It is spent if so."""
+        for storm in self.storms:
+            if storm["on"] == on and (storm["x"], storm["y"]) == tile:
+                self.storms.remove(storm)
+                return True
+        return False
+
+    def tick(self, fighters, near, where):
+        """One tick, given the ids of those fighting it, the tiles of those near it and the
+        tile of each living person by id. Gives "attack" or "breath" as one lands."""
+        events = set()
+        self.left -= 1
+        if self.ending:
+            return events
+        self._blow(where)
+        self.storm_in -= 1
+        for name in ("attack", "breath"):
+            going = getattr(self, name)
+            if not going:
+                continue
+            going["ticks"] -= 1
+            if going["ticks"] == 0:
+                events.add(name)
+                if name == "attack" and self.attacks % SWAPS == 0:
+                    self.form = "ranged" if self.form == "magic" else "magic"
+            elif going["ticks"] <= -SHOWN:
+                setattr(self, name, None)
+        if self.attack or self.breath:  # It finishes those first.
+            return events
+        if self.left <= 0:
+            self.end("gone")
+        elif fighters:
+            if self.storm_in <= 0:
+                self.storm_in = STORM_EVERY
+                for on in random.sample(fighters, min(STORM_MOST, len(fighters))):
+                    self.stormed += 1
+                    (x, y), (px, py) = self.tile, where[on]
+                    x, y = x + (px > x) - (px < x), y + (py > y) - (py < y)  # From the side they are on
+                    self.storms.append({"id": self.stormed, "x": x, "y": y, "on": on, "left": STORM_LASTS})
+            self.rest -= 1
+            if self.rest <= 0:
+                self.rest = CLAW_REST - SHOWN
+                self.attacks += 1
+                self.attack = {"id": self.attacks, "kind": self.form, "ticks": CLAW_WIND, "on": dict.fromkeys(fighters)}
+                if near and random.random() < SPIKES:
+                    x, y = random.choice(near)
+                    self.breath = {"kind": "crystal", "x": x, "y": y, "ticks": WARNING}
         return events

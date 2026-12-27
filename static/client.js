@@ -895,7 +895,7 @@ function followBoss({ boss, players }, before, now) {
     }
   } else if (it.attack && !(it.attack.landed && now - it.attack.landsAt < 600)) it.attack = null;
   for (const { id, on, kind } of boss.hurts) {
-    if (!it.strikes.some((s) => s.hurt === id)) it.strikes.push({ hurt: id, id: on, amount: kind === "venom" ? 20 : 41, color: kind === "venom" ? "#3f8a1e" : undefined, at: now });
+    if (!it.strikes.some((s) => s.hurt === id)) it.strikes.push({ hurt: id, id: on, amount: kind === "venom" ? 20 : 41, color: { venom: "#3f8a1e", crystal: "#1f8c84", tornado: "#1f8c84" }[kind], at: now });
   }
   it.strikes = it.strikes.filter(({ at }) => now - at < 1200);
   for (const { id, amount, by } of boss.hits) {
@@ -903,6 +903,14 @@ function followBoss({ boss, players }, before, now) {
     it.hits.push({ id, amount, at: now + landsAfter(by, now), dx: ((id * 37) % 60) - 30, dy: ((id * 23) % 34) - 17 });
   }
   it.hits = it.hits.filter(({ at }) => now - at < 1200);
+  // Tornadoes glide from tile to tile.
+  const storms = new Map();
+  for (const { id, x, y } of boss.storms) {
+    const was = it.storms?.get(id);
+    const from = was && position(was, now);
+    storms.set(id, { id, x, y, route: [from ? [from.x, from.y] : [x, y], [x, y]], start: now });
+  }
+  it.storms = storms;
   // Whoever hits him turns to face him.
   for (const { id, x, y, swung } of players) {
     if (!swung) continue;
@@ -1079,7 +1087,7 @@ function showWardrobe({ phase, roster }) {
 
 function settingText(name, value) {
   if (name === "map") return ["Town", "Wilderness", "Barrows", "Prifddinas"][value];
-  if (name === "firstBoss") return ["KBD", "Jad", "Zulrah"][value]; // Then the others, in this order
+  if (name === "firstBoss") return ["KBD", "Jad", "Zulrah", "Hunllef"][value]; // Then the others, in this order
   if (name === "roofs") return value ? "On" : "Off";
   if (name === "energy" || name === "imposterEnergy") return value ? "Infinite" : "Normal";
   if (name === "imposters") return value ? String(value) : "Auto";
@@ -1946,6 +1954,8 @@ function showBossBar({ phase, boss, you, race }) {
     : jad && you.fighting ? "Fire in his mouth: pray Magic. Up on his hind legs: pray Missiles. Hits taken: " + you.jadHits + " of " + boss.deadly + "."
     : boss.kind === "zulrah" && boss.seconds > 69 ? "It has risen near the " + boss.place + "! " + prize + ", but 3 hits " + (practice ? "send you back to the bank." : "kill you.")
     : boss.kind === "zulrah" && boss.under ? "It has gone under! It comes back up nearby. Leaves in " + boss.seconds + "s." + hurt
+    : boss.kind === "hunllef" && boss.seconds > 72 ? "It has appeared near the " + boss.place + "! " + prize + ", but 3 hits " + (practice ? "send you back to the bank." : "kill you.")
+    : boss.kind === "hunllef" ? (boss.storms.some(({ yours }) => yours) ? "A tornado is after you! Keep moving until it fades." : { ranged: "Green glow: pray Missiles.", magic: "Purple glow: pray Magic." }[boss.form] + " Get off the tiles where crystals are coming up.") + hurt
     : boss.kind === "zulrah" ? { green: "Green: pray Missiles.", blue: "Blue: pray Magic.", red: "Red: prayers don't help. Get off the tiles its tail is about to hit!" }[boss.form] + (boss.form === "red" ? "" : " Stay out of the venom.") + hurt
     : jad && boss.seconds > 52 ? "He has landed near the " + boss.place + "! " + prize.replace("it ", "him ") + ", but 2 hits without the right prayer " + (practice ? "send you back to the bank." : "kill you.")
     : boss.seconds > 52 ? "He has landed near the " + boss.place + "! " + prize.replace("it ", "him ") + "."
@@ -1978,7 +1988,7 @@ function showActions({ phase, you, sabotage, teleblock }) {
   }
   $("attack").hidden = !you.canFight;
   const { race } = game.state;
-  $("attack").textContent = "Attack " + (race ? "him" : game.state.boss?.kind === "jad" ? "Jad" : game.state.boss?.kind === "zulrah" ? "Zulrah" : "the dragon") + " (A)";
+  $("attack").textContent = "Attack " + (race ? "him" : game.state.boss?.kind === "jad" ? "Jad" : game.state.boss?.kind === "zulrah" ? "Zulrah" : game.state.boss?.kind === "hunllef" ? "the Hunllef" : "the dragon") + " (A)";
   $("race-act").hidden = !race?.near.length;
   if (race?.near.length) $("race-act").textContent = race.near[0].label + " (E)";
   $("pray-melee").hidden = !race;
@@ -2210,7 +2220,7 @@ function showSummary({ seconds, players, boss, hunt }, roster) {
     ["Sabotages fixed", (p) => p.repairs, (p) => p.repairs],
     ...(hunt ? [["Knocked out", (p) => p.knocked, (p) => p.knocked]] : [["Random events", (p) => p.events, (p) => p.events], ["Clue scrolls", (p) => p.clues, (p) => p.clues]]),
     ["Right votes", (p) => (p.votes ? p.rightVotes + "/" + p.votes : "-"), (p) => p.rightVotes],
-    ...(boss ? [["Damage to " + ({ jad: "Jad", zulrah: "Zulrah" }[boss] ?? "KBD"), (p) => p.boss, (p) => p.boss]] : []),
+    ...(boss ? [["Damage to " + ({ jad: "Jad", zulrah: "Zulrah", hunllef: "the Hunllef" }[boss] ?? "KBD"), (p) => p.boss, (p) => p.boss]] : []),
   ];
   const cell = (kind, text, name) => {
     const box = document.createElement(kind);
@@ -2902,7 +2912,7 @@ function draw(now) {
     if (caveIn) for (const [x, y] of [[brothers[caveIn.key].mound[0], brothers[caveIn.key].mound[1] - 1], brothers[caveIn.key].stairs]) if (inPart(area, x, y)) drawRubble(c, ...at([x, y]));
   }
   const { boss } = game.state;
-  const kbd = boss && game.boss && { x: sx((boss.x - 1) * TILE), y: sy((boss.y - 1) * TILE), unit: scale / FINE, flip: game.boss.flip, form: boss.form };
+  const kbd = boss && game.boss && { x: sx((boss.x - 1) * TILE), y: sy((boss.y - 1) * TILE), unit: scale / FINE, flip: game.boss.flip, form: boss.form, kind: boss.kind };
   const breath = kbd && game.boss.breath;
   const jadAttack = kbd && game.boss.attack;
   const jadLeft = jadAttack && (still ? (jadAttack.landed ? -9 : 1.2) : (jadAttack.landsAt - now) / 1000); // Seconds until it lands
@@ -2939,9 +2949,14 @@ function draw(now) {
     }),
     ...game.splashes.filter(({ at }) => now - at < SPLASH_SHOWS * 1000).map(({ x, y, at }) => ({ x, y: y + 0.01, splash: (now - at) / 1000 })),
     ...(kbd ? [{ x: boss.x, y: boss.y + 1, kbd }] : []),
+    ...(kbd ? [...game.boss.storms.values()].map((storm) => ({ ...position(storm, now), storm })) : []),
     ...game.buildings.filter((b) => b.shown > 0).map((b) => ({ x: b.left, y: b.bottom - 0.5, roof: b })),
   ].sort((a, b) => (a.depth ?? a.y) - (b.depth ?? b.y));
-  for (const { x, y, sprite, player, dying, roof, visitor, splash, kbd: dragon, foe, locked, puzzle } of things) {
+  for (const { x, y, sprite, player, dying, roof, visitor, splash, kbd: dragon, foe, locked, puzzle, storm } of things) {
+    if (storm) {
+      drawTornado(c, sx(x * TILE), sy(y * TILE), scale / FINE, still ? 0 : now / 1000 + storm.id);
+      continue;
+    }
     if (locked) {
       const sideways = game.map.objects[y - 1][x] === "#" || game.map.objects[y + 1][x] === "#"; // In a passage going left and right
       drawLockedDoor(c, sx(x * TILE), sy(y * TILE), scale / FINE, sideways, puzzle);
@@ -3013,13 +3028,14 @@ function draw(now) {
     const [bx, by, size] = breathAt;
     const age = still ? 0.5 : (now - breath.burstAt) / 1000;
     if (breath.kind === "tail") drawTailSlam(c, kbd, bx + size / 2, by + size / 2, age);
-    drawBreath(c, breath.kind, breath.kind === "tail" ? [] : kbd.form ? [[kbd.x + (48 + (kbd.flip ? -1 : 1) * (ZULRAH_MOUTH[0] - 48 - KBD.left)) * kbd.unit, kbd.y + (94 + ZULRAH_MOUTH[1] - KBD.floor) * kbd.unit]] : kbdMouths(kbd), bx + size / 2, by + size / 2, size, kbd.unit, still ? 0.9 : (now - breath.burstAt) / 1000);
+    if (breath.kind === "crystal") drawSpikes(c, bx, by, size, kbd.unit, age);
+    else drawBreath(c, breath.kind, breath.kind === "tail" ? [] : kbd.form ? [[kbd.x + (48 + (kbd.flip ? -1 : 1) * (ZULRAH_MOUTH[0] - 48 - KBD.left)) * kbd.unit, kbd.y + (94 + ZULRAH_MOUTH[1] - KBD.floor) * kbd.unit]] : kbdMouths(kbd), bx + size / 2, by + size / 2, size, kbd.unit, still ? 0.9 : (now - breath.burstAt) / 1000);
   }
   if (jadAttack && !still) {
     if (jadAttack.kind === "ranged" && !kbd.form) drawSlam(c, kbd, JAD_THROW - jadLeft);
     for (const id of jadAttack.on) {
       const at = spotOf(id, now);
-      if (at) drawJadShot(c, jadAttack.kind, kbd, sx((at.x + 0.5) * TILE), sy(at.y * TILE + 2), jadLeft, kbd.form ? ZULRAH_COLORS[kbd.form].glow : undefined);
+      if (at) drawJadShot(c, jadAttack.kind, kbd, sx((at.x + 0.5) * TILE), sy(at.y * TILE + 2), jadLeft, shotColors(boss.kind, kbd.form));
     }
   }
   for (const { id, blocked, at, amount = 33, color } of (kbd && game.boss.strikes) || []) {
@@ -3067,7 +3083,7 @@ function draw(now) {
     if ((kind in SHOT || kind === "whip") && attacker && !still) {
       const from = position(attacker, now);
       const spots = [from.x, from.y, x, y].map((n, i) => (i % 2 ? sy(n * TILE - 10) : sx(n * TILE)));
-      if (!roofOver(Math.round(from.x), Math.round(from.y))) ({ shadow: drawSun, twistedbow: drawTwistedArrow, blowpipe: drawDart, trident: drawSwampBolt, whip: drawLash })[kind](c, age, ...spots, scale / FINE, attacker.dir);
+      if (!roofOver(Math.round(from.x), Math.round(from.y))) ({ shadow: drawSun, twistedbow: drawTwistedArrow, bowfa: drawCrystalArrow, blowpipe: drawDart, trident: drawSwampBolt, whip: drawLash })[kind](c, age, ...spots, scale / FINE, attacker.dir);
     }
     if (kind === "voidwaker" && !still) drawVoid(c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE);
     hits.forEach((hit, i) => {
@@ -3298,7 +3314,7 @@ function drawMarks(c, tile, unit, { marked, broken, pools = game.pools, me, now,
   const { boss } = game.state;
   if (boss && game.state.phase === "play") {
     const [x, y] = [(boss.x + 0.5) * tile, (boss.y + 0.5) * tile];
-    for (const [color, grow] of [[Math.floor(now / 400) % 2 && !still ? "#ffd23f" : "#ff4a3a", 2], [{ jad: "#701424", zulrah: "#3f6a1a" }[boss.kind] ?? "#14160f", 0]]) {
+    for (const [color, grow] of [[Math.floor(now / 400) % 2 && !still ? "#ffd23f" : "#ff4a3a", 2], [{ jad: "#701424", zulrah: "#3f6a1a", hunllef: "#1f8c84" }[boss.kind] ?? "#14160f", 0]]) {
       c.fillStyle = color;
       for (const [dx, dy, w, h] of [[-6, -4, 12, 10], [-6, -10, 3, 7], [3, -10, 3, 7]]) box(x + (dx - grow) * unit, y + (dy - grow) * unit, (w + 2 * grow) * unit, (h + 2 * grow) * unit);
     }
@@ -3538,7 +3554,7 @@ addEventListener("keydown", (event) => {
 });
 $("start").addEventListener("click", () => send({ type: "start" }));
 $("practice-list").append(
-  ...[["kbd", "KBD"], ["jad", "Jad"], ["zulrah", "Zulrah"], ["", "Send it away"]].map(([boss, label]) => {
+  ...[["kbd", "KBD"], ["jad", "Jad"], ["zulrah", "Zulrah"], ["hunllef", "Hunllef"], ["", "Send it away"]].map(([boss, label]) => {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = label;

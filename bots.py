@@ -9,6 +9,7 @@ import random
 import re
 from collections import Counter, defaultdict
 
+import boss
 from barrows import BROTHERS
 from delve import Delver, walk_between
 from tasks import ACTIVITIES, TASKS
@@ -278,6 +279,14 @@ class Bot(Delver):
                 safe = [t for t in lobby.map.within_steps(me.tile, 5, it.tiles) if not venom(t) and not it.in_breath(t)]
                 if safe:
                     lobby.walk(me, *safe[0])
+            return True
+        chasing = [s for s in it.storms if s["on"] == me.id]
+        if chasing and not me.frozen and min(apart(me.tile, (s["x"], s["y"])) for s in chasing) <= 3:
+            if self.crew.lobby.tick_count % 2 and random.random() < 0.85:  # Round it, away from the wind
+                far = lambda t: min(apart(t, (s["x"], s["y"])) for s in chasing)
+                spots = [t for t in lobby.map.within_steps(me.tile, 4, it.tiles) if it.apart(t) <= boss.GIVE_UP - 1 and not it.in_breath(t)]
+                if spots:
+                    lobby.walk(me, *max(spots, key=far))
             return True
         if it.under:
             return True
