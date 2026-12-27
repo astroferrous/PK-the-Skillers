@@ -2498,7 +2498,19 @@ select {
   line-height: 1;
 }
 #actions #special {
-  width: 92px;
+  width: 116px;
+}
+#special small {
+  display: block;
+  font-size: 16px;
+}
+@media (max-width: 560px) {
+  #actions #special {
+    width: 92px;
+  }
+  #special small {
+    display: none; /* No keyboard, and no room */
+  }
 }
 @media (max-width: 380px) {
   #actions #fight-weapons button,

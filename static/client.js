@@ -3862,13 +3862,19 @@ for (const [id, key, type = id] of [
 show($("eat").firstElementChild, sharkPicture());
 for (const [id, key, act] of [
   ["eat", SHARK_KEY, () => send({ type: "eat" })],
-  ["special", "q", () => send({ type: "special", on: Boolean(game.state.arena?.you?.twice) || $("special").getAttribute("aria-pressed") !== "true" })],
+  ["special", " ", () => send({ type: "special", on: Boolean(game.state.arena?.you?.twice) || $("special").getAttribute("aria-pressed") !== "true" })],
   ...[0, 1, 2, 3].map((i) => [null, String(i + 1), () => useSlot(i)]),
 ]) {
   if (id) $(id).addEventListener("click", act);
   addEventListener("keydown", (event) => {
     if (!game || event.repeat || $("fight").hidden || (id && $(id).disabled) || document.querySelector("dialog[open]") || event.key.toLowerCase() !== key || event.ctrlKey || event.metaKey || event.altKey) return;
     if (!["INPUT", "SELECT"].includes(event.target.tagName)) act();
+  });
+}
+// In a fight the space bar is only for that. It would otherwise also press the button last clicked, such as the shark.
+for (const kind of ["keydown", "keyup"]) {
+  addEventListener(kind, (event) => {
+    if (event.key === " " && game?.state.arena?.you && !document.querySelector("dialog[open]") && !["INPUT", "SELECT"].includes(event.target.tagName)) event.preventDefault();
   });
 }
 $("fight-pick").addEventListener("click", () => openLoadout(0));

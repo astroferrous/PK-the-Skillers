@@ -205,7 +205,9 @@ function showArena({ arena, phase, you, roster }) {
   $("special").disabled = !mine.canSpecial || mine.special < 50;
   $("special").setAttribute("aria-pressed", String(mine.armed > 0));
   $("special").style.setProperty("--full", mine.special + "%");
-  $("special").textContent = !mine.canSpecial ? "No special" : (mine.armed > 1 ? "2 specials " : "Special ") + mine.special + "% (Q)";
+  const hint = document.createElement("small");
+  hint.textContent = "(Space)";
+  $("special").replaceChildren(...(mine.canSpecial ? [(mine.armed > 1 ? "2 specs " : "Special ") + mine.special + "%", hint] : ["No special"]));
   $("fight-time").textContent = Math.floor(arena.seconds / 60) + ":" + String(arena.seconds % 60).padStart(2, "0");
 }
 
