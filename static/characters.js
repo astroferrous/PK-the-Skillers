@@ -65,8 +65,8 @@ function styleOf(outfit) {
     const { base, weapon, shield, headgear, cape } = outfit; // See dress in gear.js.
     const style = styleOf(base);
     if (headgear) {
-      const { hat, main, trim, full } = GEAR[headgear];
-      Object.assign(style, { hat, hatMain: main, hatTrim: trim });
+      const { hat, main, trim, full, beast, glow } = GEAR[headgear];
+      Object.assign(style, { hat, hatMain: main, hatTrim: trim, beast, glow });
       if (full) Object.assign(style, { hairStyle: "Bald", jaw: "Clean-shaven", glasses: false, monocle: false });
       if (["Spiky", "Mohawk", "Topknot", "Big", "Tuft"].includes(style.hairStyle)) style.hairStyle = "Short";
     }
@@ -106,7 +106,89 @@ function styleOf(outfit) {
 }
 
 const DARK_EYES = LOOK.find(({ key }) => key === "iris").options[0]; // What everyone has unless they choose
-function drawHat({ box, oval, round, poly, line }, { hat, hatMain: main, hatTrim: trim, iris = DARK_EYES, crest = "plume" }, dir) {
+// A slayer helmet: goggles, a nose peg, ear muffs and spikes. beast: the boss that
+// one of the others is made to look like.
+function drawSlayerHelm({ box, round, poly, line }, { hatMain: main, hatTrim: trim, glow, beast }, dir) {
+  const [dark, light] = [shade(main, 0.6), shade(main, 1.45)];
+  const bone = "#e9e1cf";
+  const both = (color, ...points) => {
+    for (const way of [-1, 1]) poly(color, ...points.map(([x, y]) => [16 + way * x, y]));
+  };
+  if (dir === "right") {
+    if (beast === "kbd") {
+      poly(shade(bone, 0.65), [15, 3], [9, -3], [1, -6], [6, 0], [9, 6]);
+      poly(bone, [14, 2], [9, -3], [1, -6], [7, -1], [10, 4]);
+    } else if (beast === "jad") {
+      for (const [x, y] of [[17, -7], [11, -7], [5, -4], [2, 2], [1, 8]]) poly(trim, [x, y], [x + 7, y + 9], [x + 1, y + 11]), line("#ffd23f", x + 1, y + 2, x + 3, y + 6);
+    } else if (beast === "zulrah") {
+      poly(trim, [14, -1], [6, -4], [1, 3], [1, 14], [5, 22], [11, 20]);
+      for (const y of [1, 7, 13]) line(dark, 10, y + 3, 3, y + 1);
+      line(light, 5, -2, 2, 5);
+    } else if (beast === "hunllef") {
+      for (const [x, y] of [[17, -8], [10, -9], [4, -4]]) poly(trim, [x, y], [x + 7, 5], [x + 1, 7]), line("#ffffff", x + 1, y + 2, x + 4, 3);
+    } else for (const [x, y] of [[17, -4], [12, -5], [7, -2]]) poly(trim, [x, y], [x + 5, 4], [x + 1, 5]);
+    round(dark, 7, 1, 18, 19, 5);
+    round(main, 7, 1, 17, 17, 5);
+    line(light, 12, 3, 19, 3);
+    poly(OUTLINE, [16, 8], [25, 9], [25, 13], [16, 13]);
+    box(glow, 20, 10, 4, 2);
+    poly(dark, [15, 14], [26, 14], [26, 18], [22, 21], [15, 20]);
+    for (const x of [18, 21, 24]) box(OUTLINE, x, 16, 1, 3);
+    if (beast === "kbd") poly(bone, [21, 14], [24, 14], [23, 18]), poly(main, [22, 7], [28, 11], [27, 14], [24, 13]);
+    else if (beast === "jad") poly(bone, [18, 18], [23, 20], [29, 16], [29, 9], [26, 14], [21, 16]), line("#ff8a2b", 10, 5, 13, 9), line("#ff8a2b", 13, 9, 11, 14);
+    else if (beast === "zulrah") for (const x of [20, 24]) poly(bone, [x, 14], [x + 2, 14], [x + 1, 19]);
+    else if (beast === "hunllef") poly(trim, [23, 14], [29, 12], [26, 18]);
+    else poly(light, [24, 9], [27, 13], [24, 14]);
+    if (!beast) round(trim, 9, 8, 6, 7, 2), round(dark, 10, 9, 4, 5, 2);
+    return;
+  }
+  const back = dir === "up";
+  // What goes behind it
+  if (beast === "kbd") {
+    both(shade(bone, 0.65), [4, 4], [8, -3], [13, -9], [12, -2], [9, 6]);
+    both(bone, [5, 3], [9, -3], [13, -9], [11, -2], [8, 4]);
+    both(dark, [8, 6], [14, 3], [12, 8], [15, 12], [8, 15]);
+  } else if (beast === "jad") {
+    both(trim, [2, 3], [3, -9], [7, 2]), both(trim, [5, 4], [9, -6], [10, 5]), both(trim, [7, 7], [14, 0], [10, 11]), both(trim, [7, 12], [15, 8], [9, 17]);
+    both("#ffd23f", [4, 0], [3.5, -5], [6, 1]), both("#ffd23f", [8, 1], [9, -3], [9.5, 3]);
+  } else if (beast === "zulrah") {
+    both(trim, [3, 0], [9, -4], [14, 2], [14, 13], [10, 21], [5, 20]);
+    for (const way of [-1, 1]) for (const y of [2, 8, 14]) line(dark, 16 + way * 8, y + 1, 16 + way * 13, y);
+  } else if (beast === "hunllef") {
+    both(trim, [5, 4], [8, -5], [10, 5]), both(trim, [7, 8], [14, 1], [10, 13]);
+    poly(trim, [12, 4], [16, -10], [20, 4]);
+    line("#ffffff", 16, -7, 15, 1);
+  } else {
+    poly(trim, [13, 3], [16, -5], [19, 3]);
+    both(trim, [4, 4], [7, -3], [9, 5]);
+  }
+  round(dark, 6, 1, 20, 19, 5);
+  round(main, 7, 1, 18, 17, 5);
+  line(light, 11, 3, 16, 3);
+  if (!beast) for (const x of [4, 24]) round(trim, x, 8, 4, 7, 2);
+  if (back) {
+    line(dark, 16, 2, 16, 17);
+    for (const y of [7, 12]) line(dark, 9, y, 23, y);
+    if (beast === "jad") line("#ff8a2b", 12, 5, 14, 10), line("#ff8a2b", 19, 9, 21, 14);
+    if (beast === "zulrah") poly(trim, [13, 2], [19, 2], [16, 15]);
+    if (beast === "hunllef") poly(trim, [13, 3], [19, 3], [16, 14]), line("#ffffff", 15, 4, 16, 9);
+    return;
+  }
+  both(OUTLINE, [1, 10], [8, 7], [9, 9], [8, 13], [1, 13]);
+  for (const x of [10, 18]) box(glow, x, 10, 4, 2);
+  box(light, 15, 9, 2, 5);
+  poly(dark, [9, 14], [23, 14], [21, 19], [16, 22], [11, 19]);
+  for (const x of [12, 14, 17, 19]) box(OUTLINE, x, 16, 1, 3);
+  if (beast === "kbd") both(bone, [3, 14], [6, 14], [4, 19]), poly(light, [14, 3], [18, 3], [16, 8]);
+  else if (beast === "jad") both(bone, [2, 20], [7, 20], [12, 16], [12, 9], [9, 14], [5, 17]), line("#ff8a2b", 12, 4, 14, 7), line("#ff8a2b", 20, 3, 18, 7);
+  else if (beast === "zulrah") both(bone, [2, 14], [5, 14], [3.5, 19]), poly(trim, [14, 1], [18, 1], [16, 8]);
+  else if (beast === "hunllef") both(trim, [6, 14], [11, 12], [8, 19]), poly("#ffffff", [15, 3], [17, 3], [16, 8]);
+}
+function drawHat(tools, style, dir) {
+  if (style.hat === "slayer") drawSlayerHelm(tools, style, dir);
+  else drawOtherHat(tools, style, dir);
+}
+function drawOtherHat({ box, oval, round, poly, line }, { hat, hatMain: main, hatTrim: trim, iris = DARK_EYES, crest = "plume" }, dir) {
   const side = dir === "right";
   const back = dir === "up";
   const [dark, light] = [shade(main, 0.66), shade(main, 1.25)];

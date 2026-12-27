@@ -161,3 +161,40 @@ def test_each_drop_is_1_in_10():
         lobby._drop_loot()
     for item in boss.DROPS["zulrah"]:
         assert abs(a.skills[progress.WINS + progress.STATS.index(item)] / 20000 - 0.1) < 0.01
+
+
+@pytest.mark.parametrize("kind", boss.NAMES)
+def test_ten_kills_of_a_boss_earn_its_helmet(kind, monkeypatch):
+    mine, others = "slayer" + kind, [item for item in progress.ITEMS if item.startswith("slayer") and item != "slayer" + kind]
+    _, a, b, c, *_ = slay(kind, False, monkeypatch)
+    at = progress.WINS + progress.STATS.index(kind + "Slain")
+    assert [p.skills[at] for p in (a, b, c)] == [1, 1, 0]  # Dead or alive, but only those who hit it
+    assert not progress.may_wield(b.skills, "hat", mine)
+    for n in range(2, 11):
+        assert (progress.ITEMS[mine]["name"] in progress.achieve(b.skills, kind + "Slain")) == (n == 10)
+    assert progress.may_wield(b.skills, "hat", mine) and not any(progress.may_wield(b.skills, "hat", item) for item in others)
+
+
+def test_beating_every_boss_once_earns_the_slayer_helmet(monkeypatch):
+    skills = progress.none()
+    for n, kind in enumerate([*boss.NAMES, *boss.NAMES], 1):
+        lobby, (_, a, *_) = with_dragon(6, kind=kind)
+        monkeypatch.setattr(boss, "DROP_CHANCE", 0)
+        a.skills, a.stats["boss"] = skills, 5
+        while not lobby.boss:
+            lobby.tick()
+        lobby._drop_loot()
+        assert progress.may_wield(skills, "hat", "slayer") == (n >= 4)
+    assert skills[progress.WINS + progress.STATS.index("bosses")] == len(boss.NAMES) == progress.ITEMS["slayer"]["needed"]
+
+
+def test_practice_does_not_count():
+    lobby = game.Lobby("TEST", game.MAPS[0])
+    host = lobby.join("A")
+    lobby.practise(host, "kbd")
+    while not lobby.boss:
+        lobby.tick()
+    host.stats["boss"], lobby.boss.health = 5, 0
+    for _ in range(5):
+        lobby.tick()
+    assert host.skills == progress.none()

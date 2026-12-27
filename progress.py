@@ -20,7 +20,7 @@ SKILLS = [
 SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not named after their skill
 TASKS_FOR_CAPE = 3
 # Counted after the skills. New ones go last, so that everyone keeps their old counts.
-STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte"]
+STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain"]
 WINS = len(SKILLS)  # Where the wins as a PKer are
 WINS_FOR_CAPE = 1
 # What can be wielded from the bank, by the count of which stat unlocks it. The
@@ -49,6 +49,11 @@ ITEMS = {
     "defender": {"name": "Dragon defender", "slot": "shield", "stat": "survived", "needed": 1, "how": "Survive a game"},
     "elysian": {"name": "Elysian spirit shield", "slot": "shield", "stat": "survived", "needed": 3, "how": "Survive 3 games"},
     "serpentine": {"name": "Serpentine helm", "slot": "hat", "stat": "serpentine", "needed": 1, "how": "A drop from one of the group events, 1 time in 10"},
+    "slayer": {"name": "Slayer helmet", "slot": "hat", "stat": "bosses", "needed": 4, "how": "Help to beat each of the 4 group events"},
+    "slayerkbd": {"name": "Black slayer helmet", "slot": "hat", "stat": "kbdSlain", "needed": 10, "how": "Help to beat one of the group events 10 times"},
+    "slayerjad": {"name": "Molten slayer helmet", "slot": "hat", "stat": "jadSlain", "needed": 10, "how": "Help to beat one of the group events 10 times"},
+    "slayerzulrah": {"name": "Toxic slayer helmet", "slot": "hat", "stat": "zulrahSlain", "needed": 10, "how": "Help to beat one of the group events 10 times"},
+    "slayerhunllef": {"name": "Crystal slayer helmet", "slot": "hat", "stat": "hunllefSlain", "needed": 10, "how": "Help to beat one of the group events 10 times"},
     "rangerhat": {"name": "Ranger hat", "slot": "hat", "stat": "rangerhat", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
 }  # fmt: skip
 # Every weapon but those that only come from a code. All of them earn the Quest Cape.

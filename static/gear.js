@@ -16,6 +16,28 @@ function dress(outfit, gear) {
   return dressed.get(name);
 }
 
+// They only differ in their colours and which boss they look like. Worn, they are
+// drawn by drawSlayerHelm in characters.js, and so are their pictures.
+function slayerHelm(main, trim, glow, beast) {
+  return {
+    hat: "slayer", main, trim, glow, beast,
+    full: true,
+    picture({ box, round, poly, line }) {
+      const [x, y] = [(n) => n, (n) => n + 9.5];
+      drawSlayerHelm(
+        {
+          box: (color, a, b, w, h) => box(color, x(a), Math.round(y(b)), w, h),
+          round: (color, a, b, w, h, r) => round(color, x(a), Math.round(y(b)), w, h, r),
+          poly: (color, ...points) => poly(color, ...points.map(([a, b]) => [x(a), y(b)])),
+          line: (color, a, b, c, d, thick) => line(color, x(a), y(b), x(c), y(d), thick),
+        },
+        { hatMain: main, hatTrim: trim, glow, beast },
+        "down",
+      );
+    },
+  };
+}
+
 // Each is drawn in steps along it, from the hand to the tip, and across it, away
 // from you. shape and line take those, and paint them wherever the hand is.
 // lean: how far it tips outwards, in degrees, and leanSide the same seen from
@@ -513,6 +535,11 @@ const GEAR = {
       line("#3c480c", 16, 12, 24, 9, 1);
     },
   },
+  slayer: slayerHelm("#53575d", "#9aa0a6", "#7fe0ff"),
+  slayerkbd: slayerHelm("#2a2d33", "#4a4f58", "#ff3a2a", "kbd"),
+  slayerjad: slayerHelm("#8c1c2a", "#e0561c", "#ffd23f", "jad"),
+  slayerzulrah: slayerHelm("#56751f", "#c4dc22", "#ff7a2a", "zulrah"),
+  slayerhunllef: slayerHelm("#2b8584", "#a8ece4", "#f2ffff", "hunllef"),
   rangerhat: {
     // Worn, it is drawn by drawHat in characters.js, as the other one is.
     hat: "ranger",

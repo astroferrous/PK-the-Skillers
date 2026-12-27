@@ -852,6 +852,7 @@ function receive(state) {
     visitors.set(id, { kind: v.kind, start: now, route: near ? [[from.x, from.y], [v.x, v.y]] : [[v.x, v.y]] });
   }
   game.visitors = visitors;
+  game.heardAt = performance.now(); // When this tick got here
   if (state.weather?.flash && !before.weather?.flash) game.flashAt = performance.now();
   game.state = state;
   game.you = state.you;
@@ -3041,7 +3042,7 @@ function draw(now) {
     if (!foeUnder) c.fillRect(sx((Math.floor(x) - wide) * TILE), sy((Math.floor(y) - wide) * TILE), (1 + 2 * wide + (pointed?.more ?? 0)) * TILE * scale, (1 + 2 * wide) * TILE * scale);
   }
 
-  drawTracks(c, game.state.tracks, { sx, sy, scale });
+  drawTracks(c, game.state.tracks, { sx, sy, scale, since: real - game.heardAt });
 
   if (game.aim && now - game.aim.at > 1500) game.aim = null;
   const goal = game.aim ? [game.aim.x, game.aim.y] : game.you.goal;

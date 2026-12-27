@@ -673,7 +673,7 @@ def test_gear_goes_on_at_the_bank_before_a_game():
 
 def test_the_page_has_art_for_everything_to_wield():
     art = (Path(__file__).parents[1] / "static" / "gear.js").read_text(encoding="utf-8")
-    assert set(re.findall(r"^  (\w+): \{", art, re.M)) == set(progress.ITEMS)
+    assert set(re.findall(r"^  (\w+): (?:\{|slayerHelm\()", art, re.M)) == set(progress.ITEMS)
 
 
 def test_a_bounty_shortens_the_next_cooldown_and_only_its_pker_knows():

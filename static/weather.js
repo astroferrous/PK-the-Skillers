@@ -150,15 +150,16 @@ function drawWeather(c, { kind, depth }, { sx, sy, scale, width, height, me, now
 // ---------- Footprints and lightning ----------
 
 // Each is where someone stepped off a tile, and which way: [x, y, dx, dy, age in ticks]
-const TRACKS_LAST = 15;
-function drawTracks(c, tracks, { sx, sy, scale }) {
+const TRACKS_SHOWN = 2; // Seconds, from once they have walked on
+function drawTracks(c, tracks, { sx, sy, scale, since }) {
   const px = scale / 2;
   for (const [x, y, dx, dy, age] of tracks) {
-    if (!age) continue; // They are still on their way across it.
+    const old = ((age - 1) * game.tickMs + since) / 1000;
+    if (old < 0 || old >= TRACKS_SHOWN) continue;
     const [cx, cy] = [(x + 0.5) * TILE, (y + 0.5) * TILE + 3];
     const long = Math.hypot(dx, dy);
     const [ax, ay] = [dx / long, dy / long];
-    c.globalAlpha = 0.85 * Math.min(1, (TRACKS_LAST - age) / 6);
+    c.globalAlpha = 0.85 * Math.min(1, (TRACKS_SHOWN - old) / 0.6);
     for (const [along, side] of [[-4, -2.4], [3.5, 2.4]]) {
       const [fx, fy] = [sx(cx + ax * along - ay * side), sy(cy + ay * along + ax * side)];
       for (const [color, grow] of [["#7d5f3c", px], ["#1f130a", 0]]) {

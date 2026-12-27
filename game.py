@@ -113,7 +113,7 @@ AWAY_IN_LOBBY = ticks(15)
 EMOTE_LENGTH = ticks(6)
 CAST_LENGTH = 3  # Ticks that casting ice barrage shows
 SPEC_LENGTH = 2  # Ticks that a special attack takes to act out
-TRACKS_LAST = ticks(9)  # How long footprints stay
+TRACKS_LAST = 5  # Ticks that footprints are sent for. The page shows them for 2 seconds, from once whoever left them has walked on.
 SPLASH_CHANCE = 0.2  # How often ice barrage misses
 BOTS_ALONE = ticks(12)  # Discussion time once only bots are left
 LAST_WORDS = 4  # Ticks a visitor stays once you have dealt with them
@@ -1870,7 +1870,13 @@ class Lobby:
     def _drop_loot(self):
         """Everyone who hurt it has their own luck, and the dead do too unless it takes surviving."""
         for p in self.players.values():
-            if p.bot or not p.stats["boss"] or (self.boss.kind in boss.ALIVE_ONLY and not p.alive):
+            if p.bot or not p.stats["boss"]:
+                continue
+            slain = f"{self.boss.kind}Slain"
+            self._achieve(p, slain)
+            if p.skills[progress.WINS + progress.STATS.index(slain)] == 1:
+                self._achieve(p, "bosses")  # How many of them they have beaten
+            if self.boss.kind in boss.ALIVE_ONLY and not p.alive:
                 continue
             for item in boss.DROPS.get(self.boss.kind, ()):
                 if random.random() < boss.DROP_CHANCE:

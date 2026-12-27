@@ -174,7 +174,7 @@ def test_footprints_in_the_rain_are_nobodys_and_fade():
     assert lobby.state_for(b)["tracks"] == [[*here, 1, 0, 0]]
     b.alive = False  # Ghosts leave none.
     lobby.walk(b, *there)
-    for n in range(1, 15):
+    for n in range(1, 5):
         lobby.tick()
         assert lobby.state_for(a)["tracks"] == [[*here, 1, 0, n]]
     lobby.tick()
