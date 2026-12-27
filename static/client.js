@@ -224,10 +224,10 @@ function myName() {
   return name;
 }
 
-$("create").addEventListener("click", () => connect({ type: "create", name: myName(), outfit: saved("outfit"), gear: saved("gear"), progress: saved("collectionLog") }));
+$("create").addEventListener("click", () => connect({ type: "create", name: myName(), outfit: saved("outfit"), gear: saved("gear"), titleColor: saved("titleColor"), progress: saved("collectionLog") }));
 $("join-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if ($("code").value.trim()) connect({ type: "join", name: myName(), code: $("code").value, outfit: saved("outfit"), gear: saved("gear"), progress: saved("collectionLog") });
+  if ($("code").value.trim()) connect({ type: "join", name: myName(), code: $("code").value, outfit: saved("outfit"), gear: saved("gear"), titleColor: saved("titleColor"), progress: saved("collectionLog") });
   else $("menu-message").textContent = "Enter a lobby code, or create a lobby.";
 });
 $("name").value = sessionStorage.getItem("name") || "";
@@ -285,15 +285,24 @@ let winsForCape = 1;
 let progressKept = true;
 let questWeapons = []; // The keys of those that earn the Quest Cape
 let items = {}; // What can be wielded, from progress.py
+let titles = {}; // What can be shown after a name, likewise
 let stats = ["wins"]; // What else is counted, in the order that comes after the skills
 function learnLog(log) {
-  ({ tasksForCape, winsForCape, questWeapons, items, stats, progressKept } = log);
+  ({ tasksForCape, winsForCape, questWeapons, items, titles, stats, progressKept } = log);
 }
 function myProgress() {
   const counts = String(saved("collectionLog") ?? "").split(":")[0].split(".").map(Number);
   return [...SKILLS, ...stats].map((_, i) => counts[i] || 0);
 }
 const myGear = () => (game ? game.state.roster.find((r) => r.id === game.id)?.gear : saved("gear"));
+function titleProgress(key) {
+  const { stat, needed } = titles[key];
+  const counts = myProgress();
+  const done = stat === "tasks" ? counts.slice(0, SKILLS.length).reduce((a, b) => a + b, 0) : counts[SKILLS.length + stats.indexOf(stat)];
+  return [Math.min(done, needed), needed];
+}
+// What goes after someone's name, or "", from their part of the roster
+const titleOf = ({ gear }) => (titles[gear?.title] ? " " + titles[gear.title].name : "");
 function itemProgress(key) {
   const { stat, needed } = items[key];
   return [Math.min(myProgress()[SKILLS.length + stats.indexOf(stat)], needed), needed];
@@ -395,9 +404,9 @@ function listSkills() {
   const have = all.filter(({ locked }) => !locked).length;
   $("skills-count").textContent = have + " / " + all.length;
   $("skills-count").className = have === all.length ? "all" : have ? "some" : "";
-  fillSlots("log", all, ({ name, locked, how, picture }) => {
+  fillSlots("log", all, ({ name, locked, how, picture, far }) => {
     const about = name + ". " + (locked ? "To unlock: " : "Unlocked: ") + how + ".";
-    const button = slotButton(name, picture, locked, about);
+    const button = slotButton(name, picture, locked, about, far);
     button.addEventListener("click", () => {
       $("log-note").textContent = about;
       for (const other of document.querySelectorAll("#log-items button")) other.setAttribute("aria-pressed", String(other === button));
@@ -495,6 +504,9 @@ $("changes").addEventListener("toggle", async () => {
 // ---------- Character design ----------
 
 const TURNS = ["down", "right", "up", "left"];
+// The colour of their title is picked along with their outfit, but is not part of it.
+const TITLE_COLORS = ["#ff981f", "#ffffff", "#00ffff", "#4dff4d", "#8fc8ff", "#cf9bff", "#ff8ad8", "#ff5a46", "#ffc24f", "#c8ccd4"];
+const PARTS = [...LOOK, { key: "titleColor", label: "Title", options: TITLE_COLORS }];
 const design = { look: null, turn: 0, part: 10, hsv: [0, 0, 1] }; // part: whose colour the wheel changes
 
 function wear(outfit) {
@@ -507,13 +519,17 @@ function showDesign() {
   paint($("model-view"), dress(design.look, myGear()), TURNS[design.turn]);
   for (const row of document.querySelectorAll("#designer .part")) {
     const i = Number(row.dataset.part);
-    const option = LOOK[i].options[design.look[i]] ?? design.look[i];
+    const option = PARTS[i].options[design.look[i]] ?? design.look[i];
     if (option.startsWith("#")) {
       row.querySelector("i").style.background = option;
       row.querySelector(".pick").setAttribute("aria-pressed", String(i === design.part));
     }
     else row.querySelector("small").textContent = option;
   }
+  const mine = document.createElement("span");
+  mine.textContent = titleOf({ gear: myGear() }) || " the Detective";
+  mine.style.color = titleColor();
+  $("model-title").replaceChildren((game?.state.roster.find((r) => r.id === game.id).name ?? $("name").value.trim()) || "You", mine);
   showWheel();
 }
 
@@ -533,7 +549,8 @@ function hexToHsv(hex) {
   return [h * 60, v ? d / v : 0, v];
 }
 
-const partColor = () => LOOK[design.part].options[design.look[design.part]] ?? design.look[design.part];
+const partColor = (part = design.part) => PARTS[part].options[design.look[part]] ?? design.look[part];
+const titleColor = () => partColor(LOOK.length);
 
 function showWheel() {
   // Black and grey have no hue, so only read it back when the colour changed elsewhere.
@@ -565,7 +582,7 @@ function showWheel() {
     c.lineWidth = wide;
     c.stroke();
   }
-  const name = LOOK[design.part].label + " colour";
+  const name = PARTS[design.part].label + " colour";
   $("picker-name").textContent = name;
   wheel.setAttribute("aria-label", name);
   wheel.setAttribute("aria-valuenow", Math.round(h) % 360);
@@ -601,7 +618,7 @@ $("wheel").addEventListener("keydown", (event) => {
 });
 $("bright").addEventListener("input", () => mix(design.hsv[0], design.hsv[1], $("bright").value / 100));
 
-LOOK.forEach(({ label, options }, i) => {
+PARTS.forEach(({ label, options }, i) => {
   const row = document.createElement("div");
   row.className = "part";
   row.dataset.part = i;
@@ -646,6 +663,9 @@ function playDesign(now) {
 function openDesigner() {
   const last = saved("look");
   design.look = isLook(last) ? [...last] : LOOK.map(() => 0);
+  const color = saved("titleColor") ?? TITLE_COLORS[0];
+  design.look.push(TITLE_COLORS.includes(color) ? TITLE_COLORS.indexOf(color) : color);
+  design.before = JSON.stringify(design.look);
   design.turn = 0;
   showDesign();
   $("designer").showModal();
@@ -662,13 +682,21 @@ $("turn-right").addEventListener("click", () => {
   showDesign();
 });
 $("shuffle").addEventListener("click", () => {
-  design.look = LOOK.map(({ options }) => Math.floor(Math.random() * options.length));
+  design.look = [...LOOK.map(({ options }) => Math.floor(Math.random() * options.length)), design.look.at(-1)];
   showDesign();
 });
 $("designer-cancel").addEventListener("click", () => $("designer").close());
 $("designer-confirm").addEventListener("click", () => {
-  save("look", design.look);
-  wear(design.look);
+  const look = design.look.slice(0, LOOK.length);
+  const [before, color] = [JSON.parse(design.before), titleColor()];
+  const dyed = design.look.at(-1) !== before.at(-1);
+  save("titleColor", color);
+  if (game) send({ type: "titleColor", color });
+  // Someone in a ready-made outfit can change only the colour of their title.
+  if (!dyed || JSON.stringify(look) !== JSON.stringify(before.slice(0, -1))) {
+    save("look", look);
+    wear(look);
+  }
   $("designer").close();
 });
 
@@ -794,17 +822,17 @@ function receive(state) {
   for (const data of state.players) {
     seen.add(data.id);
     let player = game.players.get(data.id);
-    const { outfit, name, imposter } = roster.get(data.id);
+    const { outfit, name, imposter, gear, titleColor } = roster.get(data.id);
     // Someone new, or sent back to the bank, appears in place.
     if (!player || Math.hypot(position(player, now).x - data.x, position(player, now).y - data.y) > 5) {
       player = { id: data.id, route: [[data.x, data.y]], start: now, dir: "down" };
       game.players.set(data.id, player);
-      Object.assign(player, { outfit, name, imposter, ghost: data.ghost, prayer: data.prayer });
+      Object.assign(player, { outfit, name, imposter, gear, titleColor, ghost: data.ghost, prayer: data.prayer });
       player.frozenAt = data.frozen ? now : null;
       startEmote(player, data.emote, now);
       continue;
     }
-    Object.assign(player, { outfit, name, imposter, ghost: data.ghost, prayer: data.prayer });
+    Object.assign(player, { outfit, name, imposter, gear, titleColor, ghost: data.ghost, prayer: data.prayer });
     player.frozenAt = data.frozen ? (player.frozenAt ?? now) : null;
     startEmote(player, data.emote, now);
     if (data.facing) player.dir = data.facing[0] ? (data.facing[0] > 0 ? "right" : "left") : data.facing[1] < 0 ? "up" : "down";
@@ -1035,19 +1063,26 @@ function when(key, data, update) {
   update();
 }
 
-function nameTag(entry) {
+function nameTag(entry, titled = false) {
   const swatch = document.createElement("i");
   swatch.style.background = colorOf(entry.outfit);
   const name = document.createElement("span");
-  name.textContent =
-    entry.name + (entry.id === game.id ? " (you)" : entry.away ? " (reconnecting)" : entry.bot ? " (bot)" : entry.watching ? " (watching)" : "");
+  const more = entry.id === game.id ? " (you)" : entry.away ? " (reconnecting)" : entry.bot ? " (bot)" : entry.watching ? " (watching)" : "";
+  name.append(entry.name);
   if (entry.imposter) name.className = "imposter";
+  if (titled && titleOf(entry)) {
+    const title = document.createElement("span");
+    title.textContent = titleOf(entry);
+    title.style.color = entry.titleColor;
+    name.append(title);
+  }
+  name.append(more);
   return [swatch, name];
 }
 
 function showLobby(state) {
   const { phase, host, needed } = state;
-  const people = state.roster.map(({ id, name, outfit, out, imposter, away, watching, bot, team }) => ({ id, name, outfit, out: out && !watching, imposter, away, watching, bot, team }));
+  const people = state.roster.map(({ id, name, outfit, out, imposter, away, watching, bot, team, gear, titleColor }) => ({ id, name, outfit, out: out && !watching, imposter, away, watching, bot, team, gear: { title: gear.title }, titleColor }));
   const racing = Boolean(state.race) && !state.race.hunt;
   const practising = (phase === "lobby" && state.boss?.kind) || null;
   const beaten = phase === "lobby" ? {} : Object.fromEntries((state.race?.standings ?? []).map((s) => [s.id, s.inside && s.beaten < 6 ? "tunnels" : s.beaten + "/6"]));
@@ -1055,7 +1090,7 @@ function showLobby(state) {
     $("count").textContent = people.length + (people.length === 1 ? " player" : " players");
     const rowOf = (entry) => {
         const row = document.createElement("li");
-        row.append(...nameTag(entry));
+        row.append(...nameTag(entry, true));
         if (entry.out) row.className = "out";
         if (beaten[entry.id]) {
           const far = document.createElement("small");
@@ -1141,7 +1176,7 @@ function settingText(name, value) {
   if (name === "firstBoss") return ["KBD", "Jad", "Zulrah", "Hunllef"][value]; // Then the others, in this order
   if (["health", "sharks", "heal"].includes(name)) return String(value);
   if (name === "roofs") return value ? "On" : "Off";
-  if (name === "weather") return ["Off", "Now and then", "All round"][value];
+  if (name === "weather") return ["Off", "Fog", "Rain", "Night"][value];
   if (name === "energy" || name === "imposterEnergy") return value ? "Infinite" : "Normal";
   if (name === "imposters") return value ? String(value) : "Auto";
   if (["vision", "imposterVision", "killReach", "freezeReach"].includes(name)) return value + (value === 1 ? " tile" : " tiles");
@@ -2339,7 +2374,7 @@ function showSummary({ seconds, players, boss, hunt }, roster) {
   const rows = players.map((p) => {
     const row = document.createElement("tr");
     const who = cell("th", "");
-    who.append(...nameTag(role.get(p.id)));
+    who.append(...nameTag(role.get(p.id), true));
     row.append(
       who,
       ...columns.map(([title, show, value], i) => {
@@ -2763,6 +2798,11 @@ const vaultItems = () => [
     const [done, needed] = itemProgress(key);
     return { slot, item: key, name, picture: gearPicture(key), locked: done < needed, how: how + (needed > 1 ? " (" + done + " of " + needed + ")" : ""), twoHanded };
   }),
+  ...Object.entries(titles).map(([key, { name, how }]) => {
+    const [done, needed] = titleProgress(key);
+    const far = done + " of " + needed;
+    return { slot: "title", item: key, name, locked: done < needed, how: how + (needed > 1 ? " (" + far + ")" : ""), far };
+  }),
   ...CAPE_NAMES.slice(1).map((name, i) => {
     const [done, needed] = capeProgress(i + 1);
     const how =
@@ -2797,16 +2837,23 @@ function capeIcon(cape) {
 }
 // The rows of slots in the bank and the Collection Log
 function fillSlots(place, all, make) {
-  for (const [list, slot] of [["weapons", "weapon"], ["shields", "shield"], ["hats", "hat"], ["capes", "cape"]]) {
+  for (const [list, slot] of [["weapons", "weapon"], ["shields", "shield"], ["hats", "hat"], ["capes", "cape"], ["titles", "title"]]) {
     $(place + "-" + list).replaceChildren(...all.filter((one) => one.slot === slot).map(make));
   }
 }
-function slotButton(name, picture, locked, about) {
+function slotButton(name, picture, locked, about, far) {
   const button = document.createElement("button");
   const canvas = newCanvas(32, 32);
   button.type = "button";
-  show(canvas, picture);
-  button.append(canvas);
+  if (picture) {
+    show(canvas, picture);
+    button.append(canvas);
+  } else {
+    // A title
+    const small = document.createElement("small");
+    small.textContent = locked ? far : "Unlocked";
+    button.append(name, small);
+  }
   button.className = locked ? "locked" : "";
   button.setAttribute("aria-label", name + (locked ? ", locked" : ""));
   button.title = about;
@@ -2824,20 +2871,20 @@ function showVault({ you, roster }) {
     paint($("vault-view"), outfit, TURNS[vault.turn]);
     const all = vaultItems();
     $("vault-worn").replaceChildren(
-      ...["cape", "hat", "weapon", "shield"].map((slot) => {
+      ...["cape", "hat", "weapon", "shield", "title"].map((slot) => {
         const on = all.find((one) => one.slot === slot && one.item === gear[slot]);
         const both = slot === "shield" && all.some((one) => one.item === gear.weapon && one.twoHanded);
         const row = document.createElement("li");
         const what = document.createElement("small");
         what.textContent = on ? on.name : both ? "Both hands are full" : "Nothing";
-        row.append({ cape: "Cape", hat: "Hat", weapon: "Weapon", shield: "Shield" }[slot], what);
+        row.append({ cape: "Cape", hat: "Hat", weapon: "Weapon", shield: "Shield", title: "Title" }[slot], what);
         return row;
       }),
     );
-    fillSlots("vault", all, ({ slot, item, name, picture, locked, how, twoHanded }) => {
+    fillSlots("vault", all, ({ slot, item, name, picture, locked, how, twoHanded, far }) => {
       const on = gear[slot] === item;
       const about = locked ? name + ". To unlock: " + how + "." : name + (twoHanded ? " (two-handed)" : "");
-      const button = slotButton(name, picture, locked, about);
+      const button = slotButton(name, picture, locked, about, far);
       button.setAttribute("aria-pressed", String(on));
       button.addEventListener("click", () => {
         vault.note = about;
@@ -2951,6 +2998,14 @@ let mouse = null; // Where it last was over the map: { clientX, clientY }
 let zoom = Math.round(Number(saved("zoom"))) || 0; // Steps in or out from normal
 let camera = { x: 0, y: 0, scale: 3 }; // Top left in map pixels, and zoom
 
+function nameOver(c, text, x, y, color, ratio) {
+  c.textAlign = "left";
+  c.fillStyle = "#000";
+  c.fillText(text, x + ratio, y + ratio);
+  c.fillStyle = color;
+  c.fillText(text, x, y);
+  c.textAlign = "center";
+}
 function draw(now) {
   if (!game) return;
   requestAnimationFrame(draw);
@@ -3329,6 +3384,7 @@ function draw(now) {
   // Names go on last so nothing covers them.
   c.font = Math.round(18 * ratio) + "px RS, sans-serif";
   c.textAlign = "center";
+  const names = []; // Over everyone's titles, so that no title hides one
   const stacks = new Map(); // How many stand on each tile, so that all their names can be read
   for (const { x, y, player, moving } of people) {
     if (roofOver(Math.round(x), Math.round(y))) continue;
@@ -3337,10 +3393,11 @@ function draw(now) {
     if (!moving) stacks.set(spot, under + 1);
     const tx = sx((x + 0.5) * TILE);
     const ty = sy(y * TILE - 14.5) - under * 18 * ratio;
-    c.fillStyle = "#000";
-    c.fillText(player.name, tx + ratio, ty + ratio);
-    c.fillStyle = "#ffff00";
-    c.fillText(player.name, tx, ty);
+    const title = titleOf(player);
+    const wide = c.measureText(player.name).width;
+    const from = tx - (wide + c.measureText(title).width) / 2;
+    if (title) nameOver(c, title, from + wide, ty, player.titleColor, ratio);
+    names.push([player.name, from, ty]);
     if (player.prayer) {
       const talk = player.said && now - player.said.at <= SAID_FOR ? player.said.lines.length * 19 * ratio : 0;
       drawOverhead(c, player.prayer, tx, ty - 26 * ratio - talk, 1.1 * ratio);
@@ -3357,6 +3414,8 @@ function draw(now) {
     });
     c.font = Math.round(18 * ratio) + "px RS, sans-serif";
   }
+  c.font = Math.round(18 * ratio) + "px RS, sans-serif";
+  for (const [name, x, y] of names) nameOver(c, name, x, y, "#ffff00", ratio);
 
   if (game.mark && now - game.mark.at < 500) {
     const size = 6 * ratio * (1 - (now - game.mark.at) / 500) + 2 * ratio;

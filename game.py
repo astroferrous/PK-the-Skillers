@@ -20,7 +20,7 @@ from boss import Boss, Hunllef, Jad, Zulrah
 from bots import NAMES, Bot, Crew
 from events import EVENTS
 from tasks import ACTIVITIES, PARTS_EACH, TASK_OF, TASKS, deal_lists
-from weather import Weather
+from weather import COMING, KINDS, Weather
 
 TICK_SECONDS = 0.6
 MAX_PLAYERS = 10
@@ -67,7 +67,7 @@ SETTINGS = {
     "imposters": {"label": "PKers", "default": 0, "min": 0, "max": 3},  # 0 goes by the player count
     "vision": {"label": "Skiller vision", "default": 7, "min": 3, "max": 11},
     "imposterVision": {"label": "PKer vision", "default": 7, "min": 3, "max": 11},
-    "weather": {"label": "Weather and night", "default": 1, "choices": [1, 2, 0]},  # They shorten everyone's vision: now and then, or 2 all round
+    "weather": {"label": "Weather and night", "default": 0, "choices": [0, 1, 2, 3]},  # Off, or one of KINDS in weather.py for the whole game
     "clueSteps": {"label": "Clue scroll", "default": clues.STEPS, "min": 1, "max": clues.MOST_STEPS},
     "energy": {"label": "Skiller energy", "default": 0, "choices": [0, 1]},  # 1 never runs out
     "imposterEnergy": {"label": "PKer energy", "default": 0, "choices": [0, 1]},
@@ -391,6 +391,7 @@ class Player:
     running: bool = True
     energy: float = MAX_ENERGY
     imposter: bool = False
+    title_color: str = "#ff981f"
     team: int = 1  # For the arena, picked by the host
     alive: bool = True
     known_dead: bool = False  # Everyone has been told, at a meeting
@@ -637,7 +638,7 @@ class Lobby:
         here = [p.id for p in people if p.away is None and not p.watching]
         return min(here or [p.id for p in people], default=None)
 
-    def join(self, name, outfit=None, skills=None, gear=None):
+    def join(self, name, outfit=None, skills=None, gear=None, title_color=None):
         """Add a player, in the outfit they asked for if it is free.
 
         Anyone who comes during a game watches it as a ghost, and plays in the next.
@@ -663,6 +664,7 @@ class Lobby:
         late = self.phase != "lobby"
         player = Player(self._next_id, name, outfit, seat, x, y, alive=not late, known_dead=late, watching=late, skills=skills)
         player.gear = progress.allowed_gear(skills, gear)
+        self.color_title(player, title_color)
         teams = [p.team for p in self.players.values()]
         player.team = min(arena.TEAMS, key=teams.count)
         self._next_id += 1
@@ -757,6 +759,11 @@ class Lobby:
             raise GameError("Someone else is wearing that.")
         player.outfit = outfit
 
+    def color_title(self, player, color):
+        """The colour that the title after their name is in, such as "#1a2b3c", if it is one"""
+        if type(color) is str and OWN_COLOR.fullmatch(color):
+            player.title_color = color
+
     def open_bank(self, player, looking):
         """The bank keeps everyone's capes, weapons and shields, for before a game."""
         if not looking:
@@ -782,9 +789,12 @@ class Lobby:
             return
         player.skilled = True
         for name in progress.achieve(player.skills, stat):
-            player.inbox.append({"name": None, "text": f"You have unlocked the {name}! Put it on at the bank.", "ghost": False})
-            # Everyone else hears later, since it can give away what someone is.
-            self.earned.setdefault(player.name, []).append(name)
+            self._unlocked(player, name)
+
+    def _unlocked(self, player, name):
+        player.inbox.append({"name": None, "text": f"You have unlocked the {name}! Put it on at the bank.", "ghost": False})
+        # Everyone else hears later, since it can give away what someone is.
+        self.earned.setdefault(player.name, []).append(name)
 
     def change_setting(self, player, name, value):
         if self.phase != "lobby":
@@ -895,6 +905,9 @@ class Lobby:
         self.boss_came = self.boss_slain = False
         if self.crypts:
             self.crypts.start(everyone)
+        if self.settings["weather"] and not self.race and not self.arena:
+            self.weather.begin(list(KINDS)[self.settings["weather"] - 1])
+            self._announce(COMING[self.weather.kind])
         self._resume(min(FIRST_WAIT, ticks(self.settings["killWait"])))
         if self.arena:
             self.arena.start(everyone)
@@ -930,7 +943,6 @@ class Lobby:
         self.result = None
         self.scene = None
         self.bell_wait = ticks(self.settings["bellWait"])
-        self.weather.clear()
         self._end_sabotage()
         self._end_teleblock()
         if self.boss:
@@ -1030,7 +1042,13 @@ class Lobby:
             self._stand_still(p)
             if winner == "imposters" and p.imposter:
                 self._achieve(p, "wins")
+                if not p.stats["against"]:
+                    self._achieve(p, "untouched")
                 p.inbox.append({"name": None, "text": f"PKer wins: {p.skills[progress.WINS]}", "ghost": False})
+            if not p.imposter:
+                # Not before now, as it would tell them that they were right.
+                for _ in range(p.stats["rightVotes"]):
+                    self._achieve(p, "rightVotes")
             if p.alive and not self.race and not self.arena:
                 self._achieve(p, "burned" if burned and not p.imposter else "survived")
                 if self.hunt:
@@ -1285,7 +1303,7 @@ class Lobby:
 
     def _leave_tracks(self, player, start):
         """Footprints, wherever the rain gets to. They don't say whose they are."""
-        if self.phase != "play" or self.weather.kind != "rain" or not self.weather.depth or not player.alive:
+        if self.phase != "play" or self.weather.kind != "rain" or not player.alive:
             return
         for (ax, ay), (bx, by) in zip([start, *player.steps], player.steps):
             if (ax, ay) in self.map.outdoors:
@@ -1376,6 +1394,7 @@ class Lobby:
         if victim.id == player.bounty:
             player.kill_wait = player.kill_wait * (100 - self.settings["bounty"]) // 100
             self._new_bounty(player)
+            self._achieve(player, "bounties")
             player.inbox.append({"name": None, "text": f"You claim the bounty on {victim.name}! You can kill again sooner.", "ghost": False})
         self._check_winner()
 
@@ -1547,6 +1566,7 @@ class Lobby:
             return
         self.repaired[spot] = player.id
         player.stats["repairs"] += 1
+        self._achieve(player, "repairs")
         if len(self.repaired) == len(self.map.repairs[self.sabotage]):
             self._end_sabotage()
 
@@ -1934,6 +1954,8 @@ class Lobby:
                 player.inbox.append({"name": None, "text": text, "ghost": False})
                 # Everyone else hears later, since only skillers can earn one.
                 self.earned.setdefault(player.name, []).append(cape)
+            for title in progress.titles_won(player.skills, "tasks"):
+                self._unlocked(player, title)
             self._check_winner()
 
     def body_in_reach(self, player):
@@ -1949,6 +1971,7 @@ class Lobby:
         body = self.body_in_reach(player)
         if body:
             player.stats["reports"] += 1
+            self._achieve(player, "reports")
             if body.killer == player.id:
                 self._achieve(player, "selfReports")
             self.found = (player.id, body)
@@ -1971,7 +1994,7 @@ class Lobby:
 
     def _call_meeting(self, reason):
         self.phase = "meeting"
-        self.weather.clear()
+        self.weather.flash = False
         self._end_sabotage()
         self._end_teleblock()
         self.meeting = reason
@@ -2002,6 +2025,7 @@ class Lobby:
         if target_id is not None:
             player.stats["votes"] += 1
             player.stats["rightVotes"] += target.imposter
+            target.stats["against"] += 1
         self._close_vote_if_done()
 
     def _close_vote_if_done(self):
@@ -2036,6 +2060,8 @@ class Lobby:
         out = self.thrown_out
         verdict = f"{out.name} {'was' if out.imposter else 'was not'} a PKer."
         self.crew.verdict(out)
+        if not out.imposter:
+            self._achieve(out, "framed")
         self.scene = {"name": out.name, "outfit": out.outfit, "gear": out.gear, "verdict": verdict}
         self.result["text"] = f"{out.name} was thrown out. {verdict}"
         self._announce(self.result["text"])
@@ -2127,10 +2153,7 @@ class Lobby:
             self._tick_boss()
         if self.phase == "play":
             self.play_ticks += 1
-            if self.settings["weather"] and not self.race and not self.arena:
-                news = self.weather.tick(self.settings["weather"] == 2)
-                if news:
-                    self._announce(news)
+            self.weather.tick()
             (self.arena or self.crypts).tick() if self.arena or self.crypts else self._tick_boss()
             if self.phase != "play":
                 return
@@ -2282,6 +2305,7 @@ class Lobby:
                     "name": p.name,
                     "outfit": p.outfit,
                     "gear": p.gear,
+                    "titleColor": p.title_color,
                     "out": p.known_dead if self.phase != "over" else not p.alive,
                     "imposter": p.imposter if role_known(p) else None,
                     "voted": p.id in self.votes,

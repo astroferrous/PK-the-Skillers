@@ -119,6 +119,9 @@ async def unlock(client, app, message):
                 client.player.skills = progress.none()
                 if not (client.lobby.arena and client.lobby.phase == "play"):  # Weapons are lent to everyone there.
                     client.player.gear = progress.bare()
+                else:
+                    client.player.gear = {**client.player.gear, "title": None}
+                    client.lobby.arena.fighters[client.player.id].gear = progress.bare()  # What they get back afterwards
     elif what:
         counts = client.player.skills if client.player else progress.read(message.get("progress"))
         progress.unlock(counts, what)
@@ -138,13 +141,13 @@ async def handle(client, app, message):
         if kind == "create":
             lobby = lobbies.create()
             try:
-                player = lobby.join(message.get("name"), message.get("outfit"), progress.read(message.get("progress")), message.get("gear"))
+                player = lobby.join(message.get("name"), message.get("outfit"), progress.read(message.get("progress")), message.get("gear"), message.get("titleColor"))
             except GameError:
                 del lobbies.by_code[lobby.code]
                 raise
         elif kind == "join":
             lobby = lobbies.find(message.get("code"))
-            player = lobby.join(message.get("name"), message.get("outfit"), progress.read(message.get("progress")), message.get("gear"))
+            player = lobby.join(message.get("name"), message.get("outfit"), progress.read(message.get("progress")), message.get("gear"), message.get("titleColor"))
         elif kind == "rejoin":
             lobby = lobbies.find(message.get("code"))
             player = lobby.come_back(message.get("key"))
@@ -191,6 +194,8 @@ async def handle(client, app, message):
         lobby.change_setting(player, message.get("name"), message.get("value"))
     elif kind == "wear":
         lobby.wear(player, message.get("outfit"))
+    elif kind == "titleColor":
+        lobby.color_title(player, message.get("color"))
     elif kind == "bot":
         who = message.get("who")
         if who is None or type(who) is int:
@@ -335,6 +340,7 @@ LOG = {
     "winsForCape": progress.WINS_FOR_CAPE,
     "questWeapons": progress.QUEST_WEAPONS,
     "items": progress.ITEMS,
+    "titles": progress.TITLES,
     "stats": progress.STATS,
 }
 

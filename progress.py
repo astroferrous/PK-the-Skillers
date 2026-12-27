@@ -19,8 +19,9 @@ SKILLS = [
 ]  # fmt: skip
 SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not named after their skill
 TASKS_FOR_CAPE = 3
-# Counted after the skills. New ones go last, so that everyone keeps their old counts.
-STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain"]
+# Counted after the skills. New ones go last, so that everyone keeps their old counts,
+# and "serpentine" has to stay although it no longer unlocks anything.
+STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain", "bounties", "untouched", "rightVotes", "reports", "repairs", "framed"]
 WINS = len(SKILLS)  # Where the wins as a PKer are
 WINS_FOR_CAPE = 1
 # What can be wielded from the bank, by the count of which stat unlocks it. The
@@ -48,13 +49,26 @@ ITEMS = {
     "antidragon": {"name": "Anti-dragon shield", "slot": "shield", "stat": "burned", "needed": 1, "how": "Get burned by Elvarg as a skiller"},
     "defender": {"name": "Dragon defender", "slot": "shield", "stat": "survived", "needed": 1, "how": "Survive a game"},
     "elysian": {"name": "Elysian spirit shield", "slot": "shield", "stat": "survived", "needed": 3, "how": "Survive 3 games"},
-    "serpentine": {"name": "Serpentine helm", "slot": "hat", "stat": "serpentine", "needed": 1, "how": "A drop from one of the group events, 1 time in 10"},
     "slayer": {"name": "Slayer helmet", "slot": "hat", "stat": "bosses", "needed": 4, "how": "Help to beat each of the 4 group events"},
     "slayerkbd": {"name": "Black slayer helmet", "slot": "hat", "stat": "kbdSlain", "needed": 10, "how": "Help to beat one of the group events 10 times"},
     "slayerjad": {"name": "Molten slayer helmet", "slot": "hat", "stat": "jadSlain", "needed": 10, "how": "Help to beat one of the group events 10 times"},
     "slayerzulrah": {"name": "Toxic slayer helmet", "slot": "hat", "stat": "zulrahSlain", "needed": 10, "how": "Help to beat one of the group events 10 times"},
     "slayerhunllef": {"name": "Crystal slayer helmet", "slot": "hat", "stat": "hunllefSlain", "needed": 10, "how": "Help to beat one of the group events 10 times"},
     "rangerhat": {"name": "Ranger hat", "slot": "hat", "stat": "rangerhat", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
+}  # fmt: skip
+# What can be shown after someone's name, by the same counts. "tasks" is all of the
+# skills together.
+TITLES = {
+    "skiller": {"name": "the Skiller", "stat": "tasks", "needed": 25, "how": "Finish 25 tasks"},
+    "backstabber": {"name": "the Backstabber", "stat": "backstabs", "needed": 5, "how": "Kill 5 skillers from behind"},
+    "bountyhunter": {"name": "the Bounty Hunter", "stat": "bounties", "needed": 5, "how": "Claim 5 bounties as a PKer"},
+    "untouchable": {"name": "the Untouchable", "stat": "untouched", "needed": 1, "how": "Win as a PKer without getting a single vote"},
+    "detective": {"name": "the Detective", "stat": "rightVotes", "needed": 10, "how": "Vote for a PKer 10 times as a skiller"},
+    "gravedigger": {"name": "the Gravedigger", "stat": "reports", "needed": 10, "how": "Report 10 bodies"},
+    "handyman": {"name": "the Handyman", "stat": "repairs", "needed": 10, "how": "Help to fix 10 sabotages"},
+    "survivor": {"name": "the Survivor", "stat": "survived", "needed": 10, "how": "Survive 10 games"},
+    "treasurehunter": {"name": "the Treasure Hunter", "stat": "clues", "needed": 5, "how": "Finish 5 clue scrolls"},
+    "scapegoat": {"name": "the Scapegoat", "stat": "framed", "needed": 3, "how": "Get voted out as a skiller 3 times"},
 }  # fmt: skip
 # Every weapon but those that only come from a code. All of them earn the Quest Cape.
 QUEST_WEAPONS = [key for key, item in ITEMS.items() if item["slot"] == "weapon" and item["stat"] not in ("secret", "megas")]
@@ -122,6 +136,15 @@ def add(counts, activity):
     return skill, earned
 
 
+def count_of(counts, stat):
+    return sum(counts[:WINS]) if stat == "tasks" else counts[WINS + STATS.index(stat)]
+
+
+def titles_won(counts, stat):
+    """The titles that the last one of a stat unlocked"""
+    return [f'title "{title["name"]}"' for title in TITLES.values() if title["stat"] == stat and title["needed"] == count_of(counts, stat)]
+
+
 def achieve(counts, stat):
     """Counts one more of a stat. Gives the names of what that unlocked."""
     at = WINS + STATS.index(stat)
@@ -129,7 +152,7 @@ def achieve(counts, stat):
     counts[at] += 1
     capes = ["Fire Cape"] if stat == "wins" and counts[at] == WINS_FOR_CAPE else []
     won = [item["name"] for item in ITEMS.values() if item["stat"] == stat and item["needed"] == counts[at]]
-    return capes + won + (["Quest Cape"] if may_wear(counts, QUEST_CAPE) and not had else [])
+    return capes + won + titles_won(counts, stat) + (["Quest Cape"] if may_wear(counts, QUEST_CAPE) and not had else [])
 
 
 def code_unlocks(code):
@@ -162,7 +185,7 @@ def unlock_all(counts):
     """Raises every count to what its rewards take, and leaves higher ones alone."""
     needed = [TASKS_FOR_CAPE] * len(SKILLS)
     for stat in STATS:
-        takes = [item["needed"] for item in ITEMS.values() if item["stat"] == stat]
+        takes = [thing["needed"] for thing in (*ITEMS.values(), *TITLES.values()) if thing["stat"] == stat]
         needed.append(max(takes + {"wins": [WINS_FOR_CAPE], "diaries": [1]}.get(stat, []), default=0))
     counts[:] = [max(pair) for pair in zip(counts, needed)]
 
@@ -185,13 +208,16 @@ def may_wield(counts, slot, item):
     if slot == "cape":
         return type(item) is int and 0 <= item <= QUEST_CAPE and may_wear(counts, item)
     if item is None:
-        return slot in ("weapon", "shield", "hat")
+        return slot in ("weapon", "shield", "hat", "title")
+    if slot == "title":
+        title = TITLES.get(item) if type(item) is str else None
+        return bool(title) and count_of(counts, title["stat"]) >= title["needed"]
     kind = ITEMS.get(item) if type(item) is str else None
     return bool(kind) and kind["slot"] == slot and counts[WINS + STATS.index(kind["stat"])] >= kind["needed"]
 
 
 def bare():
-    return {"weapon": None, "shield": None, "hat": None, "cape": 0}
+    return {"weapon": None, "shield": None, "hat": None, "cape": 0, "title": None}
 
 
 def wield(gear, slot, item):

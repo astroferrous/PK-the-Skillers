@@ -789,9 +789,9 @@ function playSounds(before, state) {
   if (weather && me) {
     const indoors = game.buildings.some((b) => within(b, me.x, me.y));
     const { stays, inside = stays, every } = WEATHER[weather.kind];
-    if (state.tick % every === 0) sound.play(indoors ? inside : stays, weather.depth * (indoors ? 0.5 : 0.9));
+    if (state.tick % every === 0) sound.play(indoors ? inside : stays, indoors ? 0.5 : 0.9);
   }
-  const muffled = weather?.kind === "rain" ? 1 - 0.7 * weather.depth : 1; // It drowns them out.
+  const muffled = weather?.kind === "rain" ? 0.3 : 1; // It drowns them out.
   // The nearest few of everyone else you can see, and quieter than your own
   state.players
     .filter((p) => p !== me && !p.ghost && p.steps.length)

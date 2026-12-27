@@ -1,6 +1,7 @@
 "use strict";
 // Fog, rain and nightfall: how they look over the map, and their line under
-// your goal. weather.py decides when they come, and how far you can see.
+// your goal. The host picks one for the whole game, and weather.py says how far
+// you can see in it.
 
 const WEATHER = {
   fog: { name: "Fog", unseen: [112, 124, 130, 0.86], comes: "fogRolls", stays: "wind", every: 4 },
@@ -14,17 +15,13 @@ function showWeather({ weather, you, settings, sabotage }) {
   const { name } = WEATHER[weather.kind];
   const dark = sabotage?.kind === "lights" && !you.imposter;
   const usual = settings[you.imposter ? "imposterVision" : "vision"];
-  const text = name + (you.alive && !dark && usual > 3 ? ": you can't see as far" : "") + (weather.seconds === null ? "" : " (" + weather.seconds + "s)");
+  const text = name + (you.alive && !dark && usual > 3 ? ": you can't see as far" : "");
   if ($("weather").textContent !== text) $("weather").textContent = text;
 }
 
-// What goes over the tiles you cannot see. It turns from the usual shade into
-// that of the weather as it closes in.
+// What goes over the tiles you cannot see
 function unseenColor(weather) {
-  const usual = [10, 8, 6, 0.72];
-  if (!weather) return "rgba(" + usual + ")";
-  const { unseen } = WEATHER[weather.kind];
-  return "rgba(" + usual.map((n, i) => (i < 3 ? Math.round(n + (unseen[i] - n) * weather.depth) : n + (unseen[i] - n) * weather.depth)) + ")";
+  return "rgba(" + (weather ? WEATHER[weather.kind].unseen : [10, 8, 6, 0.72]) + ")";
 }
 
 // A square of drifting fog that joins up with itself on every side
@@ -57,7 +54,7 @@ function lightsOf(map) {
 }
 
 const nightLayer = newCanvas(1, 1);
-function drawNight(c, depth, { sx, sy, scale, width, height, me, now, open }) {
+function drawNight(c, { sx, sy, scale, width, height, me, now, open }) {
   // One pixel of it for each of the map's
   const [left, top] = [Math.floor(camera.x), Math.floor(camera.y)];
   const [wide, high] = [Math.ceil(width / scale) + 2, Math.ceil(height / scale) + 2];
@@ -65,7 +62,7 @@ function drawNight(c, depth, { sx, sy, scale, width, height, me, now, open }) {
   const n = nightLayer.getContext("2d");
   n.globalCompositeOperation = "source-over";
   n.clearRect(0, 0, wide, high);
-  n.fillStyle = "rgba(10,14,52," + 0.66 * depth + ")";
+  n.fillStyle = "rgba(10,14,52,0.66)";
   n.fillRect(0, 0, wide, high);
   game.lights ??= [...lightsOf(game.map), ...Object.values(game.doors).flatMap((spots) => spots.map(([x, y]) => [x, y, 1.7]))];
   const flicker = Math.sin(now / 170) * 0.08 + Math.sin(now / 71) * 0.05;
@@ -86,15 +83,15 @@ function drawNight(c, depth, { sx, sy, scale, width, height, me, now, open }) {
   n.fillStyle = "rgba(0,0,0,0.92)";
   for (const b of open) n.fillRect(b.left * TILE - left, b.top * TILE - top, (b.right - b.left + 1) * TILE, (b.bottom - b.top + 1) * TILE);
   n.globalCompositeOperation = "source-over";
-  for (const [x, y, reach] of shown) glow((strength) => "rgba(255,150,40," + strength * 0.2 * depth + ")", x, y, reach + flicker);
+  for (const [x, y, reach] of shown) glow((strength) => "rgba(255,150,40," + strength * 0.2 + ")", x, y, reach + flicker);
   c.drawImage(nightLayer, sx(left), sy(top), wide * scale, high * scale);
 }
 
 // Over the map but under names and arrows. It stays out of the building you
 // are in. now is 0 for people who would rather nothing moved.
-function drawWeather(c, { kind, depth }, { sx, sy, scale, width, height, me, now }) {
+function drawWeather(c, { kind }, { sx, sy, scale, width, height, me, now }) {
   const open = game.buildings.filter((b) => b.shown <= 0.5 && (game.state.settings.roofs || within(b, Math.round(me.x), Math.round(me.y))));
-  if (kind === "night") return drawNight(c, depth, { sx, sy, scale, width, height, me, now, open });
+  if (kind === "night") return drawNight(c, { sx, sy, scale, width, height, me, now, open });
   c.save();
   c.beginPath();
   c.rect(0, 0, width, height);
@@ -104,9 +101,8 @@ function drawWeather(c, { kind, depth }, { sx, sy, scale, width, height, me, now
   }
   c.clip("evenodd");
   if (kind === "fog") {
-    c.fillStyle = "rgba(190,202,206," + 0.2 * depth + ")";
+    c.fillStyle = "rgba(190,202,206,0.2)";
     c.fillRect(0, 0, width, height);
-    c.globalAlpha = depth;
     const size = FOG_SIZE * scale;
     for (const [speed, rise, off] of [[0.006, 0.0015, 0], [-0.0035, 0.002, 60]]) {
       const at = (n, from) => (((((from - n) % FOG_SIZE) + FOG_SIZE) % FOG_SIZE) - FOG_SIZE) * scale;
@@ -114,12 +110,12 @@ function drawWeather(c, { kind, depth }, { sx, sy, scale, width, height, me, now
         for (let x = at(camera.x, now * speed + off); x < width; x += size) c.drawImage(fogPatch(), Math.round(x), Math.round(y), size, size);
     }
   } else {
-    c.fillStyle = "rgba(22,34,66," + 0.34 * depth + ")";
+    c.fillStyle = "rgba(22,34,66,0.34)";
     c.fillRect(0, 0, width, height);
     // Each drop falls down a square of the map that repeats, and splashes.
     const span = 96;
     const px = scale / 2;
-    const drops = Math.round(46 * depth);
+    const drops = 46;
     for (let i = 0; i < drops; i++) {
       const turn = now / 520 + i * 0.618;
       const fall = turn % 1;

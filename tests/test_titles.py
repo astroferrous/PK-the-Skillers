@@ -1,0 +1,120 @@
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parents[1]))
+import progress
+from game import MAPS, Lobby
+from test_rules import put, started
+from test_settings import at_the_bank, waiting
+
+
+def tally(player, stat):
+    return progress.count_of(player.skills, stat)
+
+
+def test_each_title_takes_just_as_many_as_it_says():
+    assert len(progress.TITLES) == 10
+    for key, title in progress.TITLES.items():
+        counts = progress.none()
+        for n in range(1, title["needed"] + 1):
+            assert not progress.may_wield(counts, "title", key)
+            if title["stat"] == "tasks":
+                progress.add(counts, progress.SKILLS[n % 24])
+                won = progress.titles_won(counts, "tasks")
+            else:
+                won = progress.achieve(counts, title["stat"])
+            assert (f'title "{title["name"]}"' in won) == (n == title["needed"])
+        assert progress.may_wield(counts, "title", key)
+        assert not progress.may_wield(counts, "weapon", key) and not progress.may_wield(counts, "hat", key)
+        assert title["needed"] == 1 or str(title["needed"]) in title["how"]
+    everything = progress.none()
+    progress.unlock_all(everything)
+    assert all(progress.may_wield(everything, "title", key) for key in progress.TITLES)
+    for bad in (5, [], {}, "nope", "whip", True):
+        assert not progress.may_wield(everything, "title", bad)
+
+
+def test_it_is_put_on_at_the_bank_for_all_to_see():
+    lobby, (a, b, *_) = waiting(4)
+    at_the_bank(lobby, a)
+    with pytest.raises(Exception, match="unlocked"):
+        lobby.wield(a, "title", "survivor")
+    a.skills[progress.WINS + progress.STATS.index("survived")] = 10
+    lobby.wield(a, "title", "survivor")
+    assert next(p for p in lobby.state_for(b)["roster"] if p["id"] == a.id)["gear"]["title"] == "survivor"
+    lobby.wield(a, "title", None)
+    assert a.gear == progress.bare()
+
+
+def test_everyone_picks_the_colour_of_their_own():
+    lobby = Lobby("TEST", MAPS[0])
+    a, b, c = lobby.join("A", title_color="#12ab9f"), lobby.join("B"), lobby.join("C", title_color="red")
+    assert [p["titleColor"] for p in lobby.state_for(b)["roster"]] == ["#12ab9f", "#ff981f", "#ff981f"]
+    for bad in (None, 5, [], "", "#12AB9F ", "#fff", "#12ab9f;", "url(x)", "#12ab9f\n"):
+        lobby.color_title(a, bad)
+        assert a.title_color == "#12ab9f"
+    lobby.color_title(a, "#ffffff")
+    assert a.title_color == "#ffffff"
+
+
+def test_right_votes_only_count_once_the_game_is_over():
+    lobby, (pker, a, b, *_) = started(7)
+    lobby._call_meeting("x")
+    lobby._open_vote()
+    lobby.vote(a, pker.id)
+    lobby.vote(b, a.id)
+    lobby.vote(pker, pker.id)
+    # Hearing of it now would tell them what they voted for was right.
+    assert not any(tally(p, "rightVotes") or p.skilled for p in (pker, a, b))
+    lobby._finish("adventurers", "x")
+    assert [tally(p, "rightVotes") for p in (pker, a, b)] == [0, 1, 0]
+
+
+@pytest.mark.parametrize("voted", [False, True])
+def test_untouchable_takes_a_win_without_a_vote(voted):
+    lobby, (pker, a, *_) = started(7)
+    lobby._call_meeting("x")
+    lobby._open_vote()
+    lobby.vote(a, pker.id if voted else None)
+    lobby._finish("imposters", "x")
+    assert tally(pker, "untouched") == (not voted) and tally(a, "untouched") == 0
+
+
+def test_being_thrown_out_counts_for_skillers_only():
+    for n in (0, 1):
+        lobby, players = started(7)
+        lobby._call_meeting("x")
+        lobby._open_vote()
+        for p in players:
+            lobby.vote(p, players[n].id)
+        assert tally(players[n], "framed") == 0  # Not before everyone is told
+        for _ in range(60):
+            lobby.tick()
+        assert tally(players[n], "framed") == n
+
+
+def test_bounties_bodies_and_repairs_count():
+    lobby, (pker, a, b, *_) = started(7)
+    lobby._resume()
+    pker.bounty, pker.kill_wait = a.id, 0
+    put(pker, *a.tile)
+    lobby.kill(pker, a.id)
+    assert tally(pker, "bounties") == 1
+    put(b, *a.tile)
+    lobby.report(b)
+    assert tally(b, "reports") == 1
+    lobby._resume()
+    lobby.sabotage, lobby.sabotage_left = "lights", 50
+    x, y = lobby.map.repairs["lights"][0]
+    put(b, *next((x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1) if lobby.map.is_open(x + i, y + j)))
+    lobby.repair(b)
+    assert tally(b, "repairs") == 1
+
+
+def test_the_page_starts_from_the_same_colour():
+    page = (Path(__file__).parents[1] / "static" / "client.js").read_text(encoding="utf-8")
+    first = re.search(r'TITLE_COLORS = \["(#\w+)"', page)[1]
+    assert Lobby("TEST", MAPS[0]).join("A").title_color == first

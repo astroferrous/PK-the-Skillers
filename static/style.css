@@ -615,6 +615,30 @@ button.fold {
   background: #3a3025;
   border-color: #2b231a #6b5c45 #6b5c45 #2b231a;
 }
+.slots.titles {
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+}
+.titles button {
+  font-size: 17px;
+  line-height: 1.05;
+}
+.titles small {
+  display: block;
+  font-size: 15px;
+  color: #9be08a;
+}
+.titles .locked {
+  color: #b5a88f;
+}
+.titles .locked small {
+  color: #ffd98a;
+}
+#model-title {
+  margin: 0 0 8px;
+  color: #ffff00;
+  font-size: 18px;
+  text-shadow: 1px 1px #000;
+}
 .slots canvas {
   display: block;
   margin: auto;

@@ -15,7 +15,6 @@ def in_weather(kind, **settings):
     lobby, players = started()
     lobby.settings.update(settings)
     lobby.weather.begin(kind)
-    lobby.weather.depth = KINDS[kind]
     return lobby, players
 
 
@@ -32,7 +31,6 @@ def test_everyone_sees_less_whatever_their_role(kind):
 def test_it_never_leaves_anyone_blind_or_makes_them_see_farther():
     sky = Weather()
     sky.begin("fog")
-    sky.depth = KINDS["fog"]
     for reach in range(3, 12):
         assert NEAREST <= sky.dims(reach) <= reach
 
@@ -45,53 +43,42 @@ def test_the_building_you_are_in_stays_in_view_and_lights_out_still_wins():
     assert lobby.vision(skiller) == 2
 
 
-def test_it_comes_and_goes_a_tile_at_a_time():
-    random.seed(4)
-    sky, seen, depths, news = Weather(), [], [0], []
-    for _ in range(3000):
-        said = sky.tick()
-        if said:
-            news.append(said)
-        if sky.kind and (not seen or said):
-            seen.append(sky.kind)
-        depths.append(sky.depth)
-    assert set(seen) == set(KINDS)
-    assert all(a != b for a, b in zip(seen, seen[1:]))
-    assert all(abs(a - b) <= 1 for a, b in zip(depths, depths[1:]))
-    assert max(depths) == max(KINDS.values())
-    assert news[0] in weather.COMING.values() and news[1] in weather.GOING.values()
-
-
-def test_a_meeting_clears_it():
-    lobby, (_, skiller, *_) = in_weather("night")
-    lobby._call_meeting("Someone rang the bell!")
-    assert lobby.weather.kind is None and lobby.state_for(skiller)["weather"] is None
-    assert lobby.vision(skiller) == lobby.settings["vision"]
-
-
-@pytest.mark.parametrize("on", [0, 1])
-def test_the_host_can_turn_it_off(on):
-    lobby, players = started()
-    lobby.settings.update(weather=on, boss=0)
-    lobby.weather.wait = 2
+@pytest.mark.parametrize("n, kind", enumerate([None, *KINDS]))
+def test_what_the_host_picks_lasts_the_whole_game(n, kind):
+    lobby = Lobby("TEST", MAPS[0])
+    host, *_ = players = [lobby.join(name) for name in "ABCDE"]
+    assert lobby.settings["weather"] == 0
+    for setting, value in (("weather", n), ("boss", 0), ("imposters", 1)):
+        lobby.change_setting(host, setting, value)
+    assert lobby.weather.kind is None and lobby.state_for(host)["weather"] is None
+    lobby.start(host)
+    said = [line["text"] for line in host.inbox]
+    assert [text in said for text in weather.COMING.values()] == [k == kind for k in KINDS]
     for _ in range(3):
-        lobby.tick()
-    assert bool(lobby.weather.kind) == bool(on)
-    said = [line["text"] for line in players[1].inbox]
-    assert any(text in said for text in weather.COMING.values()) == bool(on)
+        for _ in range(150):
+            view = lobby.state_for(host)["weather"]
+            assert (view and view["kind"]) == kind
+            assert lobby.vision(host) == lobby.settings["vision"] - KINDS.get(kind, 0)
+            lobby.tick()
+        lobby._call_meeting("Someone rang the bell!")
+        assert lobby.state_for(host)["weather"] is None  # Nothing to see but the votes
+        lobby._resume()
+    lobby._finish("adventurers", "x")
+    lobby.play_again(host)
+    assert lobby.weather.kind is None and lobby.vision(host) == lobby.settings["vision"]
+    assert players[0].alive
 
 
 @pytest.mark.parametrize("settings", [{"map": 4}, {"map": 2, "barrows": 0}])
 def test_none_in_the_arena_or_the_race(settings):
     lobby = Lobby("TEST", MAPS[0])
     host, _ = lobby.join("A"), lobby.join("B")
-    for name, value in settings.items():
+    for name, value in {**settings, "weather": 1}.items():
         lobby.change_setting(host, name, value)
     if lobby.arena:
         lobby.pick_team(host, host.id, 1)
         lobby.pick_team(host, 2, 2)
     lobby.start(host)
-    lobby.weather.wait = 1
     for _ in range(5):
         lobby.tick()
     assert lobby.weather.kind is None
@@ -104,7 +91,6 @@ def test_none_underground():
     lobby.change_setting(host, "barrows", 1)
     lobby.start(host)
     lobby.weather.begin("fog")
-    lobby.weather.depth = 4
     full = lobby.settings["imposterVision" if host.imposter else "vision"]
     assert lobby.vision(host) < full
     host.x, host.y = lobby.map.data["barrows"]["brothers"]["Dharok"]["stairs"]
@@ -112,25 +98,6 @@ def test_none_underground():
         host.y += 1
     assert lobby.hunt.below(host) and lobby.vision(host) == full
     assert lobby.state_for(host)["weather"] is None
-
-
-def test_it_can_last_all_round_with_another_after_a_meeting():
-    lobby, players = started()
-    lobby.settings.update(weather=2, boss=0)
-    seen = []
-    for _ in range(6):
-        lobby.tick()
-        kind = lobby.weather.kind
-        seen.append(kind)
-        for _ in range(200):
-            lobby.tick()
-            assert lobby.weather.kind == kind
-        assert lobby.weather.depth == KINDS[kind]
-        assert lobby.state_for(players[1])["weather"] == {"kind": kind, "depth": 1, "seconds": None, "flash": lobby.weather.flash}
-        lobby._call_meeting("x")
-        assert lobby.weather.kind is None
-        lobby._resume()
-    assert all(a != b for a, b in zip(seen, seen[1:]))
 
 
 def test_lightning_shows_everything_without_a_roof_for_one_tick():
@@ -157,8 +124,8 @@ def test_only_rain_has_lightning_and_not_too_often():
     random.seed(1)
     sky, last = Weather(), None
     for kind in KINDS:
-        sky.begin(kind, all_round=True)
-        flashes = [n for n in range(2000) if sky.tick(True) is None and sky.flash]
+        sky.begin(kind)
+        flashes = [n for n in range(2000) if sky.tick() is None and sky.flash]
         assert bool(flashes) == (kind == "rain")
         assert all(b - a >= weather.STRIKES[0] for a, b in zip(flashes, flashes[1:]))
 

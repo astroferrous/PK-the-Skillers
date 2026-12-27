@@ -147,7 +147,7 @@ def slay(kind, lucky, monkeypatch):
 def test_its_drops_are_for_everyone_who_hit_it(kind, lucky, monkeypatch):
     _, a, b, c, *_ = slay(kind, lucky, monkeypatch)
     for p, slots in ((a, True), (b, True), (c, False)):
-        for item, slot in (("blowpipe", "weapon"), ("trident", "weapon"), ("serpentine", "hat")):
+        for item, slot in (("blowpipe", "weapon"), ("trident", "weapon")):
             assert progress.may_wield(p.skills, slot, item) == (slots and lucky and kind == "zulrah")
     assert any("Valuable drop: Toxic blowpipe!" == line["text"] for line in b.inbox) == (lucky and kind == "zulrah")
 
