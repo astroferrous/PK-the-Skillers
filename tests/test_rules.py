@@ -1698,7 +1698,7 @@ def test_jads_attack_is_only_seen_from_near_him():
     assert lobby.state_for(far)["boss"]["attack"] is None
 
 
-@pytest.mark.parametrize("weapon, hits", [("claws", 4), ("dds", 2), ("voidwaker", 1), ("godsword", 1), ("scythe", 3), ("shadow", 1), ("twistedbow", 1), ("bowfa", 1), ("blowpipe", 1), ("trident", 1), ("whip", 1), ("scimitar", 1), ("maul", 1), ("warhammer", 1), ("zaryte", 1), ("dinhs", 1), ("darkbow", 2), ("shortbow", 2)])
+@pytest.mark.parametrize("weapon, hits", [("claws", 4), ("dds", 2), ("voidwaker", 1), ("godsword", 1), ("scythe", 3), ("shadow", 1), ("twistedbow", 1), ("bowfa", 1), ("blowpipe", 1), ("trident", 1), ("whip", 1), ("scimitar", 1), ("maul", 1), ("warhammer", 1), ("zaryte", 1), ("dinhs", 1), ("darkbow", 2), ("shortbow", 2), ("fang", 1)])
 def test_each_weapon_has_a_spec_of_its_own(weapon, hits):
     lobby = Lobby("TEST", MAP)
     a, b = lobby.join("A"), lobby.join("B")
@@ -1737,6 +1737,8 @@ def test_only_the_hardest_hits_get_the_max_splat():
         ("bowfa", [66], [True]),
         ("darkbow", [48, 47], [True, False]),
         ("shortbow", [0, 32], [False, True]),
+        ("fang", [50], [True]),
+        ("fang", [49], [False]),
     ):
         assert game.best_hits(kind, hits) == best
     # Those really are the most that each can do.

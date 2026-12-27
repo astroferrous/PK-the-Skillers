@@ -38,7 +38,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Amulet of glory: win 5 games as a skiller. Amulet of fury: help to beat the second group event 5 times. Barrows gloves: win a Barrows race.
   - Black d'hide armour: win a game in the Wilderness, as a skiller or a PKer.
   - Dragon boots: win 10 games as a PKer.
-  - Dragon axe: finish 5 woodcutting tasks. Dragon harpoon: finish 5 fishing tasks.
+  - Dragon axe: finish 5 woodcutting tasks. Dragon harpoon: finish 5 fishing tasks. Osmumten's fang: finish 5 attack tasks.
   - Dark bow: kill a skiller in a game at night. Magic shortbow: kill a skiller who is running away from you. Both have a special attack that shoots two arrows.
   - Mystic robes: freeze 10 skillers.
   - Ghostly robes: finish 10 tasks as a ghost.
@@ -90,7 +90,7 @@ Two teams fight until only one has anyone left. The host picks who is on which, 
 - Click someone on the other team to attack them, and keep at it until you walk away. Melee reaches 1 tile, and staves, bows and the crossbow 6.
 - Everyone brings four weapons, unlocked or not, but only for the fight. In the lobby, click the hotbar at the bottom to choose them. The browser remembers them. In the fight, 1 to 4 or a click equips one.
 - A special attack (Space) makes your next attack hit as hard as it does in the lobby. Switching weapons first cancels it. It uses 50% of your special attack energy, which comes back at 2% a second. With the ancient staff it is ice barrage, which can freeze and uses only 25%. Other attacks hit much lower.
-- Some weapons do more. The granite maul's special attack comes at once, on top of the usual ones and even while you eat. Ask for it twice and both land together. The dragon warhammer's weakens whoever it hits: everyone hits them 30% harder for 6 seconds. The Zaryte crossbow's never misses. Dinh's bulwark halves the damage you take while you hold it, and its special attack hits everyone around you, but it is slow to put up or away.
+- Some weapons do more. Osmumten's fang gets a second try whenever it would miss and never hits for very little, and its special attack uses only 25%. The granite maul's special attack comes at once, on top of the usual ones and even while you eat. Ask for it twice and both land together. The dragon warhammer's weakens whoever it hits: everyone hits them 30% harder for 6 seconds. The Zaryte crossbow's never misses. Dinh's bulwark halves the damage you take while you hold it, and its special attack hits everyone around you, but it is slow to put up or away.
 - Everyone sees the final kill in slow motion, from close up, before the end scene.
 - After 10 minutes the team with the most people standing wins, or the most health if that is even.
 - Nothing you do there counts towards the Collection Log.

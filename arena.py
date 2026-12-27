@@ -12,7 +12,7 @@ HEAL = 50
 EAT_WAIT = 3  # Ticks before they can eat, or strike, again
 SPECIAL_FULL = 100
 SPECIAL_COST = 50
-BARRAGE_COST = 25  # With the ancient staff
+SMALL_COST = 25  # With the ones in CHEAP
 SPECIAL_BACK = 1.2  # A tick, which makes 2 a second
 FREEZE_LENGTH = 8  # Ticks that ice barrage holds someone
 SPLASH_CHANCE = 0.2
@@ -34,6 +34,12 @@ class Weapon:
     speed: int  # Ticks between one attack and the next
     most: int
     reach: int = SHORT
+    least: int = 1  # When it hits at all
+    tries: int = 1  # Chances to hit, of which one is enough
+
+    def hit(self):
+        """How hard one of those attacks is, which is 0 for a miss"""
+        return random.randint(self.least, self.most) if any(random.random() < HIT_CHANCE for _ in range(self.tries)) else 0
 
 
 FISTS = Weapon("melee", 4, 12)
@@ -44,6 +50,7 @@ WEAPONS = {
     "whip": Weapon("melee", 4, 20),
     "godsword": Weapon("melee", 6, 28),
     "claws": Weapon("melee", 4, 16),
+    "fang": Weapon("melee", 5, 22, least=4, tries=2),
     "scythe": Weapon("melee", 5, 28),
     "greataxe": Weapon("melee", 7, 36),
     "pickaxe": Weapon("melee", 5, 15),
@@ -64,12 +71,13 @@ WEAPONS = {
 }
 # Bots would only hide behind the bulwark.
 BOTS_USE = [w for w in WEAPONS if w != "dinhs"]
+CHEAP = {"staff", "fang"}
 NO_SPECIAL = {None, "greataxe", "pickaxe", "dragonaxe", "harpoon"}
 LOADOUT = ("whip", "dds", "staff", "twistedbow")  # What everyone takes until they pick for themselves
 
 
 def special_cost(item):
-    return BARRAGE_COST if item == "staff" else SPECIAL_COST
+    return SMALL_COST if item in CHEAP else SPECIAL_COST
 
 
 def is_loadout(weapons):
@@ -276,7 +284,7 @@ class Arena:
         elif special:
             hits = [hit for _ in range(count) for hit in lobby.special_hits(item)]
         else:
-            hits = [random.randint(1, weapon.most) if random.random() < HIT_CHANCE else 0]
+            hits = [weapon.hit()]
         if special and item == "dinhs":  # It hits everyone around them.
             for other in self.foes(player):
                 if other is not target and max(abs(other.x - player.x), abs(other.y - player.y)) <= 1 and self.lobby.map.clear_shot(player.tile, other.tile):

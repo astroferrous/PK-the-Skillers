@@ -211,7 +211,7 @@ def test_five_wins_as_a_skiller_earn_the_glory_and_five_jads_the_fury():
     assert progress.may_wield(counts, "neck", "fury") and not progress.may_wield(counts, "neck", "glory")
 
 
-@pytest.mark.parametrize("task, skill, item", [("woodcutting", "woodcutting", "dragonaxe"), ("fishing", "fishing", "harpoon")])
+@pytest.mark.parametrize("task, skill, item", [("woodcutting", "woodcutting", "dragonaxe"), ("fishing", "fishing", "harpoon"), ("attack", "attack", "fang")])
 def test_five_tasks_of_a_skill_earn_its_dragon_tool(task, skill, item):
     counts = progress.none()
     for n in range(1, 8):

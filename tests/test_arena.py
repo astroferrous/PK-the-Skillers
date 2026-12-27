@@ -146,7 +146,7 @@ def test_usual_attacks_hit_much_lower_than_special_ones(item):
     for _ in range(300):
         me.special, me.armed = 100, True
         special.append(lobby.arena.strike(a, me, b))
-        assert me.special == (75 if item == "staff" else 50)
+        assert me.special == (75 if item in ("staff", "fang") else 50)
     assert max(special) > max(usual)
     if item != "staff":  # Whose special attack is ice barrage
         assert sum(special) > 1.8 * sum(usual)
@@ -340,6 +340,15 @@ def test_ice_barrage_costs_a_quarter():
     assert not me.armed and lobby.state_for(a)["arena"]["you"]["cost"] == 50  # Not enough for that one
     lobby.arena.ready_special(a, True)
     assert not me.armed
+
+
+def test_the_fang_rarely_misses_and_never_hits_low():
+    random.seed(1)
+    hits = [arena.WEAPONS["fang"].hit() for _ in range(5000)]
+    assert 0.01 < hits.count(0) / len(hits) < 0.035  # Two chances of 85%
+    assert min(h for h in hits if h) == 4 and max(hits) == 22
+    whip = [arena.WEAPONS["whip"].hit() for _ in range(5000)]
+    assert whip.count(0) > 4 * hits.count(0) and min(h for h in whip if h) == 1
 
 
 def test_switching_weapons_cancels_a_special_attack():

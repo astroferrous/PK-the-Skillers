@@ -114,6 +114,9 @@ const POSES = {
       bob: low > 0.5 ? 1 : 0,
     });
   },
+  // Osmumten's fang drawn right back, then driven in and held there
+  fang: (t, dir) =>
+    swingPose("fang", t, dir, { up: [[1, 25, 4, 27], [2, 12, 7, 5]], front: [[0, 21, 1, 15], [3, 26, 13, 32]], side: [[[-5, 4], [-4, 2]], [[7, 0], [15, 0]]], lean: { up: [0, 0], down: [180, 180], side: [88, 88] }, bob: 3, lift: 4 }),
   // The voidwaker held high, then brought down as the lightning strikes
   voidwaker(t, dir) {
     const down = t > 0.5;
@@ -248,7 +251,7 @@ const POSES = {
 };
 const SPEC_SECONDS = 1.2; // For a special attack, as SPEC_LENGTH in game.py
 // When each hit of one lands, out of 1, by the weapon
-const SPEC_HITS = { maul: [0.27, 0.4], warhammer: [0.52], zaryte: [0.6], darkbow: [0.68, 0.8], shortbow: [0.38, 0.6], dinhs: [0.46], claws: [0.12, 0.3, 0.58, 0.8], dds: [0.22, 0.54], voidwaker: [0.52], godsword: [0.46], scythe: [0.4, 0.44, 0.48], shadow: [0.76], twistedbow: [0.62], bowfa: [0.62], blowpipe: [0.5], trident: [0.66], whip: [0.46], scimitar: [0.44] };
+const SPEC_HITS = { maul: [0.27, 0.4], warhammer: [0.52], zaryte: [0.6], darkbow: [0.68, 0.8], shortbow: [0.38, 0.6], dinhs: [0.46], claws: [0.12, 0.3, 0.58, 0.8], dds: [0.22, 0.54], voidwaker: [0.52], fang: [0.46], godsword: [0.46], scythe: [0.4, 0.44, 0.48], shadow: [0.76], twistedbow: [0.62], bowfa: [0.62], blowpipe: [0.5], trident: [0.66], whip: [0.46], scimitar: [0.44] };
 const JUST_ATTACKS = ["scythe", "shadow", "twistedbow", "bowfa", "blowpipe", "trident"]; // The ones without a special attack
 const SHOT = { darkbow: 0.46, shortbow: 0.18, zaryte: 0.4, shadow: 0.42, twistedbow: 0.42, bowfa: 0.42, blowpipe: 0.34, trident: 0.36 }; // When what they shoot sets off
 const SNAPS = [SHOT.shortbow, 0.4]; // When each arrow of the magic shortbow's does

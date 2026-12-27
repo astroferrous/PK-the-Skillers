@@ -2,11 +2,11 @@
 // The usual attack of each weapon whose own move in emotes.js is a special one,
 // or that has none there: how they stand for it, and what is drawn around it.
 
-const BASICS = { dds: "stab", claws: "rake", voidwaker: "hack", godsword: "heave", whip: "flick", scimitar: "slice", greataxe: "cleave", pickaxe: "peck", staff: "cast", maul: "pound", warhammer: "clobber", zaryte: "bolt", dinhs: "shove", dragonaxe: "hew", harpoon: "jab", darkbow: "loose", shortbow: "nip" };
-const BASIC_HITS = { stab: [0.3], rake: [0.32], hack: [0.34], heave: [0.42], flick: [0.4], slice: [0.3], cleave: [0.46], peck: [0.36], cast: [0.62], pound: [0.46], clobber: [0.38], bolt: [0.54], shove: [0.34], hew: [0.36], jab: [0.3], loose: [0.64], nip: [0.42] };
+const BASICS = { dds: "stab", claws: "rake", voidwaker: "hack", godsword: "heave", whip: "flick", scimitar: "slice", greataxe: "cleave", pickaxe: "peck", staff: "cast", maul: "pound", warhammer: "clobber", zaryte: "bolt", dinhs: "shove", dragonaxe: "hew", harpoon: "jab", darkbow: "loose", shortbow: "nip", fang: "pierce" };
+const BASIC_HITS = { stab: [0.3], rake: [0.32], hack: [0.34], heave: [0.42], flick: [0.4], slice: [0.3], cleave: [0.46], peck: [0.36], cast: [0.62], pound: [0.46], clobber: [0.38], bolt: [0.54], shove: [0.34], hew: [0.36], jab: [0.3], loose: [0.64], nip: [0.42], pierce: [0.3] };
 const MOVES = { ...SPEC_HITS, ...BASIC_HITS };
 // When each starts and finishes its swing, out of 1
-const SWINGS = { stab: [0.2, 0.3], rake: [0.18, 0.32], hack: [0.2, 0.36], heave: [0.26, 0.44], slice: [0.18, 0.34], cleave: [0.32, 0.48], peck: [0.24, 0.38], cast: [0.3, 0.36], pound: [0.32, 0.47], clobber: [0.22, 0.39], shove: [0.2, 0.34], hew: [0.22, 0.38], jab: [0.2, 0.3], maul: [0.14, 0.27], warhammer: [0.38, 0.52], dinhs: [0.32, 0.46] };
+const SWINGS = { stab: [0.2, 0.3], rake: [0.18, 0.32], hack: [0.2, 0.36], heave: [0.26, 0.44], slice: [0.18, 0.34], cleave: [0.32, 0.48], peck: [0.24, 0.38], cast: [0.3, 0.36], pound: [0.32, 0.47], clobber: [0.22, 0.39], shove: [0.2, 0.34], hew: [0.22, 0.38], jab: [0.2, 0.3], pierce: [0.2, 0.3], fang: [0.34, 0.45], maul: [0.14, 0.27], warhammer: [0.38, 0.52], dinhs: [0.32, 0.46] };
 SHOT.cast = 0.36;
 SHOT.bolt = 0.36;
 SHOT.loose = 0.42;
@@ -46,6 +46,7 @@ const OVERHEAD = { up: [[-0.5, 21, -1, 26], [2, 14, 6, 7]], front: [[1, 13, 5, 5
 Object.assign(POSES, {
   stab: (t, dir) => swingPose("stab", t, dir, { up: [[1, 23, 4, 23], [2, 14, 7, 8]], front: [[0.5, 22, 2, 18], [3, 25, 12, 30]], side: [[[-4, 5], [-1, 5]], [[7, 1], [14, 1]]], lean: { up: [0, 0], down: [180, 180], side: [88, 88] } }),
   jab: (t, dir) => POSES.stab(t, dir),
+  pierce: (t, dir) => POSES.stab(t, dir),
   hew: (t, dir) => swingPose("hew", t, dir, { ...OVERHEAD, lean: { up: [110, 0], down: [-15, 185], side: [-45, 106] } }),
   loose: (t, dir) => archer(dir, drawnBack(t, 0.08, SHOT.loose)),
   nip: (t, dir) => archer(dir, drawnBack(t, 0.04, SHOT.nip)),
@@ -112,6 +113,8 @@ function drawBasic(c, kind, seconds, x, y, size, dir) {
   if (kind === "shove") drawShove(c, seconds, x, y, size, dir);
   if (kind === "stab") drawStab(c, seconds, x, y, size, dir);
   if (kind === "jab") drawStab(c, seconds, x, y, size, dir, ["#8c170b", "#f0c0b4", "#d1402a", "#ffd9cc"]);
+  if (kind === "pierce") drawStab(c, seconds, x, y, size, dir, ["#3c4a42", "#c9d6cc", "#d8b23c", "#fff0b0"]);
+  if (kind === "fang") drawFangs(c, seconds, x, y, size, dir);
   if (!TRAILS[kind]) return;
   const { poly, box } = pen(c);
   const { out, thick, colors, across } = TRAILS[kind];
@@ -170,6 +173,49 @@ function drawStab(c, seconds, x, y, size, dir, [edge, middle, drop, light] = ["#
   c.globalAlpha = see * (1 - age);
   for (const [wide, color] of [[4, edge], [2.6, middle], [1.2, "#ffffff"]]) poly(color, at(near, 0), at((near + far) / 2, -wide), at(far, 0), at((near + far) / 2, wide));
   for (let i = 0; i < 6; i++) box(i % 2 ? drop : light, ...at(far + age * (4 + (i % 3) * 4), Math.sin(i * 2.4) * (2 + age * 8)), 2 * size, 2 * size);
+  c.globalAlpha = see;
+}
+// Osmumten's fang: a wavy golden streak, and two great fangs that close on whoever is ahead
+function drawFangs(c, seconds, x, y, size, dir) {
+  const { poly, box } = pen(c);
+  const t = seconds / SPEC_SECONDS;
+  const [from, lands] = SWINGS.fang;
+  const see = c.globalAlpha;
+  const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir] ?? [0, 1];
+  const shut = Math.max(0, Math.min(1, (t - from + 0.12) / (lands - from + 0.12)));
+  const fade = 1 - Math.max(0, (t - lands) / 0.24);
+  if (shut <= 0 || fade <= 0) return;
+  // Above and below them, whichever way they are
+  const [mx, my] = [x + (16 + dx * 32) * size, y + (22 + dy * 32) * size];
+  c.globalAlpha = see * fade * Math.min(1, shut * 2);
+  for (const way of [-1, 1]) {
+    const at = (a, b) => [mx + a * size, my + way * (b + 20 * (1 - shut * shut)) * size];
+    for (const side of [-1, 1]) {
+      poly("#6b4a10", at(side * 4, 25), at(side * 15, 23), at(side * 13, 10), at(side * 6, -3), at(side * 6, 10));
+      poly("#e2bc4a", at(side * 5.5, 23), at(side * 13.4, 21.6), at(side * 11.6, 10), at(side * 6.6, 0), at(side * 7.4, 10));
+      poly("#fff3c4", at(side * 10, 21), at(side * 13, 20.5), at(side * 11, 10), at(side * 7.5, 2), at(side * 9.6, 10));
+    }
+  }
+  const age = (t - from) / 0.3;
+  if (age > 0 && age < 1) {
+    const [ox, oy] = { left: [2, 24], right: [30, 24], up: [25, 8], down: [10, 36] }[dir] ?? [10, 36];
+    const point = (along, off) => [x + (ox + dx * along - dy * off) * size, y + (oy + dy * along + dx * off) * size];
+    const far = 40 * Math.min(1, age * 3);
+    c.globalAlpha = see * (1 - age);
+    for (const [wide, color] of [[5, "#6b4a10"], [3.2, "#e2bc4a"], [1.4, "#ffffff"]]) {
+      const edge = [0, 0.2, 0.4, 0.6, 0.8].map((n, i) => [n * far, (i % 2 ? 2.6 : -2.6) * (far / 40)]);
+      poly(color, ...edge.map(([a, w]) => point(a, w - wide * (1 - a / 60))), point(far, 0), ...edge.reverse().map(([a, w]) => point(a, w + wide * (1 - a / 60))));
+    }
+  }
+  const since = (t - lands) / 0.24;
+  if (since >= 0) {
+    c.globalAlpha = see * (1 - since);
+    for (let i = 0; i < 12; i++) {
+      const turn = (i / 12) * 2 * Math.PI;
+      const out = 5 + since * (14 + (i % 3) * 5);
+      box(["#ffe9a0", "#e2bc4a", "#a83232"][i % 3], mx + Math.cos(turn) * out * size, my + Math.sin(turn) * out * size, 2.5 * size, 2.5 * size);
+    }
+  }
   c.globalAlpha = see;
 }
 // Both claws down at once: three streaks for each

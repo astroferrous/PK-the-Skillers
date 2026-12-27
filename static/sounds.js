@@ -206,6 +206,14 @@ const SOUNDS = {
       noise("lowpass", 900, 250, at + 0.09, 0.08, 0.35);
     }
   },
+  fang({ noise, tone }) {
+    // A hiss as it is drawn back, the thrust, and a deep bite with a ring of gold
+    noise("highpass", 5200, 2600, 0.08, 0.3, 0.1, 0.2);
+    noise("bandpass", 1200, 5200, 0.4, 0.15, 0.55, 0.04);
+    noise("lowpass", 1300, 120, 0.54, 0.24, 0.8);
+    tone("sine", 190, 55, 0.54, 0.26, 0.5);
+    for (const note of [1244, 1865]) tone("triangle", note, note * 0.985, 0.56, 0.4, 0.07);
+  },
   godsword({ noise, tone }) {
     // Shwing, like a sword leaving its sheath. First the wind of the spin,
     noise("bandpass", 350, 1500, 0.05, 0.6, 0.4, 0.3);

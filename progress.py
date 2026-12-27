@@ -47,6 +47,7 @@ ITEMS = {
     "zaryte": {"name": "Zaryte crossbow", "slot": "weapon", "stat": "zaryte", "needed": 1, "how": "A drop from Jad, 1 time in 10"},
     "dragonaxe": {"name": "Dragon axe", "slot": "weapon", "stat": "woodcutting", "needed": 5, "how": "Finish 5 woodcutting tasks"},
     "harpoon": {"name": "Dragon harpoon", "slot": "weapon", "stat": "fishing", "needed": 5, "how": "Finish 5 fishing tasks"},
+    "fang": {"name": "Osmumten's fang", "slot": "weapon", "stat": "attack", "needed": 5, "how": "Finish 5 attack tasks"},
     "darkbow": {"name": "Dark bow", "slot": "weapon", "stat": "nightKills", "needed": 1, "how": "Kill a skiller in a game at night", "twoHanded": True},
     "shortbow": {"name": "Magic shortbow", "slot": "weapon", "stat": "chased", "needed": 1, "how": "Kill a skiller who is running away from you", "twoHanded": True},
     "dinhs": {"name": "Dinh's bulwark", "slot": "weapon", "stat": "survived", "needed": 5, "how": "Survive 5 games", "twoHanded": True},

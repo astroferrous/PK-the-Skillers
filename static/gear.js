@@ -351,6 +351,26 @@ const GEAR = {
       shape("#58525a", [17, -1.6], [23.5, -1.6], [23.5, 0], [17, 0]);
     },
   },
+  // Osmumten's fang: a wavy grey blade in gold, with a red grip
+  fang: {
+    lean: 24,
+    leanSide: 52,
+    icon: [8, 24, 45, 0.94],
+    draw({ shape, line }) {
+      // Down one edge of the blade and back up the other, bending as it goes
+      const bends = [[5, 0.6, 2.7], [8.5, 1.7, 2.6], [12, -1.5, 2.5], [16, 1.5, 2.3], [19.5, -1.4, 2.1], [23.5, 1.2, 1.8], [26.5, -0.7, 1.3]];
+      const edges = (a, b) => [...bends.map(([at, w, half]) => [at, w + half * a]), [31.5, 0.6], ...bends.map(([at, w, half]) => [at, w + half * b]).reverse()];
+      shape("#454e47", ...edges(-1, 1));
+      shape("#76827a", ...edges(-0.85, 0.1));
+      bends.slice(1).forEach(([at, w], i) => line("#a5b1a8", [bends[i][0], bends[i][1] - 0.4], [at, w - 0.4], 0.9));
+      shape("#7e2a28", [-4, -1.3], [3.4, -1.3], [3.4, 1.3], [-4, 1.3]);
+      line("#b5443f", [-3, -0.6], [3, -0.6], 1);
+      shape("#7d5f1c", [3, -1.6], [2.6, -5.4], [5, -5.6], [6.4, -2], [6.4, 2], [5, 5.6], [2.6, 5.4], [3, 1.6]);
+      shape("#d3ae45", [3.6, -1.4], [3.4, -4.8], [4.8, -4.9], [5.8, -1.6], [5.8, 0.6], [3.6, 0.6]);
+      shape("#7d5f1c", [-8.4, -1.6], [-6.4, -3], [-3.8, -2], [-3.8, 2], [-6.4, 3], [-8.4, 1.6]);
+      shape("#d3ae45", [-7.6, -1.2], [-6.2, -2.2], [-4.4, -1.4], [-4.4, 0.6], [-7.6, 0.6]);
+    },
+  },
   // The dark bow: red wood in joints, with a steel spike at each
   darkbow: {
     lean: 36,

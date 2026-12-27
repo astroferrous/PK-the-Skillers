@@ -514,7 +514,7 @@ SCYTHE_HITS = (50, 25, 12)  # Each half as hard as the one before
 MOST = {
     "dds": [48, 48], "voidwaker": [105], "godsword": [85], "shadow": [75], "twistedbow": [90], "bowfa": [66], "blowpipe": [40], "trident": [45],
     "whip": [50], "scimitar": [47], "maul": [55], "warhammer": [75], "zaryte": [55], "dinhs": [40], "claws": [48, 24, 12, 13], "scythe": [*SCYTHE_HITS], "staff": [30],
-    "darkbow": [48, 48], "shortbow": [32, 32],
+    "darkbow": [48, 48], "shortbow": [32, 32], "fang": [50],
 }  # fmt: skip
 # The weapons with a special attack for fun, and how hard each hits. How they
 # look is in static/emotes.js.
@@ -529,6 +529,7 @@ SPECS = {
     "warhammer": lambda: [random.randint(15, 75) if random.random() < 0.85 else 0],
     "zaryte": lambda: [random.randint(25, 55)],  # Which never misses either
     "dinhs": lambda: [random.randint(10, 40) if random.random() < 0.85 else 0],
+    "fang": lambda: [random.randint(10, 50) if random.random() < 0.95 else 0],
     # Two arrows each: dragons' heads that always hurt, and a pair shot as fast as they can
     "darkbow": lambda: [random.randint(8, 48) for _ in range(2)],
     "shortbow": lambda: [random.randint(1, 32) if random.random() < 0.85 else 0 for _ in range(2)],
@@ -1291,7 +1292,7 @@ class Lobby:
                 hits = MOST[item] * (2 if at_once and player.twice else 1)
                 best = [hit >= 10 for hit in hits]
             else:
-                hits = [random.randint(1, weapon.most) if random.random() < arena.HIT_CHANCE else 0]
+                hits = [weapon.hit()]
                 best = [False]
             player.spar_ready = max(player.spar_ready, self.tick_count + SPEC_LENGTH) if at_once else self.tick_count + max(SPEC_LENGTH, weapon.speed)
             (x, y), dummy = player.tile, player.sparring
