@@ -1871,6 +1871,8 @@ function showSummary({ seconds, players, boss }, roster) {
 }
 
 const VICTORY_LENGTH = 8000;
+const UNSKIPPABLE = 5000; // How much of it everyone has to watch
+const canSkip = () => Boolean(game?.victory) && performance.now() - game.victory.start >= UNSKIPPABLE;
 function showScene({ scene, phase, winner, winReason, roster }, before) {
   const now = performance.now();
   if (phase === "over" && before.phase !== "over") {
@@ -1886,7 +1888,7 @@ function showScene({ scene, phase, winner, winReason, roster }, before) {
     };
   } else if (phase !== "over" || now - game.victory?.start > VICTORY_LENGTH) game.victory = null;
   const open = Boolean(scene || game.victory);
-  $("scene-hint").hidden = !game.victory;
+  $("scene-hint").hidden = !canSkip();
   if (open !== $("scene").hidden) return;
   $("scene").hidden = !open;
   if (open) sound.scene(scene ? "fire" : game.victory.pk ? "pkVictory" : "victory");
@@ -1895,7 +1897,7 @@ function showScene({ scene, phase, winner, winReason, roster }, before) {
 }
 
 function skipVictory() {
-  if (!game?.victory) return;
+  if (!canSkip()) return;
   game.victory = null;
   $("scene").hidden = true;
   sound.hush();
@@ -1905,6 +1907,7 @@ function skipVictory() {
 // celebrate.
 function playScene(now) {
   const { scene } = game.state;
+  $("scene-hint").hidden = !canSkip();
   const canvas = $("scene-view");
   const ratio = devicePixelRatio || 1;
   canvas.width = Math.round(innerWidth * ratio);

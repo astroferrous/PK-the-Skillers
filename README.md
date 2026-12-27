@@ -49,7 +49,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - Report a body within 2 tiles (R), or ring the bell south of the bank once per game (B).
 - Meetings start with a discussion, when nobody can vote. Then voting opens, and closes early once everyone has voted. Ties and skips throw nobody out. Otherwise everyone watches the player being thrown to a dragon, and learns their role once the fire is out.
 - Skillers win by finishing every task between them, or by voting out every PKer. PKers win once they match the skillers in number.
-- When a game ends, the winners get a scene of their own, then a summary shows how it went for everyone: tasks, tiles walked, ticks wasted standing around while alive, kills, bodies reported, sabotages fixed and votes for a PKer.
+- When a game ends, the winners get a scene of their own, which can be skipped after 5 seconds, then a summary shows how it went for everyone: tasks, tiles walked, ticks wasted standing around while alive, kills, bodies reported, sabotages fixed and votes for a PKer.
 - Ghosts see everything, but only other ghosts can hear them. Their tasks still count, and they can keep doing them.
 - If someone loses connection or refreshes, their character stands still and waits for them for a minute (15 seconds in the lobby), and meetings do not wait for their vote. After that they are out, along with their tasks, and everyone is told whether they were a PKer. The same goes for pressing Leave.
 - Anyone who joins during a game watches it as a ghost, and plays in the next one.
