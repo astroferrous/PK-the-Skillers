@@ -278,7 +278,7 @@ def test_the_admin_code_unlocks_every_cape(monkeypatch):
                 assert (await next_of(ws, "unlocked"))["progress"] is None
             await ws.send_json({"type": "unlock", "code": " Only For Testing ", "progress": mine})
             counts = progress.read((await next_of(ws, "unlocked"))["progress"])
-            assert counts[0] == 50 and all(progress.may_wear(counts, cape) for cape in range(progress.FIRE_CAPE + 1))
+            assert counts[0] == 50 and all(progress.may_wear(counts, cape) for cape in range(progress.QUEST_CAPE + 1))
             assert all(progress.may_wield(counts, item["slot"], key) for key, item in progress.ITEMS.items())
             # In a lobby, where it counts at once and for nobody else
             await ws.send_json({"type": "create", "name": "Host"})
@@ -296,6 +296,17 @@ def test_the_admin_code_unlocks_every_cape(monkeypatch):
             assert "Too many tries" in (await next_of(other, "notice"))["message"]
 
     asyncio.run(play())
+
+
+def test_the_achievement_and_quest_capes_have_a_code(monkeypatch):
+    salt = "22" * 16
+    monkeypatch.setattr(progress, "CAPES_CODE", (salt, hashlib.scrypt(b"two words", salt=bytes.fromhex(salt), n=2**14, r=8, p=1, dklen=32).hex()))
+    counts = progress.none()
+    both = (progress.ACHIEVEMENT_CAPE, progress.QUEST_CAPE)
+    assert not any(progress.may_wield(counts, "cape", cape) for cape in both)
+    progress.unlock(counts, progress.code_unlocks("Two words"))
+    assert [cape for cape in range(1, 40) if progress.may_wield(counts, "cape", cape)] == list(both)
+    assert not any(progress.may_wield(counts, item["slot"], key) for key, item in progress.ITEMS.items())
 
 
 @pytest.mark.parametrize("what, name, unlocks", [("claws", "CLAWS_CODE", {"claws"}), ("megas", "MEGAS_CODE", {"scythe", "shadow", "twistedbow"}), ("greataxe", "AXE_CODE", {"greataxe"})])

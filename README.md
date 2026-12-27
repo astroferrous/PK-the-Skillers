@@ -21,7 +21,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - A PKer with several skillers in reach, even on one tile, sees them all and picks who to kill (click a name, or X for the next). The names of people on one tile are stacked so that everyone can read them.
 - The magic ball in the bank (T) shows who is alive, as it happens, but not where they are. Anyone who died this round is in red, and those everyone already knows about are grey. You can't move while you look, or you stop looking.
 - Emotes (G) play out for everyone who can see you, until you move. Each skill cape has an emote of its own.
-- Finishing 3 tasks of a skill earns its cape, and all 24 earn the Max Cape. Winning a game as a PKer earns the Fire Cape.
+- Finishing 3 tasks of a skill earns its cape, and all 24 earn the Max Cape. Winning a game as a PKer earns the Fire Cape. The Achievement Cape and Quest Cape take a secret code.
 - Weapons and shields are unlocked too. They are only for looks:
   - Dragon dagger: kill a skiller from behind. Dragon scimitar and abyssal whip: kill a skiller. Armadyl godsword: kill 5.
   - Ancient staff: kill a skiller in a teleblocked place. Voidwaker: report your own kill.

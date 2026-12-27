@@ -31,11 +31,19 @@ const CAPES = {
   Sailing: { color: "#26608f", trim: "#f4f1e8", icon: "...X...|...XX..|...XXX.|...XXXX|...X...|XXXXXXX|.XXXXX.", pose: "sway", way: "above" },
   "Max Cape": { color: "#1d1a26", trim: "#ffcf4a", hem: ["#e0463a", "#ff9a2e", "#ffe04a", "#5fd13a", "#4fc3ff", "#6d7dff", "#d06bff"], particles: "sparkles", icon: "X..X..X|XX.X.XX|XXXXXXX|XXXXXXX|.XXXXX.|.......|.XXXXX.", pose: "cheer", way: "round" },
   "Fire Cape": { color: "#a8280f", trim: "#ff9a2e", icon: "...X...|..XX...|..XXX..|.XXXXX.|XXX.XXX|XX...XX|.XX.XX.", pose: "raise", picture: "flame", way: "burst", molten: true, particles: "embers" },
+  "Achievement Cape": { color: "#cbd4d2", trim: "#93a6c6", collar: "#1f7a3c", badge: { Y: "#dcd77a", G: "#2f9a3a", N: "#1d1a72" }, pose: "raise", way: "rise" },
+  "Quest Cape": { color: "#9a99a6", trim: "#74737f", collar: "#4f7f9c", badge: { Y: "#d8cf5a", G: "#4a9ad8", N: "#1d1a72" }, pose: "cheer", way: "round" },
 };
 const capeOf = (outfit) => CAPES[CAPE_NAMES[outfit.cape]];
 
 function drawIcon({ box }, icon, color, x, y, size = 1) {
   icon.split("|").forEach((row, i) => [...row].forEach((on, j) => on === "X" && box(color, x + j * size, y + i * size, size, size)));
+}
+
+// The compass on the two finest: a gold rim, the colour behind, and a dark star
+const BADGE = "...YYY...|.YYGNGYY.|.YNGNGNY.|YGGNNNGGY|YNNNNNNNY|YGGNNNGGY|.YNGNGNY.|.YYGNGYY.|...YYY...";
+function drawBadge({ box }, colors, x, y, size = 1) {
+  BADGE.split("|").forEach((row, i) => [...row].forEach((c, j) => c !== "." && box(colors[c], x + j * size, y + i * size, size, size)));
 }
 
 // The emotes anyone can do, as in EMOTES in game.py. "cape" comes after them.
@@ -629,6 +637,7 @@ const capePictures = new Map();
 function capePicture(cape) {
   if (!capePictures.has(cape)) {
     capePictures.set(cape, cape.picture ? picture(cape.picture) : drawing(32, 32, (p) => {
+      if (cape.badge) return drawBadge(p, cape.badge, 2, 2, 3);
       drawIcon(p, cape.icon, shade(cape.trim, 0.6), 3, 3, 4);
       drawIcon(p, cape.icon, cape.trim, 2, 2, 4);
     }));

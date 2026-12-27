@@ -56,7 +56,7 @@ const LOOK = [
   { key: "iris", label: "Eyes", options: ["#2a1c12", "#7a4a1e", "#3f7fd0", "#6fc3ea", "#3f9a4a", "#8a8f3a", "#8b8b98", "#e0a020", "#c0392b", "#8e44ad"] },
 ];
 // The capes by number, as in emotes.js
-const CAPE_NAMES = ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape"];
+const CAPE_NAMES = ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape", "Achievement Cape", "Quest Cape"];
 const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "bandana"];
 
 // Everything drawBody needs to know, for either kind of outfit
@@ -468,7 +468,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       poly(cape.trim, [12, top - 1], [15, top], [12, 43], [4 - out, 43 - out / 2], [7 - out / 3, 28 + bob]);
       poly(cloth, [12, top], [14, top], [11, 41], [5.5 - out, 41 - out / 2], [8 - out / 3, 28 + bob]);
       line(clothDark, 12, top + 4, 9 - out / 2, 40);
-      box(cape.trim, 11, top - 2, 7, 2);
+      box(cape.collar ?? cape.trim, 11, top - 2, 7, 2);
       return;
     }
     const sway = still ? 0 : Math.round(Math.sin(step * 2 * Math.PI) * 1.5);
@@ -487,10 +487,10 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     } else if (cape.icon) {
       drawIcon(tools, cape.icon, shade(cape.trim, 0.55), 13, 26 + bob);
       drawIcon(tools, cape.icon, cape.trim, 12, 25 + bob);
-    }
+    } else if (cape.badge) drawBadge(tools, cape.badge, 12, 25 + bob);
     // A band of colours above the hem
     cape.hem?.forEach((color, i) => box(color, 8 + i * 2.4 + sway, 36, 3, 3));
-    box(cape.trim, 9, top - 2, 14, 2);
+    box(cape.collar ?? cape.trim, 9, top - 2, 14, 2);
   };
   if (cape && front) drawCape();
 
@@ -637,8 +637,8 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   if (!pose.over || !front) nearArms();
   if (cape && back) drawCape();
   if (cape && front) {
-    box(cape.trim, 9, 18 + bob, 14, 2); // The collar
-    box(shade(cape.trim, 0.65), 9, 20 + bob, 14, 1);
+    box(cape.collar ?? cape.trim, 9, 18 + bob, 14, 2); // The collar
+    box(shade(cape.collar ?? cape.trim, 0.65), 9, 20 + bob, 14, 1);
   }
   if (s.ruff) {
     round(s.ruff, side ? 9 : 8, 16 + bob, side ? 14 : 16, 5, 2);

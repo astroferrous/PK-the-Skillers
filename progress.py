@@ -20,7 +20,7 @@ SKILLS = [
 SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not named after their skill
 TASKS_FOR_CAPE = 3
 # Counted after the skills. New ones go last, so that everyone keeps their old counts.
-STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows"]
+STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries"]
 WINS = len(SKILLS)  # Where the wins as a PKer are
 WINS_FOR_CAPE = 1
 # What can be wielded from the bank, by the count of which stat unlocks it. The
@@ -51,7 +51,11 @@ CLAWS_CODE = ("fedfc2220c34835ec14c4b8cb79f037d", "21bfb5622b641e51b6f5d11d96810
 MEGAS_CODE = ("1c38a7ac9cec964337bee913944c66c8", "bece49d3a86b53a841b26679fa4eb495ac03b64bd0253ff13113ec58477ab7c0")
 # And for the one that unlocks Dharok's greataxe
 AXE_CODE = ("fd6d108ebc1ac9aaf4534a2f4252d467", "8db5f98ace7bc6a82127b3046994b8b393f52b483555bd3eedf93d96022cae50")
+# And for the one that unlocks the Achievement Cape and the Quest Cape
+CAPES_CODE = ("1a651340c26fd1f999bac2d6d5b28861", "ee98b94a11be3f2a3c062b6fc7d3a048779f56655acae93861b709956820b7be")
 FIRE_CAPE = MAX_CAPE + 1
+ACHIEVEMENT_CAPE = FIRE_CAPE + 1
+QUEST_CAPE = FIRE_CAPE + 2
 
 ON_RENDER = os.environ.get("RENDER") == "true"
 # Changing the key wipes out everybody's progress. Render makes it, as set out
@@ -105,14 +109,14 @@ def achieve(counts, stat):
 
 
 def code_unlocks(code):
-    """What a code unlocks: "everything", "claws", "megas", "greataxe" or None.
+    """What a code unlocks: "everything", "claws", "megas", "greataxe", "diaries" or None.
 
     Slow on purpose, against guessing, so call it from another thread.
     """
     if not isinstance(code, str) or len(code) > 50:
         return None
     typed = " ".join(code.lower().split()).encode("utf-8", "replace")
-    for what, secret in (("everything", ADMIN_CODE), ("claws", CLAWS_CODE), ("megas", MEGAS_CODE), ("greataxe", AXE_CODE)):
+    for what, secret in (("everything", ADMIN_CODE), ("claws", CLAWS_CODE), ("megas", MEGAS_CODE), ("greataxe", AXE_CODE), ("diaries", CAPES_CODE)):
         salt, expected = map(bytes.fromhex, secret)
         if hmac.compare_digest(hashlib.scrypt(typed, salt=salt, n=2**14, r=8, p=1, dklen=32), expected):
             return what
@@ -123,7 +127,7 @@ def unlock(counts, what):
     """What a code said it unlocks"""
     if what == "everything":
         return unlock_all(counts)
-    at = WINS + STATS.index({"claws": "secret", "megas": "megas", "greataxe": "barrows"}[what])
+    at = WINS + STATS.index({"claws": "secret", "megas": "megas", "greataxe": "barrows", "diaries": "diaries"}[what])
     counts[at] = max(1, counts[at])
 
 
@@ -132,7 +136,7 @@ def unlock_all(counts):
     needed = [TASKS_FOR_CAPE] * len(SKILLS)
     for stat in STATS:
         takes = [item["needed"] for item in ITEMS.values() if item["stat"] == stat]
-        needed.append(max(takes + ([WINS_FOR_CAPE] if stat == "wins" else [])))
+        needed.append(max(takes + {"wins": [WINS_FOR_CAPE], "diaries": [1]}.get(stat, [])))
     counts[:] = [max(pair) for pair in zip(counts, needed)]
 
 
@@ -142,13 +146,15 @@ def may_wear(counts, cape):
         return min(counts[:WINS]) >= TASKS_FOR_CAPE
     if cape == FIRE_CAPE:
         return counts[WINS] >= WINS_FOR_CAPE
+    if cape in (ACHIEVEMENT_CAPE, QUEST_CAPE):
+        return counts[WINS + STATS.index("diaries")] > 0
     return cape == 0 or counts[cape - 1] >= TASKS_FOR_CAPE
 
 
 def may_wield(counts, slot, item):
     """Whether something is for that slot, and earned. None is always fine."""
     if slot == "cape":
-        return type(item) is int and 0 <= item <= FIRE_CAPE and may_wear(counts, item)
+        return type(item) is int and 0 <= item <= QUEST_CAPE and may_wear(counts, item)
     if item is None:
         return slot in ("weapon", "shield")
     kind = ITEMS.get(item) if type(item) is str else None

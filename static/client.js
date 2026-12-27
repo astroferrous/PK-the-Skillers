@@ -271,7 +271,7 @@ if (!saved("gear")) {
 
 // How many tasks of each skill you have finished, as signed by the server.
 // The numbers can be read here, but not changed: it checks them when you join.
-const SKILLS = CAPE_NAMES.slice(1, -2); // After them come the Max Cape and Fire Cape.
+const SKILLS = CAPE_NAMES.slice(1, -4); // After them come the Max, Fire, Achievement and Quest Capes.
 let tasksForCape = 3; // As in progress.py, until the server says
 let winsForCape = 1;
 let progressKept = true;
@@ -295,6 +295,7 @@ function keepProgress(token, always) {
 function capeProgress(cape) {
   const counts = myProgress().slice(0, SKILLS.length);
   const wins = myProgress()[SKILLS.length];
+  if (cape > SKILLS.length + 2) return [Math.min(1, myProgress()[SKILLS.length + stats.indexOf("diaries")] || 0), 1];
   if (cape === SKILLS.length + 2) return [Math.min(wins, winsForCape), winsForCape];
   if (cape === SKILLS.length + 1) return [counts.filter((n) => n >= tasksForCape).length, SKILLS.length];
   return cape ? [Math.min(counts[cape - 1], tasksForCape), tasksForCape] : [0, 0];
@@ -337,6 +338,7 @@ function unlocked({ progress: token, what }) {
     claws: "You have unlocked the Dragon claws! Put them on at the bank.",
     megas: "You have unlocked the Scythe of vitur, Tumeken's shadow and Twisted bow! Put one on at the bank.",
     greataxe: "You have unlocked Dharok's greataxe! Put it on at the bank.",
+    diaries: "You have unlocked the Achievement Cape and the Quest Cape! Put one on at the bank.",
     everything: "Everything is unlocked! Put it on at the bank.",
   };
   $("unlock-message").textContent = token ? won[what] : "That is not the code.";
@@ -361,7 +363,7 @@ function listSkills() {
       show(icon, capePicture(CAPES[name]));
       const text = document.createElement("div");
       const count = document.createElement("small");
-      count.textContent = done >= needed ? "Cape earned!" : done + " / " + needed + ({ "Max Cape": " capes", "Fire Cape": winsForCape === 1 ? " PKer win" : " PKer wins" }[name] ?? "");
+      count.textContent = done >= needed ? "Cape earned!" : i > SKILLS.length + 1 ? "Needs a secret code" : done + " / " + needed + ({ "Max Cape": " capes", "Fire Cape": winsForCape === 1 ? " PKer win" : " PKer wins" }[name] ?? "");
       const bar = document.createElement("div");
       bar.className = "bar";
       bar.append(document.createElement("i"));
@@ -2525,6 +2527,7 @@ const vaultItems = () => [
     const [done, needed] = capeProgress(i + 1);
     const how =
       name === "Fire Cape" ? "Win " + (needed === 1 ? "a game" : needed + " games") + " as a PKer"
+      : i > SKILLS.length + 1 ? "Enter a secret code under Skill progress"
       : name === "Max Cape" ? "Earn all " + needed + " skill capes (" + done + " of " + needed + ")"
       : "Finish " + needed + " " + name.toLowerCase() + " tasks (" + done + " of " + needed + ")";
     return { slot: "cape", item: i + 1, name: i < SKILLS.length ? name + " cape" : name, picture: capeIcon(i + 1), locked: done < needed, how };
@@ -2535,16 +2538,17 @@ const capeIcons = new Map();
 function capeIcon(cape) {
   if (!capeIcons.has(cape)) {
     const canvas = newCanvas(32, 32);
-    const { color, trim, icon, hem, molten } = CAPES[CAPE_NAMES[cape]];
+    const { color, trim, collar, badge, icon, hem, molten } = CAPES[CAPE_NAMES[cape]];
     const tools = pen(canvas.getContext("2d"));
     const { box, poly } = tools;
     poly(trim, [9, 2], [23, 2], [28, 30], [4, 30]);
     poly(color, [10, 3], [22, 3], [26, 28], [6, 28]);
     poly(shade(color, 0.68), [20, 4], [22, 3], [26, 28], [22, 28]);
     if (molten) for (const [x, y, w] of [[11, 7, 6], [15, 11, 7], [9, 15, 6], [16, 19, 7], [8, 23, 8]]) box("#ff8a1f", x, y, w, 2), box("#ffd23f", x + 1, y, w - 2, 1);
+    else if (badge) drawBadge(tools, badge, 11, 9);
     else drawIcon(tools, icon, trim, 12, 9);
     hem?.forEach((shown, i) => box(shown, 7 + i * 2.6, 23, 3, 3));
-    box(trim, 9, 2, 14, 2);
+    box(collar ?? trim, 9, 2, 14, 2);
     outline(canvas);
     capeIcons.set(cape, canvas);
   }
