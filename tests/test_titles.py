@@ -16,7 +16,7 @@ def tally(player, stat):
 
 
 def test_each_title_takes_just_as_many_as_it_says():
-    assert len(progress.TITLES) == 10
+    assert len(progress.TITLES) == 12
     for key, title in progress.TITLES.items():
         counts = progress.none()
         for n in range(1, title["needed"] + 1):
@@ -35,6 +35,17 @@ def test_each_title_takes_just_as_many_as_it_says():
     assert all(progress.may_wield(everything, "title", key) for key in progress.TITLES)
     for bad in (5, [], {}, "nope", "whip", True):
         assert not progress.may_wield(everything, "title", bad)
+
+
+def test_two_of_them_come_with_the_codes_for_weapons():
+    for what, title, weapons in (("megas", "rat", ["scythe", "shadow", "twistedbow"]), ("greataxe", "spoon", ["greataxe"])):
+        counts = progress.none()
+        progress.unlock(counts, what)
+        assert [key for key in progress.TITLES if progress.may_wield(counts, "title", key)] == [title]
+        assert [key for key in progress.ITEMS if progress.may_wield(counts, "weapon", key)] == weapons
+    counts = progress.none()
+    progress.achieve(counts, "barrows")  # Earning the axe is not enough.
+    assert not progress.may_wield(counts, "title", "spoon")
 
 
 def test_it_is_put_on_at_the_bank_for_all_to_see():

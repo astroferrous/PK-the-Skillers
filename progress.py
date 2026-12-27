@@ -21,7 +21,7 @@ SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not name
 TASKS_FOR_CAPE = 3
 # Counted after the skills. New ones go last, so that everyone keeps their old counts,
 # and "serpentine" has to stay although it no longer unlocks anything.
-STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain", "bounties", "untouched", "rightVotes", "reports", "repairs", "framed"]
+STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain", "bounties", "untouched", "rightVotes", "reports", "repairs", "framed", "spoon"]
 WINS = len(SKILLS)  # Where the wins as a PKer are
 WINS_FOR_CAPE = 1
 # What can be wielded from the bank, by the count of which stat unlocks it. The
@@ -69,6 +69,8 @@ TITLES = {
     "survivor": {"name": "the Survivor", "stat": "survived", "needed": 10, "how": "Survive 10 games"},
     "treasurehunter": {"name": "the Treasure Hunter", "stat": "clues", "needed": 5, "how": "Finish 5 clue scrolls"},
     "scapegoat": {"name": "the Scapegoat", "stat": "framed", "needed": 3, "how": "Get voted out as a skiller 3 times"},
+    "rat": {"name": "the Rat", "stat": "megas", "needed": 1, "how": "Enter a secret code in the Collection Log"},
+    "spoon": {"name": "the Spoon", "stat": "spoon", "needed": 1, "how": "Enter a secret code in the Collection Log"},
 }  # fmt: skip
 # Every weapon but those that only come from a code. All of them earn the Quest Cape.
 QUEST_WEAPONS = [key for key, item in ITEMS.items() if item["slot"] == "weapon" and item["stat"] not in ("secret", "megas")]
@@ -78,9 +80,9 @@ MAX_CAPE = len(SKILLS) + 1
 ADMIN_CODE = ("ba2ddef121e1144f198bb03fd6470743", "87220fc280c4990becfe1dea47b9ef9703e219e8149d0758b1593368167bf1c4")
 # The same for the code that unlocks the dragon claws
 CLAWS_CODE = ("fedfc2220c34835ec14c4b8cb79f037d", "21bfb5622b641e51b6f5d11d9681055cfa996b316580003cbf28607937ab2a89")
-# And for the one that unlocks the scythe, shadow and twisted bow
+# And for the one that unlocks the scythe, shadow and twisted bow, and the Rat
 MEGAS_CODE = ("1c38a7ac9cec964337bee913944c66c8", "bece49d3a86b53a841b26679fa4eb495ac03b64bd0253ff13113ec58477ab7c0")
-# And for the one that unlocks Dharok's greataxe
+# And for the one that unlocks Dharok's greataxe and the Spoon
 AXE_CODE = ("fd6d108ebc1ac9aaf4534a2f4252d467", "8db5f98ace7bc6a82127b3046994b8b393f52b483555bd3eedf93d96022cae50")
 # And for the one that unlocks the Achievement Cape
 CAPES_CODE = ("1a651340c26fd1f999bac2d6d5b28861", "ee98b94a11be3f2a3c062b6fc7d3a048779f56655acae93861b709956820b7be")
@@ -177,8 +179,9 @@ def unlock(counts, what):
     """What a code said it unlocks"""
     if what == "everything":
         return unlock_all(counts)
-    at = WINS + STATS.index({"claws": "secret", "megas": "megas", "greataxe": "barrows", "diaries": "diaries"}[what])
-    counts[at] = max(1, counts[at])
+    for stat in {"claws": ["secret"], "megas": ["megas"], "greataxe": ["barrows", "spoon"], "diaries": ["diaries"]}[what]:
+        at = WINS + STATS.index(stat)
+        counts[at] = max(1, counts[at])
 
 
 def unlock_all(counts):

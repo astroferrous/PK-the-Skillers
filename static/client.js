@@ -378,8 +378,8 @@ function unlocked({ progress: token, what }) {
   }
   const won = {
     claws: "You have unlocked the Dragon claws! Put them on at the bank.",
-    megas: "You have unlocked the Scythe of vitur, Tumeken's shadow and Twisted bow! Put one on at the bank.",
-    greataxe: "You have unlocked Dharok's greataxe! Put it on at the bank.",
+    megas: "You have unlocked the Scythe of vitur, Tumeken's shadow, Twisted bow and title \"the Rat\"! Put them on at the bank.",
+    greataxe: "You have unlocked Dharok's greataxe and the title \"the Spoon\"! Put them on at the bank.",
     diaries: "You have unlocked the Achievement Cape! Put it on at the bank.",
     everything: "Everything is unlocked! Put it on at the bank.",
   };
