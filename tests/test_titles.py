@@ -171,3 +171,13 @@ def test_one_code_unlocks_a_mask_and_the_mind_goblin(monkeypatch):
     assert [key for key in progress.TITLES if progress.may_wield(counts, "title", key)] == ["mindgoblin"]
     assert [key for key, item in progress.ITEMS.items() if progress.may_wield(counts, item["slot"], key)] == ["goblin"]
     assert not any(progress.may_wear(counts, cape) for cape in range(1, progress.LAST_CAPE + 1))
+
+
+def test_ten_wins_as_a_pker_earn_the_dragon_boots():
+    counts = progress.none()
+    for n in range(1, 12):
+        won = progress.achieve(counts, "wins")
+        assert ("Dragon boots" in won) == (n == 10) and progress.may_wield(counts, "boots", "dragonboots") == (n >= 10)
+    assert not progress.may_wield(counts, "hat", "dragonboots") and not progress.may_wield(counts, "boots", "rangerboots")
+    worn = {**progress.bare(), "weapon": "godsword", "boots": "dragonboots"}
+    assert progress.wield({**worn, "boots": None}, "boots", "dragonboots") == worn  # Whatever is in their hands

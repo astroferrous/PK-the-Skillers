@@ -2849,7 +2849,7 @@ function capeIcon(cape) {
 }
 // The rows of slots in the bank and the Collection Log
 function fillSlots(place, all, make) {
-  for (const [list, slot] of [["weapons", "weapon"], ["shields", "shield"], ["hats", "hat"], ["bodies", "body"], ["capes", "cape"], ["titles", "title"]]) {
+  for (const [list, slot] of [["weapons", "weapon"], ["shields", "shield"], ["hats", "hat"], ["bodies", "body"], ["boots", "boots"], ["capes", "cape"], ["titles", "title"]]) {
     $(place + "-" + list).replaceChildren(...all.filter((one) => one.slot === slot).map(make));
   }
 }
@@ -2883,13 +2883,13 @@ function showVault({ you, roster }) {
     paint($("vault-view"), outfit, TURNS[vault.turn]);
     const all = vaultItems();
     $("vault-worn").replaceChildren(
-      ...["cape", "hat", "body", "weapon", "shield", "title"].map((slot) => {
+      ...["cape", "hat", "body", "boots", "weapon", "shield", "title"].map((slot) => {
         const on = all.find((one) => one.slot === slot && one.item === gear[slot]);
         const both = slot === "shield" && all.some((one) => one.item === gear.weapon && one.twoHanded);
         const row = document.createElement("li");
         const what = document.createElement("small");
         what.textContent = on ? on.name : both ? "Both hands are full" : "Nothing";
-        row.append({ cape: "Cape", hat: "Hat", body: "Body", weapon: "Weapon", shield: "Shield", title: "Title" }[slot], what);
+        row.append({ cape: "Cape", hat: "Hat", body: "Body", boots: "Boots", weapon: "Weapon", shield: "Shield", title: "Title" }[slot], what);
         return row;
       }),
     );

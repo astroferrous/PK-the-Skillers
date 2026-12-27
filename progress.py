@@ -21,7 +21,7 @@ SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not name
 TASKS_FOR_CAPE = 3
 # Counted after the skills. New ones go last, so that everyone keeps their old counts,
 # and "serpentine" has to stay although it no longer unlocks anything.
-STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain", "bounties", "untouched", "rightVotes", "reports", "repairs", "framed", "spoon", "ghostTasks", "goblin"]
+STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain", "bounties", "untouched", "rightVotes", "reports", "repairs", "framed", "spoon", "ghostTasks", "goblin", "rangerboots", "wizardboots"]
 WINS = len(SKILLS)  # Where the wins as a PKer are
 WINS_FOR_CAPE = 1
 # What can be wielded from the bank, by the count of which stat unlocks it. The
@@ -58,6 +58,9 @@ ITEMS = {
     "neitiznot": {"name": "Helm of Neitiznot", "slot": "hat", "stat": "repairs", "needed": 5, "how": "Help to fix 5 sabotages"},
     "goblin": {"name": "Goblin mask", "slot": "hat", "stat": "goblin", "needed": 1, "how": "Enter a secret code in the Collection Log"},
     "rangerhat": {"name": "Ranger hat", "slot": "hat", "stat": "rangerhat", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
+    "rangerboots": {"name": "Ranger boots", "slot": "boots", "stat": "rangerboots", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has them"},
+    "wizardboots": {"name": "Wizard boots", "slot": "boots", "stat": "wizardboots", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has them"},
+    "dragonboots": {"name": "Dragon boots", "slot": "boots", "stat": "wins", "needed": 10, "how": "Win 10 games as a PKer"},
 }  # fmt: skip
 # What can be shown after someone's name, by the same counts. "tasks" is all of the
 # skills together.
@@ -234,7 +237,7 @@ def may_wield(counts, slot, item):
     if slot == "cape":
         return type(item) is int and 0 <= item <= LAST_CAPE and may_wear(counts, item)
     if item is None:
-        return slot in ("weapon", "shield", "hat", "body", "title")
+        return slot in ("weapon", "shield", "hat", "body", "boots", "title")
     if slot == "title":
         title = TITLES.get(item) if type(item) is str else None
         return bool(title) and count_of(counts, title["stat"]) >= title["needed"]
@@ -243,7 +246,7 @@ def may_wield(counts, slot, item):
 
 
 def bare():
-    return {"weapon": None, "shield": None, "hat": None, "body": None, "cape": 0, "title": None}
+    return {"weapon": None, "shield": None, "hat": None, "body": None, "boots": None, "cape": 0, "title": None}
 
 
 def wield(gear, slot, item):

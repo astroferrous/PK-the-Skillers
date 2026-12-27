@@ -130,12 +130,12 @@ def test_kills_drop_them_too_and_they_end_with_the_game(monkeypatch):
 def test_the_rare_drops_are_1_in_50_each():
     random.seed(5)
     found = [clues.open_casket()[0] for _ in range(100000)]
-    for key in ("rangerhat", "pickaxe"):
+    for key in ("rangerhat", "pickaxe", "rangerboots", "wizardboots"):
         assert abs(found.count(key) / len(found) - 1 / 50) < 0.002
         assert progress.ITEMS[key]["stat"] == key
 
 
-@pytest.mark.parametrize("key, slot", [("rangerhat", "hat"), ("pickaxe", "weapon")])
+@pytest.mark.parametrize("key, slot", [("rangerhat", "hat"), ("pickaxe", "weapon"), ("rangerboots", "boots"), ("wizardboots", "boots")])
 def test_a_rare_is_unlocked_and_told_to_all_only_at_the_end(monkeypatch, key, slot):
     random.seed(1)
     lobby, (_, a, b, *_) = started()

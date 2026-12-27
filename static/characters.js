@@ -62,7 +62,7 @@ const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "band
 // Everything drawBody needs to know, for either kind of outfit
 function styleOf(outfit) {
   if (outfit.base !== undefined) {
-    const { base, weapon, shield, headgear, robes, cape } = outfit; // See dress in gear.js.
+    const { base, weapon, shield, headgear, robes, boots, cape } = outfit; // See dress in gear.js.
     const style = styleOf(base);
     if (headgear) {
       const { hat, main, trim, full, beast, glow } = GEAR[headgear];
@@ -71,6 +71,7 @@ function styleOf(outfit) {
       if (["Spiky", "Mohawk", "Topknot", "Big", "Tuft"].includes(style.hairStyle)) style.hairStyle = "Short";
     }
     if (robes) Object.assign(style, { sleeve: undefined, cuff: undefined, belt: undefined, collar: undefined, ruff: undefined }, GEAR[robes].robes);
+    if (boots) Object.assign(style, { glove: style.glove ?? style.shoe, feet: "Boots", shoe: GEAR[boots].boots.main, boots: GEAR[boots].boots });
     return { ...style, weapon, shield, cape: CAPE_NAMES[cape] ?? style.cape };
   }
   if (outfit >= OUTFITS.length) {
@@ -471,7 +472,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   const [legDark, legLight] = [shade(leg, 0.68), shade(leg, 1.25)];
   const [skinDark, skinLight] = [shade(skin, 0.78), shade(skin, 1.1)];
   const flesh = veil ? main : skin; // Below the neck
-  const shoe = veil ? main : s.feet === "Bare" ? skin : s.shoe;
+  const shoe = s.boots ? s.shoe : veil ? main : s.feet === "Bare" ? skin : s.shoe;
   const gown = s.legs === "Skirt" || s.legs === "Robe";
 
   // You rise as one leg passes the other, twice a stride.
@@ -511,7 +512,11 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
 
   // ----- Legs and feet: 0 is the near or left one, 1 the other -----
   const legColor = (tone) => (q) => {
+    if (s.boots) return q > 0.42 ? shade(shoe, tone) : legCloth(tone, q);
     if (s.feet === "Boots" && q > 0.55) return shade(shoe, (q < 0.66 ? 1.35 : 1) * tone);
+    return legCloth(tone, q);
+  };
+  const legCloth = (tone, q) => {
     if (gown || (s.legs === "Shorts" && q > 0.5)) return shade(flesh, tone);
     if (s.legs === "Shorts" && q > 0.4) return shade(leg, 0.7 * tone);
     if (s.legs === "Loincloth") return shade(q > 0.12 ? skin : leg, tone);
@@ -554,6 +559,12 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       box(shade(shoeColor, 0.6), left + 4, top + toe + 1, 5, 3);
       box(shoeColor, left + 4, top + toe + 1, 5, 2);
       box(shade(shoeColor, 1.3), left + 4, top + toe + 1, 3, 1);
+      if (s.boots && s.legs !== "Robe") {
+        const [x, y] = [0, 1].map((n) => Math.round(hip[n] + (middle[n] - hip[n]) * 0.86));
+        box(shade(s.boots.cuff, tone), x - 4, y, 7, 2);
+        box(shade(s.boots.cuff, 0.7 * tone), x + 1, y, 2, 2);
+        if (s.boots.plate && !i) box(s.boots.plate, Math.round((middle[0] + ankle[0]) / 2) + 2, Math.round((middle[1] + ankle[1]) / 2), 1, 3);
+      }
       if (s.feet === "Bare") box(skinDark, left + 7, top + toe + 2, 1, 1);
       return;
     }
@@ -570,6 +581,12 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     round(shoe, x0, foot, 7, 4, 1);
     box(shade(shoe, 1.35), x0 + 1, foot, 3, 1);
     box(shade(shoe, 0.6), x0 + 1, foot + 3, 5, 1);
+    if (s.boots) {
+      const top = Math.round(33 + bob + (foot - 33 - bob) * 0.42);
+      box(s.boots.cuff, x0 - (i ? 0 : 1), top, 8, 2);
+      box(shade(s.boots.cuff, 0.7), x0 + (i ? 6 : 5), top, 2, 2);
+      if (s.boots.plate && front) box(s.boots.plate, x0 + 3, top + 3, 1, 1), box(s.boots.plate, x0 + 2, top + 4, 3, 2), box(shade(s.boots.plate, 0.75), x0 + 4, top + 4, 1, 2);
+    }
     if (s.feet === "Bare" && front) for (const d of [2, 4]) box(skinDark, x0 + d, foot + 2, 1, 1);
   };
 

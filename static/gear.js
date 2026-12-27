@@ -6,14 +6,32 @@
 const dressed = new Map();
 function dress(outfit, gear) {
   // A browser can still have something saved that is no longer in the game.
-  if (gear) gear = { ...gear, weapon: GEAR[gear.weapon] ? gear.weapon : null, shield: GEAR[gear.shield] ? gear.shield : null, hat: GEAR[gear.hat] ? gear.hat : null, body: GEAR[gear.body] ? gear.body : null };
-  if (!gear || !(gear.weapon || gear.shield || gear.hat || gear.body || gear.cape)) return outfit;
-  const name = JSON.stringify([outfit, gear.weapon, gear.shield, gear.hat, gear.body, gear.cape]);
+  if (gear) gear = { ...gear, weapon: GEAR[gear.weapon] ? gear.weapon : null, shield: GEAR[gear.shield] ? gear.shield : null, hat: GEAR[gear.hat] ? gear.hat : null, body: GEAR[gear.body] ? gear.body : null, boots: GEAR[gear.boots] ? gear.boots : null };
+  if (!gear || !(gear.weapon || gear.shield || gear.hat || gear.body || gear.boots || gear.cape)) return outfit;
+  const name = JSON.stringify([outfit, gear.weapon, gear.shield, gear.hat, gear.body, gear.boots, gear.cape]);
   if (!dressed.has(name)) {
     if (dressed.size > 500) dressed.clear();
-    dressed.set(name, { base: outfit, weapon: gear.weapon, shield: gear.shield, headgear: gear.hat, robes: gear.body, cape: gear.cape, toString: () => name });
+    dressed.set(name, { base: outfit, weapon: gear.weapon, shield: gear.shield, headgear: gear.hat, robes: gear.body, boots: gear.boots, cape: gear.cape, toString: () => name });
   }
   return dressed.get(name);
+}
+
+// Soft leather ones, for the feet. Worn, all boots are drawn by drawBody in characters.js.
+function softBoots(main, notched) {
+  return {
+    boots: { main, cuff: shade(main, 1.35) },
+    picture({ poly, line }) {
+      for (const [x, y] of [[1, 1], [14, 8]]) {
+        const at = (...points) => points.map(([a, b]) => [x + a, y + b]);
+        poly(main, ...at([4, 1], notched ? [8, 3] : [9, 0], [14, 1], [12, 9], [14, 18], [8, 21], [1, 21], [0, 17], [6, 11]));
+        poly(shade(main, 0.65), ...at([11, 1], [14, 1], [12, 9], [14, 18], [10, 20], [9, 10]));
+        poly(shade(main, 1.35), ...at([4, 1], [7, 2.5], [8, 9], [6, 11]));
+        poly(shade(main, 1.2), ...at([1, 17], [6, 12.5], [8, 14], [4, 18]));
+        line(shade(main, 0.5), x + 1, y + 20, x + 8, y + 20);
+        if (!notched) poly(shade(main, 0.85), ...at([3, 0], [14, 0], [13, 5], [9, 6.5], [5, 5])), line(shade(main, 0.5), x + 5, y + 6, x + 12, y + 6);
+      }
+    },
+  };
 }
 
 // They only differ in their colours and which boss they look like. Worn, they are
@@ -537,6 +555,23 @@ const GEAR = {
       box("#a5a59b", 10, 4, 1, 12);
       poly("#3b3b36", [12, 1.5], [20, 1.5], [16, 5]);
       box("#484842", 10, 15, 12, 3);
+    },
+  },
+  rangerboots: { ...softBoots("#3d6b12", false) },
+  wizardboots: { ...softBoots("#125a8e", true) },
+  dragonboots: {
+    boots: { main: "#a3200f", cuff: "#6b1208", plate: "#c9c9d2" },
+    picture({ box, poly }) {
+      for (const x of [1, 17]) {
+        const at = (...points) => points.map(([a, b]) => [x + a, b]);
+        poly("#a3200f", ...at([0, 4], [14, 4], [13, 12], [12, 17], [14, 28], [0, 28], [2, 17], [1, 12]));
+        poly("#6b1208", ...at([10, 4], [14, 4], [13, 12], [12, 17], [14, 28], [11, 28], [9, 16]));
+        poly("#c93a22", ...at([1, 10], [2.5, 10], [4, 17], [2, 27], [1, 27]));
+        box("#3a0a05", x + 2, 4, 10, 4);
+        box("#c93a22", x + 1, 8, 12, 1);
+        poly("#c9c9d2", ...at([7, 15], [10.5, 23], [3.5, 23]));
+        poly("#94949f", ...at([7, 15], [10.5, 23], [7.5, 23]));
+      }
     },
   },
   goblin: {

@@ -815,7 +815,7 @@ class Lobby:
             self._unlocked(player, name)
 
     def _unlocked(self, player, name):
-        player.inbox.append({"name": None, "text": f"You have unlocked the {name}! Put it on at the bank.", "ghost": False})
+        player.inbox.append({"name": None, "text": f"You have unlocked the {name}! Put {'them' if name.endswith(('boots', 'robes')) else 'it'} on at the bank.", "ghost": False})
         # Everyone else hears later, since it can give away what someone is.
         self.earned.setdefault(player.name, []).append(name)
 

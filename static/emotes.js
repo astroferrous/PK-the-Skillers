@@ -276,7 +276,7 @@ const poseName = (outfit, kind) => (kind === "cape" ? (capeOf(outfit)?.pose ?? "
 const FRAMES = 12;
 function emoting(outfit, kind, seconds, dir) {
   // It takes both hands to dig.
-  if (kind === "dig" && outfit.base !== undefined) outfit = dress(outfit.base, { weapon: null, shield: null, hat: outfit.headgear, body: outfit.robes, cape: outfit.cape });
+  if (kind === "dig" && outfit.base !== undefined) outfit = dress(outfit.base, { weapon: null, shield: null, hat: outfit.headgear, body: outfit.robes, boots: outfit.boots, cape: outfit.cape });
   const name = poseName(outfit, kind);
   const spec = name in MOVES; // Only once through, and in finer steps
   const frame = spec ? Math.floor(Math.min(0.99, seconds / SPEC_SECONDS) * 50) : Math.floor(((seconds * (POSE_SPEED[name] ?? 1)) % 1) * FRAMES);

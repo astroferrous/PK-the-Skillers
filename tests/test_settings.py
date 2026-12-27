@@ -392,7 +392,7 @@ def test_capes_are_earned_by_finishing_real_tasks():
     lobby._to_lobby()
     at_the_bank(lobby, a)
     lobby.wield(a, "cape", cape)
-    assert lobby.state_for(players[1])["roster"][0]["gear"] == {"weapon": None, "shield": None, "hat": None, "body": None, "cape": cape, "title": None}
+    assert lobby.state_for(players[1])["roster"][0]["gear"] == {"weapon": None, "shield": None, "hat": None, "body": None, "boots": None, "cape": cape, "title": None}
 
 
 def test_the_max_cape_needs_every_skill():
@@ -413,7 +413,7 @@ def test_progress_cannot_be_made_up():
     for bad in (None, 5, [], {}, "", ":", text, token[:-1], "9" + token, text.replace("3", "999") + ":" + signature, "x" * 9999, "\ud800:é"):
         assert progress.read(bad) == progress.none()
     lobby, _ = waiting(4)
-    wants = {"weapon": "whip", "shield": "elysian", "hat": "rangerhat", "body": "ghostly", "cape": 1, "title": "survivor"}
+    wants = {"weapon": "whip", "shield": "elysian", "hat": "rangerhat", "body": "ghostly", "boots": "dragonboots", "cape": 1, "title": "survivor"}
     assert lobby.join("Cheat", None, progress.read("100.100:abc"), wants).gear == progress.bare()
     everything = progress.none()
     progress.unlock_all(everything)
@@ -652,11 +652,11 @@ def test_gear_goes_on_at_the_bank_before_a_game():
     at_the_bank(lobby, a)
     lobby.wield(a, "weapon", "whip")
     lobby.wield(a, "shield", "elysian")
-    assert a.gear == {"weapon": "whip", "shield": "elysian", "hat": None, "body": None, "cape": 0, "title": None}
+    assert a.gear == {"weapon": "whip", "shield": "elysian", "hat": None, "body": None, "boots": None, "cape": 0, "title": None}
     lobby.wield(a, "weapon", "godsword")  # Takes both hands
-    assert a.gear == {"weapon": "godsword", "shield": None, "hat": None, "body": None, "cape": 0, "title": None}
+    assert a.gear == {"weapon": "godsword", "shield": None, "hat": None, "body": None, "boots": None, "cape": 0, "title": None}
     lobby.wield(a, "shield", "defender")
-    assert a.gear == {"weapon": None, "shield": "defender", "hat": None, "body": None, "cape": 0, "title": None}
+    assert a.gear == {"weapon": None, "shield": "defender", "hat": None, "body": None, "boots": None, "cape": 0, "title": None}
     for slot, item in (("weapon", "defender"), ("weapon", 5), ("weapon", []), ("cape", None), ("cape", "1"), ("cape", 99), ("cape", True)):
         with pytest.raises(GameError, match="unlocked"):
             lobby.wield(a, slot, item)
