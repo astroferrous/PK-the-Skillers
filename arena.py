@@ -160,7 +160,8 @@ class Arena:
     def in_reach(self, player, target):
         reach = self.weapon(player).reach
         if reach > SHORT:
-            return target.tile in self.lobby.map.sight_from(*player.tile, reach)
+            here = self.lobby.map
+            return target.tile in here.sight_from(*player.tile, reach) and here.clear_shot(player.tile, target.tile)
         return player.tile == target.tile or [tuple(t) for t in self.lobby.map.find_path(player.tile, target.tile)] == [target.tile]
 
     def chase(self):

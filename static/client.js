@@ -852,13 +852,15 @@ function strikeWith(player, { boss, race }, now) {
   player.swungAt = now;
   const enemy = boss ?? race?.foes.find((f) => f.id === player.id);
   const weapon = player.outfit?.weapon;
-  player.strike = enemy && weapon in SPEC_HITS && !matchMedia("(prefers-reduced-motion: reduce)").matches ? { kind: weapon, start: now, x: enemy.x, y: enemy.y } : null;
+  // The special ones look best on something that big.
+  const kind = weapon in SPEC_HITS ? weapon : BASICS[weapon];
+  player.strike = enemy && kind && !matchMedia("(prefers-reduced-motion: reduce)").matches ? { kind, start: now, x: enemy.x, y: enemy.y } : null;
 }
 const striking = (player, now) => (player.strike && now - player.strike.start < SPEC_SECONDS * 1000 ? player.strike : null);
 // How long until a blow with their weapon lands, for showing the hit then
 const landsAfter = (id, now) => {
   const strike = game.players.has(id) && striking(game.players.get(id), now);
-  return strike ? SPEC_HITS[strike.kind].at(-1) * SPEC_SECONDS * 1000 : 0;
+  return strike ? MOVES[strike.kind].at(-1) * SPEC_SECONDS * 1000 : 0;
 };
 
 // Remembers when things about the King Black Dragon happened, to draw them.
@@ -3101,18 +3103,18 @@ function draw(now) {
     const attacker = game.players.get(by);
     c.globalAlpha = attacker?.ghost ? 0.45 : 1;
     const age = (now - at) / 1000;
-    if ((enemy || attacker?.emote?.kind === kind) && !(kind in SHOT) && kind !== "voidwaker" && kind !== "whip" && !still) {
+    if ((enemy || attacker?.emote?.kind === kind) && !(kind in SHOT) && !["voidwaker", "whip", "flick"].includes(kind) && !still) {
       const { x, y } = position(attacker, now);
-      if (!roofOver(Math.round(x), Math.round(y))) ({ claws: drawClawing, dds: drawSwipes, godsword: drawJudgement, scythe: drawReap, scimitar: drawSever })[kind](c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE, attacker.dir);
+      if (!roofOver(Math.round(x), Math.round(y))) ({ claws: drawClawing, dds: drawSwipes, godsword: drawJudgement, scythe: drawReap, scimitar: drawSever }[kind] ?? ((c, ...rest) => drawBasic(c, kind, ...rest)))(c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE, attacker.dir);
     }
     const player = game.players.get(target);
     if (!player && !enemy) continue;
     const { x, y } = enemy ? (enemy.route ? position(enemy, now) : enemy) : position(player, now);
     if (roofOver(Math.round(x), Math.round(y))) continue;
-    if ((kind in SHOT || kind === "whip") && attacker && !still) {
+    if ((kind in SHOT || kind === "whip" || kind === "flick") && attacker && !still) {
       const from = position(attacker, now);
       const spots = [from.x, from.y, x, y].map((n, i) => (i % 2 ? sy(n * TILE - 10) : sx(n * TILE)));
-      if (!roofOver(Math.round(from.x), Math.round(from.y))) ({ shadow: drawSun, twistedbow: drawTwistedArrow, bowfa: drawCrystalArrow, blowpipe: drawDart, trident: drawSwampBolt, whip: drawLash })[kind](c, age, ...spots, scale / FINE, attacker.dir);
+      if (!roofOver(Math.round(from.x), Math.round(from.y))) ({ shadow: drawSun, twistedbow: drawTwistedArrow, bowfa: drawCrystalArrow, blowpipe: drawDart, trident: drawSwampBolt, whip: drawLash, flick: drawLash, cast: drawIceBolt })[kind](c, age, ...spots, scale / FINE, attacker.dir, kind === "whip");
     }
     if (kind === "voidwaker" && !still) drawVoid(c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE);
     hits.forEach((hit, i) => {

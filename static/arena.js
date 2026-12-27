@@ -5,7 +5,7 @@
 
 const TEAM_COLORS = { 1: "#5fa8ff", 2: "#ff5a48" };
 const STYLES = [["melee", "Melee", "1"], ["magic", "Magic", "2"], ["ranged", "Ranged", "3"]];
-// Those that act out the same move whether it is a special attack or not
+// Those that sound the same whether it is a special attack or not
 const SAME_MOVE = [...JUST_ATTACKS, "whip", "scimitar"];
 const LUNGE_LANDS = 200; // Milliseconds
 
@@ -43,23 +43,24 @@ function followArena({ arena, phase, specs }, before, now) {
   for (const { id, by, target, kind, hits, best, special } of specs) {
     if (before.specs.some((s) => s.id === id)) continue;
     const [attacker, other] = [game.players.get(by), game.players.get(target)];
-    const acts = !still && attacker && kind in SPEC_HITS && (special || SAME_MOVE.includes(kind));
+    const move = special ? kind : (BASICS[kind] ?? kind);
+    const acts = !still && attacker && move in MOVES;
     if (attacker && other) {
       const [from, to] = [attacker.route.at(-1), other.route.at(-1)];
       const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
       if (dx || dy) attacker.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
-      attacker.strike = acts ? { kind, start: now, x: to[0], y: to[1], target } : null;
+      attacker.strike = acts ? { kind: move, start: now, x: to[0], y: to[1], target } : null;
       attacker.swungAt = acts ? -Infinity : now;
-      attacker.lungeAt = kind === "staff" ? null : target;
+      attacker.lungeAt = kind === "staff" ? null : target; // With bare hands
     }
     hits.forEach((amount, i) => {
-      const wait = acts ? (SPEC_HITS[kind][i] ?? 0) * SPEC_SECONDS * 1000 : kind === "staff" ? SHOT_FLIES * 1000 : LUNGE_LANDS;
-      game.blows.push({ by, target, amount, best: best[i], at: now + (still ? 0 : wait), from: now, spell: kind === "staff" && !special && !still, i, of: hits.length });
+      const wait = acts ? (MOVES[move][i] ?? 0) * SPEC_SECONDS * 1000 : LUNGE_LANDS;
+      game.blows.push({ target, amount, best: best[i], at: now + (still ? 0 : wait), i, of: hits.length });
     });
   }
 }
 
-// Health over everyone, the spells in the air and the hits
+// Health over everyone, and the hits
 function drawArena(c, people, { sx, sy, unit, now }) {
   const { health, full } = game.state.arena;
   for (const { x, y, player } of people) {
@@ -68,11 +69,9 @@ function drawArena(c, people, { sx, sy, unit, now }) {
     const coming = game.blows.filter((b) => b.target === player.id && b.at > now).reduce((sum, b) => sum + b.amount, 0);
     drawHealthBar(c, (100 * Math.min(full, health[player.id] + coming)) / full, sx((x + 0.5) * TILE), sy(y * TILE - 12), unit);
   }
-  for (const { by, target, amount, best, at, from, spell, i, of } of game.blows) {
+  for (const { target, amount, best, at, i, of } of game.blows) {
     const to = spotOf(target, now);
     if (!to) continue;
-    const start = spell && now < at && spotOf(by, now);
-    if (start) drawBrotherShot(c, "Ahrim", sx((start.x + 0.5) * TILE), sy(start.y * TILE + 2), sx((to.x + 0.5) * TILE), sy(to.y * TILE + 2), unit, (now - from) / 1000);
     const age = (now - at) / 1000;
     if (age < 0 || age >= 1.2) continue;
     const [a, b] = of === 1 ? [0, 0] : of === 2 ? [[-5, -3], [5, 3]][i] : of === 3 ? [[0, -6], [-7, 3], [7, 3]][i] : [[0, -7], [-7, 0], [7, 0], [0, 7]][i];

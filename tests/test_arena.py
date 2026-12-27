@@ -184,6 +184,39 @@ def test_walls_stop_shots():
     assert not MAP.is_open(8, 6) and not lobby.arena.in_reach(a, b)
 
 
+def test_no_shot_clips_a_wall():
+    lobby, (a, b) = lobby_of(2)
+    lobby.arena.swap(a, "twistedbow")
+    lobby.arena.swap(b, "twistedbow")
+    wall = lambda x, y: MAP.objects[int(y + 0.5)][int(x + 0.5)] == "#"
+    floor = [(x, y) for y in range(MAP.height) for x in range(MAP.width) if MAP.is_open(x, y)]
+    stopped = 0
+    for here in floor[::7]:
+        for there in MAP.sight_from(*here, 6):
+            (a.x, a.y), (b.x, b.y) = here, there
+            reaches = lobby.arena.in_reach(a, b)
+            assert reaches == lobby.arena.in_reach(b, a)
+            stopped += not reaches
+            if reaches:
+                along = [i / 97 for i in range(98)]
+                assert not any(wall(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) for t in along)
+    assert stopped  # Some that could be seen could not be shot.
+
+
+def test_someone_behind_a_wall_is_walked_to_and_not_hit():
+    lobby, (a, b) = lobby_of(2)
+    lobby.arena.swap(a, "twistedbow")
+    a.x, a.y, b.x, b.y = 7, 6, 10, 6
+    b.away = 99
+    lobby.arena.attack(a, b.id)
+    for _ in range(12):
+        before = lobby.arena.fighters[b.id].health
+        lobby.tick()
+        if lobby.arena.fighters[b.id].health < before or a.swing_wait:
+            break
+    assert MAP.clear_shot(a.tile, b.tile) and a.tile != (7, 6)
+
+
 def test_you_can_only_attack_the_other_team():
     lobby, (a, b, c) = lobby_of(3)
     face(a, c)

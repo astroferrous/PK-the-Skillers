@@ -635,7 +635,7 @@ function soundsFor(before, state, id) {
     // Weapons with moves of their own sound like them too.
     const soundOf = ({ id: who }) => {
       const weapon = state.roster.find((r) => r.id === who)?.gear?.weapon;
-      return weapon in SPEC_HITS ? weapon : "attack";
+      return weapon in SPEC_HITS ? weapon : weapon === "staff" ? "trident" : "attack";
     };
     for (const kind of new Set(swung.map(soundOf))) from(kind, "blow", swung.filter((p) => soundOf(p) === kind).map((p) => [p.x, p.y]));
   }

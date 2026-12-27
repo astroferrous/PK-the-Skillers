@@ -157,7 +157,7 @@ The server limits messages, chat, joining and connections. It tells visitors apa
 - `tasks.py`: the 24 activities, the tasks made from them, and the lists dealt to players
 - `server.py`: the web server and connections
 - `map.json`, `wilderness.json`, `prifddinas.json`, `arena.json` and `barrows.json`: the maps, as rows of floor and object letters. Any object blocks its tile. `static/mapart.js` shows what each letter draws.
-- `static/`: the page. All the art is drawn in code, 32 pixels to a tile: `pixels.js` has the tools, `characters.js` the people, `pictures.js` the task windows, `emotes.js` the skill capes and emotes, `gear.js` the weapons and shields, `visitors.js` the random events, `mapart.js` the map and `scenes.js` the title screen and cut scenes.
+- `static/`: the page. All the art is drawn in code, 32 pixels to a tile: `pixels.js` has the tools, `characters.js` the people, `pictures.js` the task windows, `emotes.js` the skill capes and emotes, `gear.js` the weapons and shields, `attacks.js` their usual attacks, `visitors.js` the random events, `mapart.js` the map and `scenes.js` the title screen and cut scenes.
 
 The home page lists the commit messages under Changes. Run `python log_changes.py "The message"` before each commit to add its message.
 

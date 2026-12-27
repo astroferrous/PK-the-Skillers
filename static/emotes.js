@@ -263,7 +263,7 @@ function emoting(outfit, kind, seconds, dir) {
   // It takes both hands to dig.
   if (kind === "dig" && outfit.base !== undefined) outfit = dress(outfit.base, { weapon: null, shield: null, hat: outfit.headgear, cape: outfit.cape });
   const name = poseName(outfit, kind);
-  const spec = name in SPEC_HITS; // Only once through, and in finer steps
+  const spec = name in MOVES; // Only once through, and in finer steps
   const frame = spec ? Math.floor(Math.min(0.99, seconds / SPEC_SECONDS) * 50) : Math.floor(((seconds * (POSE_SPEED[name] ?? 1)) % 1) * FRAMES);
   const pose = POSES[name](frame / (spec ? 50 : FRAMES), dir);
   return { sprite: poseSprite(outfit, name, frame, pose), lift: pose.lift ?? 0 };
@@ -497,7 +497,7 @@ function drawSever(c, seconds, x, y, size, dir) {
   c.globalAlpha = see;
 }
 // The whip's: its lash going out to them, and a pale coil winding up around them
-function drawLash(c, seconds, x, y, tx, ty, size, dir) {
+function drawLash(c, seconds, x, y, tx, ty, size, dir, coil = true) {
   const { line, poly } = pen(c);
   const t = seconds / SPEC_SECONDS;
   const see = c.globalAlpha;
@@ -519,7 +519,7 @@ function drawLash(c, seconds, x, y, tx, ty, size, dir) {
   }
   const up = (t - 0.3) / 0.36;
   const fade = Math.min(1, Math.max(0, (t - 0.3) / 0.12)) * Math.min(1, Math.max(0, (0.98 - t) / 0.24));
-  if (fade > 0) {
+  if (coil && fade > 0) {
     // Two turns, rising and spreading as they go. The near side is over them.
     const grown = Math.min(1, up);
     const steps = 40;
@@ -540,10 +540,10 @@ function drawLash(c, seconds, x, y, tx, ty, size, dir) {
 }
 // Where something shot from x, y towards tx, ty is. Both are like x and y above. up: how high its path curves.
 function flying(kind, t, x, y, tx, ty, size, dir, up) {
-  const starts = { shadow: { right: [46, 14], left: [-14, 14], up: [31, -14], down: [0, 50] }, twistedbow: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, bowfa: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, blowpipe: { right: [41, 16], left: [-9, 16], up: [15, -7], down: [16, 44] }, trident: { right: [50, 17], left: [-18, 17], up: [28, -16], down: [20, 52] } };
+  const starts = { shadow: { right: [46, 14], left: [-14, 14], up: [31, -14], down: [0, 50] }, twistedbow: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, bowfa: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, blowpipe: { right: [41, 16], left: [-9, 16], up: [15, -7], down: [16, 44] }, trident: { right: [50, 17], left: [-18, 17], up: [28, -16], down: [20, 52] }, cast: { right: [48, 10], left: [-16, 10], up: [28, -14], down: [14, 50] } };
   const [a, b] = starts[kind][dir] ?? starts[kind].down;
   const [from, to] = [[x + a * size, y + b * size], [tx + 16 * size, ty + 24 * size]];
-  const u = (t - SHOT[kind]) / (SPEC_HITS[kind][0] - SHOT[kind]);
+  const u = (t - SHOT[kind]) / (MOVES[kind][0] - SHOT[kind]);
   const far = Math.hypot(to[0] - from[0], to[1] - from[1]) / size;
   up *= Math.min(1, far / 200) ** 2; // Nearly flat from close by
   const at = (n) => [from[0] + (to[0] - from[0]) * n, from[1] + (to[1] - from[1]) * n - Math.sin(Math.PI * n) * up * size];

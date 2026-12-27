@@ -256,6 +256,31 @@ class GameMap:
             and (self._clear_line((x, y), (tx, ty)) or self._clear_line((tx, ty), (x, y)))
         )
 
+    def clear_shot(self, start, end):
+        """True if a straight line between the middles of two tiles touches no wall.
+
+        Stricter than what can be seen, which lets you peek round a corner.
+        """
+        (x0, y0), (x1, y1) = start, end
+        corners = set()
+        for y in range(min(y0, y1), max(y0, y1) + 1):
+            for x in range(min(x0, x1), max(x0, x1) + 1):
+                if self.objects[y][x] != "#":
+                    continue
+                enter, leave = 0.0, 1.0  # How far along the line is inside this wall
+                for from_, to, wall in ((x0, x1, x), (y0, y1, y)):
+                    if from_ != to:
+                        near, far = sorted(((wall - 0.5 - from_) / (to - from_), (wall + 0.5 - from_) / (to - from_)))
+                        enter, leave = max(enter, near), min(leave, far)
+                if leave - enter > 1e-9:
+                    return False
+                if abs(leave - enter) <= 1e-9:
+                    corner = round(enter, 6)
+                    if corner in corners:
+                        return False  # Between two walls that meet at a corner
+                    corners.add(corner)
+        return True
+
     def within_steps(self, start, reach, shut=()):
         """Tiles that can be walked to in up to reach steps, nearest first.
 
@@ -1108,7 +1133,7 @@ class Lobby:
 
     def _in_spec_reach(self, player, target):
         reach = SPEC_REACH.get(player.gear["weapon"])
-        return bool(reach) and target.tile in self.map.sight_from(*player.tile, reach)
+        return bool(reach) and target.tile in self.map.sight_from(*player.tile, reach) and self.map.clear_shot(player.tile, target.tile)
 
     def special_hits(self, weapon):
         return SPECS[weapon]()
