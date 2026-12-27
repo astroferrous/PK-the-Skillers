@@ -465,9 +465,8 @@ footer {
   #game:has(> #map-pick:not([hidden])) > #lobby {
     top: calc(20px + var(--picker, 0px));
   }
-  #game:has(> #map-pick:not([hidden])) > #corner {
-    top: calc((20px + var(--picker, 0px)) / var(--map-size));
-    max-height: calc((100vh - 30px - var(--picker, 0px)) / var(--map-size));
+  #game:has(> #map-pick:not([hidden])) {
+    --from: calc(20px + var(--picker, 0px));
   }
 }
 /* Panel titles, with a button that minimizes the panel */
@@ -487,8 +486,7 @@ button.fold {
 #banner .head {
   justify-content: center;
 }
-#game > .folded > :not(.head),
-#settings.folded > :not(.head) {
+#game > .folded > :not(.head) {
   display: none !important;
 }
 /* Some things are too useful to go */
@@ -877,35 +875,36 @@ button.fold {
   height: 12px;
   border: 1px solid #000;
 }
-#corner {
-  top: calc(10px / var(--map-size));
+#corner,
+#settings {
+  top: calc(var(--from) / var(--map-size));
   right: calc(10px / var(--map-size));
   padding: 6px;
   display: grid;
   gap: 6px;
-  max-height: calc((100vh - 20px) / var(--map-size));
+  max-height: calc((100vh - 10px - var(--from)) / var(--map-size));
   overflow-x: hidden;
   overflow-y: auto;
 }
 /* A slim, stone-edged bar in the panel's own browns */
-#corner::-webkit-scrollbar {
+#settings::-webkit-scrollbar {
   width: 9px;
 }
-#corner::-webkit-scrollbar-track {
+#settings::-webkit-scrollbar-track {
   background: #4a3f31;
   border-left: 1px solid #372e23;
 }
-#corner::-webkit-scrollbar-thumb {
+#settings::-webkit-scrollbar-thumb {
   min-height: 30px;
   background: #75654d;
   border: 1px solid;
   border-color: #94836a #3d3327 #3d3327 #94836a;
 }
-#corner::-webkit-scrollbar-thumb:hover {
+#settings::-webkit-scrollbar-thumb:hover {
   background: #85745a;
 }
 @supports not selector(::-webkit-scrollbar) {
-  #corner {
+  #settings {
     scrollbar-width: thin;
     scrollbar-color: #75654d #4a3f31;
   }
@@ -938,14 +937,33 @@ button.fold {
   --chat-wish: 1;
   --map-size: var(--map-wish);
   --chat-size: var(--chat-wish);
+  --from: 10px; /* Where the panels on the right begin */
+  --under-map: calc(var(--from) + var(--map-high, 0px) + 10px);
 }
 /* The whole panel grows: map, buttons, settings and text. */
-#corner {
+#corner,
+#settings {
   zoom: var(--map-size);
+}
+#game > #settings {
+  top: calc(var(--under-map) / var(--map-size));
+  max-height: calc((100vh - 10px - var(--under-map)) / var(--map-size));
+}
+/* By the chat, and at the bottom of the screen when that is away */
+#handy {
+  left: 10px;
+  bottom: calc(10px + var(--chat-high, 0px));
+  display: flex;
+  gap: 6px;
+  padding: 5px;
+}
+#handy button {
+  min-height: 34px;
+  padding: 2px 12px;
 }
 /* The lobby panel scrolls rather than going behind the chat. */
 #game:has(> #chat:not(.folded, [hidden])) > #lobby:not(:has(details[open])) {
-  max-height: max(200px, calc(100vh - 40px - 226px * var(--chat-size)));
+  max-height: max(200px, calc(100vh - 94px - 226px * var(--chat-size)));
   overflow-y: auto;
 }
 #chat {
@@ -992,7 +1010,14 @@ button.fold {
   cursor: pointer;
 }
 #settings {
-  width: 192px;
+  width: calc(192px + 18px); /* As wide as the map */
+}
+#settings.folded {
+  width: auto;
+}
+#game-settings {
+  border-top: 1px solid #3a3023;
+  padding-top: 6px;
 }
 #setting-list label {
   display: flex;
@@ -1724,7 +1749,7 @@ select {
 #emotes {
   z-index: 3;
   left: 10px;
-  bottom: 10px;
+  bottom: calc(66px + var(--chat-high, 0px));
   width: min(380px, calc(100vw - 20px));
   padding: 8px;
   display: grid;
@@ -1781,23 +1806,26 @@ select {
     top: 270px;
     max-width: 92vw;
   }
+  #place {
+    bottom: 68px;
+  }
   #role {
     top: auto;
-    bottom: 44px;
+    bottom: 98px;
     white-space: nowrap;
   }
   #actions {
-    bottom: 76px;
+    bottom: 130px;
   }
   /* Keep clear of the chat box. */
   #game:has(> #chat:not([hidden])) > #actions {
-    bottom: calc(82px + 184px * var(--chat-size));
+    bottom: calc(136px + 184px * var(--chat-size));
   }
   #game:has(> #chat:not([hidden])) #place {
-    bottom: calc(20px + 184px * var(--chat-size));
+    bottom: calc(74px + 184px * var(--chat-size));
   }
   #game:has(> #chat:not([hidden])) #role {
-    bottom: calc(50px + 184px * var(--chat-size));
+    bottom: calc(104px + 184px * var(--chat-size));
   }
 }
 @media (max-width: 560px) {
@@ -1805,13 +1833,9 @@ select {
     width: calc(100vw - 20px);
   }
   /* In the lobby, the panels stop above a button for what you are next to. */
-  #game:has(> #chat:not([hidden])):has(> #actions > button:not([hidden])) > #lobby,
-  #game:has(> #chat:not([hidden])):has(> #actions > button:not([hidden])) > #corner {
-    max-height: calc((100vh - var(--picker, 0px) - 184px * var(--chat-size) - 166px) / var(--fit, 1));
+  #game:has(> #chat:not([hidden])):has(> #actions > button:not([hidden])) > #lobby {
+    max-height: calc(100vh - var(--from) - var(--chat-high, 0px) - 130px);
     overflow-y: auto;
-  }
-  #corner {
-    --fit: var(--map-size);
   }
   #actions > button,
   #actions #sabotages button {
@@ -1840,15 +1864,11 @@ select {
     margin-left: 0;
   }
   /* This scrolls above the chat too. */
-  #game:has(> #chat:not(.folded, [hidden])) > #corner {
-    max-height: calc(max(200px, 100vh - 30px - 176px * var(--chat-size)) / var(--map-size));
+  #game > #settings {
+    max-height: calc(max(60px, 100vh - 74px - var(--under-map) - var(--chat-high, 0px)) / var(--map-size));
   }
   .size output {
     flex: 1;
-  }
-  /* No room beside it for those, so it stops above them. */
-  #game:has(> #chat[hidden]) > #corner {
-    max-height: calc(max(200px, 100vh - 260px) / var(--map-size));
   }
   #chat-log {
     height: 84px;
@@ -1864,8 +1884,8 @@ select {
     width: 144px;
     height: 108px;
   }
-  #settings {
-    width: 144px;
+  #settings:not(.folded) {
+    width: calc(144px + 18px);
   }
   .looks {
     width: 144px;
@@ -2241,6 +2261,12 @@ select {
   #game.in-fight:has(> #chat.folded) > #actions {
     bottom: 58px;
   }
+  #game.in-fight:has(> #chat.folded) > #handy {
+    left: auto;
+    right: 10px;
+    bottom: 10px;
+    padding: 2px;
+  }
   #fight {
     padding: 4px 6px;
   }
@@ -2255,5 +2281,28 @@ select {
   }
   #actions #fight-acts button {
     font-size: 18px;
+  }
+}
+@media (max-width: 560px) {
+  /* All of the lobby has to fit between the map picker and the chat, down to the start button. */
+  #map-note {
+    display: none;
+  }
+  #game:has(> #map-pick:not([hidden])) > #place {
+    display: none;
+  }
+  #game:has(> #chat:not(.folded, [hidden])) > #lobby:not(:has(details[open])),
+  #game > #lobby {
+    max-height: calc(100vh - var(--from) - var(--chat-high, 0px) - 70px);
+    overflow-y: auto;
+  }
+  #copy,
+  #leave {
+    min-height: 32px;
+    padding: 2px 6px;
+    font-size: 17px;
+  }
+  #lobby summary {
+    min-height: 26px;
   }
 }

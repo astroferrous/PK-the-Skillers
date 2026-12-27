@@ -60,7 +60,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - If someone loses connection or refreshes, their character stands still and waits for them for a minute (15 seconds in the lobby), and meetings do not wait for their vote. After that they are out, along with their tasks, and everyone is told whether they were a PKer. The same goes for pressing Leave.
 - Anyone who joins during a game watches it as a ghost, and plays in the next one.
 - Chat shows over people's heads as well as in the chat box.
-- Every panel can be minimized with the button in its corner, except the voting board. The map and chat panels each have a size of their own, for everything in them, from 75% to 200%, which the browser remembers.
+- The map, the settings, and the Collection Log and emotes each have a panel. Panels can be minimized with the button in their corner, except the voting board and the last of those. The map (with the settings) and the chat each have a size of their own, for everything in them, from 75% to 200%, which the browser remembers.
 - The world map (W) fills the screen, with every building named, your next steps and where you are. Click it to walk. It never shows anyone else. In a meeting it only shows the rooms, and where you were when it was called.
 - Sound can be muted (M) or turned down with the slider. The browser remembers both. Footsteps, emotes, kills, repairs and teleblocks get quieter with distance, and cannot be heard from far away. You only hear people you can see, so that sounds give nothing away. Alarms, the bell and the dragon reach everyone.
 

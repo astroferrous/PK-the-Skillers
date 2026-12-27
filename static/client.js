@@ -1132,8 +1132,8 @@ const PICKS = [
   { label: "Town", settings: { map: 0 }, note: "Tasks around the town, with PKers about." },
   { label: "Wilderness", settings: { map: 1 }, note: "The same game, in the Wilderness." },
   { label: "Prifddinas", settings: { map: 3 }, note: "The same game, in the crystal city of the elves." },
-  { label: "Barrows race", settings: { map: 2, barrows: 0 }, note: "Everyone for themselves: first to open the chest wins." },
-  { label: "Barrows PKers", settings: { map: 2, barrows: 1 }, note: "Follow your route of brothers, with PKers about." },
+  { label: "Barrows", settings: { map: 2, barrows: 1 }, note: "Follow your route of brothers, with PKers about." },
+  { label: "Barrows Race", settings: { map: 2, barrows: 0 }, note: "Everyone for themselves: first to open the chest wins." },
   { label: "PvP Arena", settings: { map: 4 }, note: "Two teams fight with the weapons they have unlocked." },
 ];
 $("map-list").append(
@@ -1161,10 +1161,17 @@ function showMapPick({ phase, host, settings }) {
 }
 // On a small screen the other panels go under it.
 new ResizeObserver(() => $("game").style.setProperty("--picker", $("map-pick").offsetHeight + "px")).observe($("map-pick"));
+// The settings go under the map, and the Collection Log and emotes over the chat, whatever size those are.
+const placePanels = new ResizeObserver(() => {
+  const chat = $("meeting").contains($("chat")) ? 0 : $("chat").getBoundingClientRect().height;
+  $("game").style.setProperty("--map-high", $("corner").getBoundingClientRect().height + "px");
+  $("game").style.setProperty("--chat-high", (chat ? chat + 10 : 0) + "px");
+});
+for (const id of ["corner", "chat"]) placePanels.observe($(id));
 
 // The host gets boxes and menus to change, and everyone else sees the values.
 function showSettings({ phase, host, settings, race, arena }) {
-  $("settings").hidden = phase !== "lobby";
+  $("game-settings").hidden = phase !== "lobby";
   const hosting = host === game.id;
   const hunt = Boolean(race?.hunt);
   const few = arena ? ARENA_SETTINGS : race && !hunt ? RACE_SETTINGS : null;
@@ -1942,7 +1949,7 @@ function showBossBar({ phase, boss, you, race }) {
   // On a small screen the panels would cover a practice fight. They go back as they were after it.
   if (innerWidth <= 760 && (practice && Boolean(boss)) !== Boolean(game.tidied)) {
     game.tidied = practice && Boolean(boss);
-    for (const id of ["lobby", "corner", "chat"]) setFold($(id), game.tidied || Boolean(folds[id]));
+    for (const id of ["lobby", "corner", "settings", "chat"]) setFold($(id), game.tidied || Boolean(folds[id]));
   }
   $("boss").hidden = !boss || !(practice || phase === "play");
   if (!boss) return;
@@ -2371,7 +2378,7 @@ function setFold(panel, folded) {
 }
 // These stay how you left them. On a phone, the settings start out of
 // the way, and so does the chat on a small one.
-const folds = saved("folds") ?? (innerWidth <= 560 ? { settings: true, chat: innerHeight <= 600 } : {});
+const folds = saved("folds") ?? (innerWidth <= 560 ? { settings: true, chat: innerHeight <= 700 } : {});
 for (const id of ["lobby", "map-pick", "corner", "settings", "chat", "banner"]) {
   const panel = $(id);
   setFold(panel, Boolean(folds[id]));
@@ -2379,6 +2386,9 @@ for (const id of ["lobby", "map-pick", "corner", "settings", "chat", "banner"]) 
     const folded = !panel.classList.contains("folded");
     setFold(panel, folded);
     if (id === "banner") return;
+    // A phone only has room for one of these at a time.
+    const other = { settings: "corner", corner: "settings" }[id];
+    if (other && !folded && innerWidth <= 560) setFold($(other), (folds[other] = true));
     folds[id] = folded;
     save("folds", folds);
   });

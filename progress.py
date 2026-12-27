@@ -36,7 +36,7 @@ ITEMS = {
     "scythe": {"name": "Scythe of vitur", "slot": "weapon", "stat": "megas", "needed": 1, "how": "Enter a secret code in the Collection Log", "twoHanded": True},
     "shadow": {"name": "Tumeken's shadow", "slot": "weapon", "stat": "megas", "needed": 1, "how": "Enter a secret code in the Collection Log", "twoHanded": True},
     "twistedbow": {"name": "Twisted bow", "slot": "weapon", "stat": "megas", "needed": 1, "how": "Enter a secret code in the Collection Log", "twoHanded": True},
-    "greataxe": {"name": "Dharok's greataxe", "slot": "weapon", "stat": "barrows", "needed": 1, "how": "Survive a Barrows PKers game", "twoHanded": True},
+    "greataxe": {"name": "Dharok's greataxe", "slot": "weapon", "stat": "barrows", "needed": 1, "how": "Survive a Barrows game with PKers", "twoHanded": True},
     "pickaxe": {"name": "3rd age pickaxe", "slot": "weapon", "stat": "pickaxe", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
     "blowpipe": {"name": "Toxic blowpipe", "slot": "weapon", "stat": "blowpipe", "needed": 1, "how": "A drop from one of the group events, 1 time in 10", "twoHanded": True},
     "trident": {"name": "Trident of the swamp", "slot": "weapon", "stat": "trident", "needed": 1, "how": "A drop from one of the group events, 1 time in 10"},

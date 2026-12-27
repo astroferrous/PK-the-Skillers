@@ -174,16 +174,21 @@
           <span id="run-label"></span>
           <span class="bar"><i id="energy"></i></span>
         </button>
-        <button id="skills-button" type="button">Collection Log</button>
-        <button id="emote-button" type="button" aria-expanded="false" aria-controls="emotes">Emotes (G)</button>
+      </section>
+      <section id="settings" class="panel hud">
+        <div class="head"><h2>Settings</h2><button class="fold" type="button" aria-label="Settings panel"></button></div>
         <button id="sound" type="button"></button>
         <label id="volume-row">Volume <input id="volume" type="range" min="0" max="100" step="5" /></label>
         <div class="size" data-size="map"><span>Map size</span> <button type="button" aria-label="Smaller map panel">-</button><output></output><button type="button" aria-label="Bigger map panel">+</button></div>
         <div class="size" data-size="chat"><span>Chat size</span> <button type="button" aria-label="Smaller chat">-</button><output></output><button type="button" aria-label="Bigger chat">+</button></div>
-        <div id="settings" hidden>
-          <div class="head"><h3>Settings</h3><button class="fold" type="button" aria-label="Settings"></button></div>
+        <div id="game-settings" hidden>
+          <h3>This game</h3>
           <div id="setting-list"></div>
         </div>
+      </section>
+      <section id="handy" class="panel hud" aria-label="Collection Log and emotes">
+        <button id="skills-button" type="button">Collection Log</button>
+        <button id="emote-button" type="button" aria-expanded="false" aria-controls="emotes">Emotes (G)</button>
       </section>
       <p id="place" class="hud"></p>
       <p id="role" class="hud"></p>
