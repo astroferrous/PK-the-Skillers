@@ -342,6 +342,23 @@ def test_ice_barrage_costs_a_quarter():
     assert not me.armed
 
 
+def test_switching_weapons_cancels_a_special_attack():
+    lobby, (a, b) = lobby_of(2)
+    me = fighter(lobby, a)
+    a.loadout = ["maul", "whip", "staff", "dds"]
+    lobby.arena.swap(a, "maul")
+    for item in ("whip", "staff", "dds", "maul"):
+        lobby.arena.ready_special(a, True)
+        lobby.arena.ready_special(a, True)
+        assert me.armed
+        armed = me.armed
+        lobby.arena.swap(a, a.gear["weapon"])
+        lobby.arena.swap(a, "scythe")  # Which they did not bring
+        assert me.armed == armed  # Neither is a switch.
+        lobby.arena.swap(a, item)
+        assert a.gear["weapon"] == item and not me.armed and me.special == 100
+
+
 def test_the_last_team_standing_wins():
     lobby, (a, b, c, d) = lobby_of(4)
     a.skills = game.progress.none()

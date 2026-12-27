@@ -169,10 +169,10 @@ class Arena:
             return
         if item != player.gear["weapon"] and "dinhs" in (item, player.gear["weapon"]):
             player.swing_wait = max(player.swing_wait, BRACE)  # Or everyone would hide behind it between blows.
+        if item != player.gear["weapon"]:
+            fighter.armed = 0  # A special attack is only for the weapon they asked for it with.
         two = progress.ITEMS.get(item, {}).get("twoHanded")
         player.gear = {**player.gear, "weapon": item, "shield": None if two else fighter.gear["shield"]}
-        if item in NO_SPECIAL or fighter.special < special_cost(item):
-            fighter.armed = 0
 
     def ready_special(self, player, on):
         """Make their next attack a special one, or not after all. Asking again with the maul makes it two."""
