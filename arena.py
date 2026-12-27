@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 import progress
 
 TEAMS = (1, 2)
-HEALTH = 200
+HEALTH = 200  # Unless the host changes them
 SHARKS = 20
 HEAL = 50
 EAT_WAIT = 3  # Ticks before they can eat, or strike, again
@@ -58,8 +58,8 @@ LENT = (("dds", "scimitar", "whip", "voidwaker"), ("staff", "trident"), ("blowpi
 class Fighter:
     gear: dict  # What they came with, which they get back
     weapons: list
-    health: int = HEALTH
-    sharks: int = SHARKS
+    health: int
+    sharks: int
     special: float = SPECIAL_FULL
     armed: bool = False  # Whether their next attack is a special one
     target: int | None = None
@@ -74,6 +74,7 @@ class Arena:
     def __init__(self, lobby):
         self.lobby = lobby
         self.fighters = {}
+        self.full = HEALTH  # What everyone starts this game with
         self.left = GAME_LENGTH
 
     # ----- Teams -----
@@ -92,13 +93,14 @@ class Arena:
     def start(self, everyone):
         """Everyone goes to their own side, with full health and all their sharks."""
         self.left = GAME_LENGTH
+        self.full = self.lobby.settings["health"]
         self.fighters = {}
         spots = {team: random.sample(self.lobby.map.arena[team - 1], len(self.lobby.map.arena[team - 1])) for team in TEAMS}
         for p in everyone:
             weapons = [w for w in WEAPONS if progress.may_wield(p.skills, "weapon", w)]
             if p.bot:
                 weapons = [random.choice(some) for some in LENT]
-            self.fighters[p.id] = Fighter(dict(p.gear), weapons)
+            self.fighters[p.id] = Fighter(dict(p.gear), weapons, self.full, self.lobby.settings["sharks"])
             if p.bot:
                 self.swap(p, random.choice(weapons))
             p.x, p.y = spots[p.team].pop()
@@ -147,11 +149,11 @@ class Arena:
 
     def eat(self, player):
         fighter = self.of(player)
-        if not fighter or not fighter.sharks or fighter.eat_wait or fighter.health >= HEALTH:
+        if not fighter or not fighter.sharks or fighter.eat_wait or fighter.health >= self.full:
             return
         fighter.sharks -= 1
         fighter.eaten += 1
-        fighter.health = min(HEALTH, fighter.health + HEAL)
+        fighter.health = min(self.full, fighter.health + self.lobby.settings["heal"])
         fighter.eat_wait = EAT_WAIT
         player.swing_wait = max(player.swing_wait, EAT_WAIT)
 
@@ -268,7 +270,7 @@ class Arena:
         foes = self.foes(bot)
         if not me or not foes:
             return
-        if me.health <= me.plan.setdefault("eats", random.randint(70, 120)) and me.sharks and random.random() < 0.5:
+        if me.health <= me.plan.setdefault("eats", self.full * random.uniform(0.35, 0.6)) and me.sharks and random.random() < 0.5:
             self.eat(bot)
             me.plan.pop("eats")
         far = lambda p: max(abs(p.x - bot.x), abs(p.y - bot.y))
@@ -287,6 +289,7 @@ class Arena:
     def view(self, player):
         fighter = self.of(player)
         return {
+            "full": self.full,
             "seconds": -(-self.left * 6 // 10),
             "health": {p.id: self.fighters[p.id].health for p in self.lobby.players.values() if self.of(p)},
             "you": {

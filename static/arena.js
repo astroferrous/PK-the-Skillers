@@ -4,7 +4,6 @@
 // The rules are in arena.py.
 
 const TEAM_COLORS = { 1: "#5fa8ff", 2: "#ff5a48" };
-const FULL_HEALTH = 200;
 const STYLES = [["melee", "Melee", "1"], ["magic", "Magic", "2"], ["ranged", "Ranged", "3"]];
 // Those that act out the same move whether it is a special attack or not
 const SAME_MOVE = [...JUST_ATTACKS, "whip", "scimitar"];
@@ -62,12 +61,12 @@ function followArena({ arena, phase, specs }, before, now) {
 
 // Health over everyone, the spells in the air and the hits
 function drawArena(c, people, { sx, sy, unit, now }) {
-  const { health } = game.state.arena;
+  const { health, full } = game.state.arena;
   for (const { x, y, player } of people) {
     if (!(player.id in health)) continue;
     // What has yet to land does not count yet.
     const coming = game.blows.filter((b) => b.target === player.id && b.at > now).reduce((sum, b) => sum + b.amount, 0);
-    drawHealthBar(c, (100 * Math.min(FULL_HEALTH, health[player.id] + coming)) / FULL_HEALTH, sx((x + 0.5) * TILE), sy(y * TILE - 12), unit);
+    drawHealthBar(c, (100 * Math.min(full, health[player.id] + coming)) / full, sx((x + 0.5) * TILE), sy(y * TILE - 12), unit);
   }
   for (const { by, target, amount, best, at, from, spell, i, of } of game.blows) {
     const to = spotOf(target, now);
@@ -122,10 +121,10 @@ function showArena({ arena, phase, you, roster }) {
   const { weapon } = roster.find((r) => r.id === game.id).gear;
   const style = mine.weapons.find((w) => w.item === weapon)?.style ?? "melee";
   lastOf[style] = weapon;
-  $("fight-health").firstElementChild.style.width = (100 * mine.health) / FULL_HEALTH + "%";
-  $("fight-health").lastElementChild.textContent = mine.health + " / " + FULL_HEALTH;
-  $("fight-health").classList.toggle("low", mine.health <= 60);
-  $("eat").disabled = !mine.sharks || mine.eating || mine.health >= FULL_HEALTH;
+  $("fight-health").firstElementChild.style.width = (100 * mine.health) / arena.full + "%";
+  $("fight-health").lastElementChild.textContent = mine.health + " / " + arena.full;
+  $("fight-health").classList.toggle("low", mine.health <= 0.3 * arena.full);
+  $("eat").disabled = !mine.sharks || mine.eating || mine.health >= arena.full;
   $("eat").lastChild.textContent = mine.sharks ? "Eat shark: " + mine.sharks + " (E)" : "No sharks left";
   $("special").disabled = !mine.canSpecial || mine.special < 50;
   $("special").setAttribute("aria-pressed", String(mine.armed));

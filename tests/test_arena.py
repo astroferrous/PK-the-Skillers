@@ -341,3 +341,17 @@ def test_games_with_bots_finish(count):
             break
     assert lobby.phase == "over"
     assert all(p.gear == game.progress.bare() for p in bots)
+
+
+def test_the_host_sets_the_health_and_sharks():
+    lobby, (a, b) = lobby_of(2, start=False)
+    for name, value in (("health", 90), ("sharks", 2), ("heal", 20), ("heal", 0), ("heal", 201), ("health", 1001), ("health", 9), ("sharks", 29), ("sharks", -1)):
+        lobby.change_setting(a, name, value)
+    lobby.start(a)
+    me = fighter(lobby, a)
+    assert (me.health, me.sharks, lobby.state_for(a)["arena"]["full"]) == (90, 2, 90)
+    lobby.arena.eat(a)
+    assert me.sharks == 2
+    me.health = 60
+    lobby.arena.eat(a)
+    assert (me.health, me.sharks) == (80, 1)

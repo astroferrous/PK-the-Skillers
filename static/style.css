@@ -2306,3 +2306,6 @@ select {
     min-height: 26px;
   }
 }
+#setting-list input[data-name="health"] {
+  width: 56px;
+}

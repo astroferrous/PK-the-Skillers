@@ -78,6 +78,9 @@ SETTINGS = {
     "bellWait": {"label": "Meeting cooldown", "default": 15, "min": 0, "max": 120},
     "discussion": {"label": "Discussion time", "default": 30, "min": 0, "max": 120},
     "voting": {"label": "Voting time", "default": 45, "min": 15, "max": 180},
+    "health": {"label": "Player HP", "default": arena.HEALTH, "min": 10, "max": 1000},  # These three are only for the arena.
+    "sharks": {"label": "Sharks", "default": arena.SHARKS, "min": 0, "max": 28},
+    "heal": {"label": "Shark heals", "default": arena.HEAL, "min": 1, "max": 200},
 }
 
 

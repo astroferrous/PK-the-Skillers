@@ -77,7 +77,7 @@ def test_numbers_can_be_anything_within_their_limits():
     assert {name: most for name, (_, most) in limits.items()} == {
         "imposters": 3, "vision": 11, "imposterVision": 11, "killReach": 3,
         "killWait": 60, "freezeTime": 30, "freezeWait": 60, "freezeReach": 10,
-        "boss": 300, "bellWait": 120, "discussion": 120, "voting": 180,
+        "boss": 300, "bellWait": 120, "discussion": 120, "voting": 180, "health": 1000, "sharks": 28, "heal": 200,
     }  # fmt: skip
 
 

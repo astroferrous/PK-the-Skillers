@@ -70,7 +70,7 @@ In the lobby, everyone can pick an outfit that nobody else is wearing or design 
 
 Two teams fight until only one has anyone left. The host picks who is on which, in the lobby's list of players. Two players are enough, and bots can play.
 
-- Everyone has 200 health and 20 sharks, which heal 50 each (E). Eating holds up your next attack.
+- Everyone has 200 health and 20 sharks, which heal 50 each (E). The host can change all three, up to 1000 health, 28 sharks and 200 healed. Eating holds up your next attack.
 - Click someone on the other team to attack them, and keep at it until you walk away. Melee reaches 1 tile, and staves and bows 6.
 - Swap between any weapons you have unlocked by clicking them, or with 1 for melee, 2 for magic and 3 for ranged. Press again for the next of the same kind. With nothing unlocked you still have your fists. Bots are lent weapons.
 - A special attack (Q) makes your next attack hit as hard as it does in the lobby. It uses 50% of your special attack energy, which comes back at 2% a second. With the ancient staff it is ice barrage, which can freeze. Other attacks hit much lower.

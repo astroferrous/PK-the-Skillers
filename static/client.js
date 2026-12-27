@@ -1090,6 +1090,7 @@ function showWardrobe({ phase, roster }) {
 function settingText(name, value) {
   if (name === "map") return ["Town", "Wilderness", "Barrows", "Prifddinas", "PvP Arena"][value];
   if (name === "firstBoss") return ["KBD", "Jad", "Zulrah", "Hunllef"][value]; // Then the others, in this order
+  if (["health", "sharks", "heal"].includes(name)) return String(value);
   if (name === "roofs") return value ? "On" : "Off";
   if (name === "energy" || name === "imposterEnergy") return value ? "Infinite" : "Normal";
   if (name === "imposters") return value ? String(value) : "Auto";
@@ -1122,7 +1123,7 @@ function fillBox(box, name, value) {
 
 // The only ones that matter in a race, and what they are called there
 const RACE_SETTINGS = { vision: "Vision", energy: "Run energy" };
-const ARENA_SETTINGS = { energy: "Run energy" };
+const ARENA_SETTINGS = { health: "Player HP", sharks: "Sharks", heal: "Shark heals", energy: "Run energy" };
 
 // And the ones that don't when there are PKers there
 const NOT_IN_HUNT = ["roofs", "boss", "firstBoss"];
@@ -1175,7 +1176,7 @@ function showSettings({ phase, host, settings, race, arena }) {
   const hosting = host === game.id;
   const hunt = Boolean(race?.hunt);
   const few = arena ? ARENA_SETTINGS : race && !hunt ? RACE_SETTINGS : null;
-  const shown = (name) => !["map", "barrows"].includes(name) && (few ? name in few : !hunt || !NOT_IN_HUNT.includes(name));
+  const shown = (name) => !["map", "barrows"].includes(name) && (few ? name in few : name in ARENA_SETTINGS && name !== "energy" ? false : !hunt || !NOT_IN_HUNT.includes(name));
   when("setting-list", { hosting, few, hunt }, () => {
     delete game.shown.settings; // Fresh rows need filling in
     $("setting-list").replaceChildren(
