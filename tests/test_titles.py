@@ -1,3 +1,4 @@
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -16,7 +17,7 @@ def tally(player, stat):
 
 
 def test_each_title_takes_just_as_many_as_it_says():
-    assert len(progress.TITLES) == 14
+    assert len(progress.TITLES) == 15
     for key, title in progress.TITLES.items():
         counts = progress.none()
         for n in range(1, title["needed"] + 1):
@@ -158,3 +159,15 @@ def test_fixing_five_sabotages_earns_the_helm_of_neitiznot():
     won = [progress.achieve(counts, "repairs") for _ in range(10)]
     assert won == [[]] * 4 + [["Helm of Neitiznot"]] + [[]] * 4 + [['title "the Handyman"']]
     assert progress.may_wield(counts, "hat", "neitiznot") and not progress.may_wield(counts, "body", "neitiznot")
+
+
+def test_one_code_unlocks_a_mask_and_the_mind_goblin(monkeypatch):
+    salt = "33" * 16
+    monkeypatch.setattr(progress, "GOBLIN_CODE", (salt, hashlib.scrypt(b"two words", salt=bytes.fromhex(salt), n=2**14, r=8, p=1, dklen=32).hex()))
+    counts = progress.none()
+    what = progress.code_unlocks("Two  WORDS")
+    progress.unlock(counts, what)
+    assert what == "goblin"
+    assert [key for key in progress.TITLES if progress.may_wield(counts, "title", key)] == ["mindgoblin"]
+    assert [key for key, item in progress.ITEMS.items() if progress.may_wield(counts, item["slot"], key)] == ["goblin"]
+    assert not any(progress.may_wear(counts, cape) for cape in range(1, progress.LAST_CAPE + 1))

@@ -539,6 +539,26 @@ const GEAR = {
       box("#484842", 10, 15, 12, 3);
     },
   },
+  goblin: {
+    // A mask over the whole head. Worn, it is drawn by drawHat in characters.js, and so is its picture.
+    hat: "goblin",
+    main: "#7f8a26",
+    trim: "#f0cf2e",
+    full: true,
+    picture({ box, oval, round, poly, line }) {
+      const down = (n) => n + 7.5;
+      drawOtherHat(
+        {
+          oval, round,
+          box: (color, x, y, w, h = w) => box(color, x, Math.round(down(y)), w, h),
+          poly: (color, ...points) => poly(color, ...points.map(([x, y]) => [x, down(y)])),
+          line: (color, a, b, x, y, thick) => line(color, a, down(b), x, down(y), thick),
+        },
+        { hat: "goblin", hatMain: "#7f8a26", hatTrim: "#f0cf2e" },
+        "down",
+      );
+    },
+  },
   neitiznot: {
     // Worn, it is drawn by drawHat in characters.js.
     hat: "neitiznot",

@@ -388,6 +388,7 @@ function unlocked({ progress: token, what }) {
     megas: "You have unlocked the Scythe of vitur, Tumeken's shadow, Twisted bow and title \"the Rat\"! Put them on at the bank.",
     greataxe: "You have unlocked Dharok's greataxe and the title \"the Spoon\"! Put them on at the bank.",
     diaries: "You have unlocked the Achievement Cape! Put it on at the bank.",
+    goblin: "You have unlocked the Goblin mask and the title \"the Mind Goblin\"! Put them on at the bank.",
     everything: "Everything is unlocked! Put it on at the bank.",
   };
   $("unlock-message").textContent = token ? won[what] : "That is not the code.";

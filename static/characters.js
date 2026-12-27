@@ -281,6 +281,42 @@ function drawOtherHat({ box, oval, round, poly, line }, { hat, hatMain: main, ha
     box(light, 7, -2, 3, 1);
     box(dark, 9, 3, 14, 1);
     box(dark, 9, 7, 14, 1);
+  } else if (hat === "goblin") {
+    // A whole head: bald, with a heavy brow, a flat nose, tall ears and one earring
+    const [deep, ear] = [shade(main, 0.42), shade(main, 0.8)];
+    if (side) {
+      poly(main, [7, 10], [8, 4], [12, 0], [19, 0], [24, 4], [25, 9], [24, 13], [24, 18], [21, 22], [15, 21], [11, 18], [8, 15]);
+      poly(dark, [7, 9], [10, 9], [12, 16], [16, 21], [11, 18], [8, 15]);
+      poly(light, [12, 2], [18, 1], [21, 3], [14, 5]);
+      poly(dark, [18, 8], [27, 7], [27, 9.5], [18, 10]);
+      box("#f1f3e4", 21, 10, 4, 1);
+      poly(main, [23, 10], [28, 14], [27, 16], [22, 16]), poly(dark, [23, 15], [27, 15], [26, 17], [23, 17]);
+      box(deep, 20, 18, 5, 1), box(deep, 19, 19, 1, 1);
+      poly(ear, [15, 14], [17, 8], [12, 1], [7, -5], [8, 4], [11, 13]);
+      poly(deep, [14, 11], [14, 7], [10, 0], [11, 8]);
+      box(trim, 12, 14, 3, 3), box(ear, 13, 15, 1, 1);
+    } else {
+      const both = (color, ...points) => {
+        for (const way of [-1, 1]) poly(color, ...points.map(([x, y]) => [16 + way * x, y]));
+      };
+      both(ear, [7, 14], [7, 6], [11, 1], [14, -5], [13.5, 4], [10, 13]);
+      both(back ? dark : deep, [8, 11], [8.5, 7], [11.5, 3], [13, -1], [12, 5], [10, 10]);
+      poly(main, [7, 10], [8, 4], [12, 0], [20, 0], [24, 4], [25, 10], [23, 15], [21, 20], [18, 22], [14, 22], [11, 20], [9, 15]);
+      poly(dark, [22, 3], [24, 4], [25, 10], [23, 15], [21, 20], [19, 21], [21, 14]);
+      poly(light, [11, 3], [14, 1], [18, 1], [14, 4]);
+      if (back) poly(dark, [12, 17], [20, 17], [18, 19], [14, 19]), box(trim, 6, 13, 3, 3), box(ear, 7, 14, 1, 1);
+      else {
+        both(dark, [1, 10], [2, 8], [9, 6], [9, 8.5], [3, 10.5]);
+        for (const x of [9, 18]) box(deep, x, 9, 5, 3), box("#f1f3e4", x, 10, 5, 1);
+        poly(light, [14.5, 9], [17, 9], [18, 15], [13, 15]);
+        poly(dark, [17, 9], [18, 9], [20, 15], [17.5, 16]);
+        for (const x of [13, 18]) box(deep, x, 15, 1, 1);
+        line(dark, 11, 14, 10, 17), line(deep, 21, 14, 21, 17);
+        box(deep, 13, 18, 7, 1), box(deep, 12, 19, 1, 1), box(deep, 20, 19, 1, 1);
+        box(light, 14, 20, 3, 1);
+        box(trim, 23, 13, 3, 3), box(ear, 24, 14, 1, 1);
+      }
+    }
   } else if (hat === "neitiznot") {
     // A steel cap bound in gold, with a nose guard, long cheek plates and two tall wings
     const [gold, glint] = [shade(trim, 0.72), shade(trim, 1.25)];
