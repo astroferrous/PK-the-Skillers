@@ -862,6 +862,7 @@ function receive(state) {
   showChat(state);
   playSounds(before, state);
   // Something else needs you.
+  arrange();
   if (!$("world").hidden && (state.you.task || state.you.visitor || state.race?.you?.puzzle || state.phase !== before.phase)) showWorld(false);
 }
 
@@ -1181,16 +1182,6 @@ function showMapPick({ phase, host, settings }) {
     $("map-note").textContent = PICKS[picked].note + (hosting ? "" : " The host picks the map.");
   });
 }
-// On a small screen the other panels go under it.
-new ResizeObserver(() => $("game").style.setProperty("--picker", $("map-pick").offsetHeight + "px")).observe($("map-pick"));
-// The settings go under the map, and the Collection Log and emotes over the chat, whatever size those are.
-const placePanels = new ResizeObserver(() => {
-  const chat = $("meeting").contains($("chat")) ? 0 : $("chat").getBoundingClientRect().height;
-  $("game").style.setProperty("--map-high", $("corner").getBoundingClientRect().height + "px");
-  $("game").style.setProperty("--chat-high", (chat ? chat + 10 : 0) + "px");
-});
-for (const id of ["corner", "chat"]) placePanels.observe($(id));
-
 // The host gets boxes and menus to change, and everyone else sees the values.
 function showSettings({ phase, host, settings, race, arena }) {
   $("game-settings").hidden = phase !== "lobby";
@@ -1243,10 +1234,11 @@ function activitiesLeft() {
 
 function showRaceList({ race, phase }) {
   const { you } = race;
-  $("tasks").hidden = !you;
+  $("todo").hidden = !you;
   if (!you) return;
   when("tasks", { beaten: you.beaten, found: you.found, inside: you.inside, health: you.health }, () => {
     const text = "Brothers beaten: " + you.beaten.length + " of 6";
+    $("todo-title").textContent = "Race to the chest";
     $("tasks-title").textContent = text;
     $("task-bar").setAttribute("aria-label", text);
     $("task-bar").firstElementChild.style.width = (100 * you.beaten.length) / 6 + "%";
@@ -1272,13 +1264,15 @@ function showRaceList({ race, phase }) {
 // Your route in the Barrows with PKers, and how far all the skillers are
 function showRoute({ race, taskBar, you }) {
   const mine = race.you;
-  $("tasks").hidden = !taskBar;
+  $("todo").hidden = !taskBar;
   $("race-health").hidden = !mine;
   if (!taskBar) return;
   if (mine) game.route = mine; // It is not sent during meetings.
   const { route = [], beaten = [], found = null, health = 99 } = mine ?? game.route ?? {};
   when("tasks", { taskBar, route, beaten, found, health, imposter: you.imposter }, () => {
-    const text = "Brothers beaten: " + taskBar.done + " of " + taskBar.total;
+    const text = "Everyone's brothers: " + taskBar.done + " of " + taskBar.total;
+    $("todo-title").textContent = you.imposter ? "Fake route" : "Your route: " + beaten.length + " of " + route.length;
+    noteFakes(you.imposter);
     $("tasks-title").textContent = text;
     $("task-bar").setAttribute("aria-label", text);
     $("task-bar").firstElementChild.style.width = (taskBar.total ? (100 * taskBar.done) / taskBar.total : 0) + "%";
@@ -1295,16 +1289,23 @@ function showRoute({ race, taskBar, you }) {
       return row;
     };
     const steps = route.map((key, i) =>
-      line((you.imposter ? "Pretend: " : "") + (i + 1) + ". " + key, i === beaten.length && !found ? "Next: dig into his mound" : "", i < beaten.length ? "done" : ""),
+      line(i + 1 + ". " + key, i === beaten.length && !found ? "Dig into his mound" : "", i < beaten.length ? "done" : i === beaten.length && !found ? "next" : ""),
     );
-    if (found) steps.push(line(you.imposter ? "Stop them reaching the chest!" : "Get to the chest!", "Hidden tunnel in " + found + "'s crypt"));
+    if (found) steps.push(line(you.imposter ? "Stop them reaching the chest!" : "Get to the chest!", "Hidden tunnel in " + found + "'s crypt", "next"));
     else if (route.length && beaten.length === route.length) steps.push(line("Your route is finished", "Stay alive until everyone's is"));
     $("task-list").replaceChildren(...steps);
   });
 }
 
+function noteFakes(fake) {
+  $("tasks-note").hidden = !fake;
+  $("tasks-note").textContent = "Just for show, to blend in.";
+}
+
 function showTaskList(state) {
   const { you, taskBar, race } = state;
+  if (!state.race?.hunt) noteFakes(false);
+  if (race) $("clue").hidden = true;
   $("race-health").hidden = !race;
   if (race?.hunt) {
     showRoute(state);
@@ -1314,25 +1315,39 @@ function showTaskList(state) {
     showRaceList(state);
     return;
   }
-  $("tasks").hidden = !taskBar;
+  $("todo").hidden = !taskBar;
   showClue(you);
   if (!taskBar) return;
-  when("tasks", { taskBar, tasks: you.tasks, imposter: you.imposter }, () => {
-    const text = "Tasks: " + taskBar.done + " of " + taskBar.total;
+  const near = nearestStep();
+  when("tasks", { taskBar, tasks: you.tasks, imposter: you.imposter, near: near?.kind, spot: near?.place }, () => {
+    const finished = you.tasks.filter(({ done, parts }) => done >= parts.length).length;
+    $("todo-title").textContent = you.imposter ? "Fake tasks" : finished === you.tasks.length ? "Your tasks: all done!" : "Your tasks: " + finished + " of " + you.tasks.length;
+    noteFakes(you.imposter);
+    const text = "Everyone's tasks: " + taskBar.done + " of " + taskBar.total;
     $("tasks-title").textContent = text;
     $("task-bar").setAttribute("aria-label", text);
     $("task-bar").firstElementChild.style.width = (taskBar.total ? (100 * taskBar.done) / taskBar.total : 0) + "%";
+    let pointed = false; // Only one is next
     $("task-list").replaceChildren(
       ...you.tasks.map(({ task, done, parts }) => {
         const row = document.createElement("li");
-        row.textContent = (you.imposter ? "Pretend: " : "") + TASK_NAMES[task];
-        if (!you.imposter && done >= parts.length) row.className = "done";
-        else if (parts.length > 1) {
-          const step = document.createElement("small");
-          step.textContent = you.imposter
-            ? parts.map((part) => ACTIVITY_NAMES[part]).join(", then ")
-            : "Step " + (done + 1) + " of " + parts.length + ": " + ACTIVITY_NAMES[parts[done]];
-          row.append(step);
+        row.textContent = TASK_NAMES[task];
+        const over = !you.imposter && done >= parts.length;
+        if (over) row.className = "done";
+        else if (!you.imposter && !pointed && near?.kind === parts[done]) {
+          row.className = "next";
+          pointed = true;
+        }
+        const where = !over && nearestStep([you.imposter ? parts[0] : parts[done]])?.place;
+        const step = you.imposter
+          ? parts.length > 1 && parts.map((part) => ACTIVITY_NAMES[part]).join(", then ")
+          : !over && parts.length > 1 && "Step " + (done + 1) + " of " + parts.length + ": " + ACTIVITY_NAMES[parts[done]];
+        for (const [text, name] of [[step, "step"], [where, "where"]]) {
+          if (!text) continue;
+          const small = document.createElement("small");
+          small.className = name;
+          small.textContent = text;
+          row.append(small);
         }
         return row;
       }),
@@ -1345,7 +1360,7 @@ function showClue({ clue }) {
   $("clue").hidden = !clue;
   when("clue", clue, () => {
     if (!clue) return;
-    $("clue-title").textContent = "Clue scroll: step " + clue.step + " of " + clue.of;
+    $("clue-title").textContent = "Clue scroll: " + clue.step + " of " + clue.of;
     $("clue-text").textContent = clue.text;
     $("clue-map").hidden = !clue.map;
     if (!clue.map) return;
@@ -1928,6 +1943,9 @@ function showTargets(you) {
         return button;
       }),
     );
+    // On a phone they are in one row, which scrolls.
+    const on = $("targets").querySelector('[aria-pressed="true"]');
+    if (on) $("targets").scrollLeft = on.offsetLeft - ($("targets").clientWidth - on.offsetWidth) / 2 - $("targets").offsetLeft;
   });
 }
 function pickVictim(id) {
@@ -1969,9 +1987,9 @@ function showBossBar({ phase, boss, you, race }) {
   }
   const practice = phase === "lobby";
   // On a small screen the panels would cover a practice fight. They go back as they were after it.
-  if (innerWidth <= 760 && (practice && Boolean(boss)) !== Boolean(game.tidied)) {
-    game.tidied = practice && Boolean(boss);
-    for (const id of ["lobby", "corner", "settings", "chat"]) setFold($(id), game.tidied || Boolean(folds[id]));
+  if (innerWidth <= 760 && ((practice || you.fighting) && Boolean(boss)) !== Boolean(game.tidied)) {
+    game.tidied = (practice || you.fighting) && Boolean(boss);
+    for (const id of ["lobby", "todo", "clue", "corner", "settings", "chat"]) setFold($(id), game.tidied || foldedNow(id));
   }
   $("boss").hidden = !boss || !(practice || phase === "play");
   if (!boss) return;
@@ -2001,24 +2019,25 @@ function showActions({ phase, you, sabotage, teleblock }) {
   const playing = phase === "play";
   const role = !playing ? "" : you.watching ? "Watching until the next game" : !you.alive ? game.state.arena ? "You are out" : "You are a ghost" : game.state.arena ? "You are on Team " + teamOf(game.id) : game.state.race && !game.state.race.hunt ? "Race to the chest" : you.imposter ? "You are a PKer" : "You are a skiller";
   $("role").textContent = role;
-  $("role").classList.toggle("imposter", Boolean(you.imposter));
+  $("goal").classList.toggle("imposter", Boolean(you.imposter));
   $("kill").hidden = !(playing && you.alive && you.imposter);
   showTargets(you);
   const target = killTarget(you);
   $("kill").disabled = you.killWait > 0 || !target;
-  $("kill").textContent = you.killWait > 0 ? "Kill in " + you.killWait + "s" : target ? "Kill " + target.name + " (Q)" : "Nobody in reach";
+  setDeed("kill", "skull", you.killWait > 0 ? "Kill in " + you.killWait + "s" : target ? "Kill " + target.name : "Nobody to kill", you.killWait / game.state.settings.killWait);
   const { barrage } = you;
   $("freeze").hidden = !barrage || !playing; // It would cover the settings in the lobby.
   if (barrage) {
     const cold = freezeTarget(you);
     $("freeze").disabled = barrage.used || barrage.seconds > 0 || !cold;
-    $("freeze").textContent = barrage.used
-      ? "Ice barrage used this round"
+    const text = barrage.used
+      ? "Ice used this round"
       : barrage.seconds > 0
-        ? "Ice barrage in " + barrage.seconds + "s"
+        ? "Ice in " + barrage.seconds + "s"
         : cold
-          ? "Ice barrage " + cold.name + " (Z)"
-          : "Nobody to ice barrage";
+          ? "Freeze " + cold.name
+          : "Nobody to freeze";
+    setDeed("freeze", "iceBlock", text, barrage.used ? 0 : barrage.seconds / game.state.settings.freezeWait);
   }
   $("attack").hidden = !you.canFight;
   const { race } = game.state;
@@ -2035,15 +2054,20 @@ function showActions({ phase, you, sabotage, teleblock }) {
   }
   $("use").hidden = !you.station || Boolean(you.task);
   if (you.station) $("use").textContent = ACTIVITY_NAMES[you.station] + " (E)";
-  $("sabotages").hidden = !you.canSabotage;
+  $("sabotages").hidden = !you.canSabotage && !(sabotage && playing && you.imposter && you.alive);
   $("dragon").hidden = Boolean(race?.hunt);
   const sabotages = race?.hunt
-    ? [["lights", "Snuff candles (1)"], ["teleblock", "Cave-in (2)"], ["events", "Restless brother (3)"]]
-    : [["lights", "Lights out (1)"], ["dragon", "Dragon (2)"], ["teleblock", "Teleblock (3)"], ["events", "Random events (4)"]];
-  for (const [id, label] of sabotages) {
-    $(id).disabled = you.sabotageWait > 0;
-    $(id).textContent = label + (you.sabotageWait > 0 ? " " + you.sabotageWait + "s" : "");
-  }
+    ? [["lights", "Snuff candles", "out"], ["teleblock", "Cave-in", "rock"], ["events", "Restless brother", "melee"]]
+    : [["lights", "Lights out", "out"], ["dragon", "Dragon", "dragonHead"], ["teleblock", "Teleblock", "teleblocked"], ["events", "Random events", "lamp"]];
+  $("sabotage-title").textContent = sabotage ? "A sabotage is under way" : you.sabotageWait > 0 ? "Sabotage in " + you.sabotageWait + "s" : "Sabotage: ready!";
+  $("sabotage-title").classList.toggle("ready", !sabotage && !you.sabotageWait);
+  sabotages.forEach(([id, label, art], i) => {
+    $(id).disabled = you.sabotageWait > 0 || Boolean(sabotage);
+    setDeed(id, art, label, 0, i + 1);
+  });
+  $("deeds").hidden = $("kill").hidden && $("freeze").hidden && $("sabotages").hidden;
+  $("strikes").hidden = $("kill").hidden && $("freeze").hidden;
+  showGoal(game.state);
   $("repair").hidden = !you.repair;
   $("repair").textContent = sabotage?.kind === "dragon" ? "Fire the ballista (F)" : "Relight the brazier (F)";
   $("dig").hidden = !you.canDig;
@@ -2438,8 +2462,11 @@ function setFold(panel, folded) {
 }
 // These stay how you left them. On a phone, the settings start out of
 // the way, and so does the chat on a small one.
-const folds = saved("folds") ?? (innerWidth <= 560 ? { settings: true, chat: innerHeight <= 700 } : {});
-for (const id of ["lobby", "map-pick", "corner", "settings", "chat", "banner"]) {
+const folds = saved("folds") ?? (innerWidth <= 560 ? { settings: true, chat: innerHeight <= 700, deeds: innerHeight <= 700 } : {});
+// In a game the lobby panel starts folded, out of the way of your tasks.
+const foldName = (id) => (id === "lobby" && game && game.state.phase !== "lobby" ? "lobbyInGame" : id);
+const foldedNow = (id) => Boolean(folds[foldName(id)] ?? foldName(id) === "lobbyInGame");
+for (const id of ["lobby", "todo", "clue", "map-pick", "corner", "settings", "chat", "banner", "deeds"]) {
   const panel = $(id);
   setFold(panel, Boolean(folds[id]));
   panel.querySelector(".fold").addEventListener("click", () => {
@@ -2449,7 +2476,7 @@ for (const id of ["lobby", "map-pick", "corner", "settings", "chat", "banner"]) 
     // A phone only has room for one of these at a time.
     const other = { settings: "corner", corner: "settings" }[id];
     if (other && !folded && innerWidth <= 560) setFold($(other), (folds[other] = true));
-    folds[id] = folded;
+    folds[foldName(id)] = folded;
     save("folds", folds);
   });
 }

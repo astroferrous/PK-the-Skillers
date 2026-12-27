@@ -20,6 +20,7 @@
     <script defer src="/static/scenes.js"></script>
     <script defer src="/static/sounds.js"></script>
     <script defer src="/static/client.js"></script>
+    <script defer src="/static/hud.js"></script>
   </head>
   <body>
     <main id="menu">
@@ -148,19 +149,23 @@
           <div id="outfits" class="looks"></div>
           <button id="design" type="button">Custom outfit</button>
         </details>
-        <div id="tasks" hidden>
-          <h3 id="tasks-title"></h3>
-          <span id="task-bar" class="bar" role="img"><i></i></span>
-          <p id="race-health" hidden></p>
-          <ul id="task-list"></ul>
-          <div id="clue" hidden>
-            <h3 id="clue-title"></h3>
-            <p id="clue-text"></p>
-            <canvas id="clue-map" role="img" aria-label="A piece of the map, with an X on it" hidden></canvas>
-          </div>
-        </div>
         <button id="start" type="button">Start game</button>
         <p id="waiting"></p>
+      </section>
+      <section id="todo" class="panel hud" aria-labelledby="todo-title" hidden>
+        <div class="head"><h2 id="todo-title"></h2><button class="fold" type="button" aria-label="Task list"></button></div>
+        <div id="tasks">
+          <p id="tasks-note" hidden></p>
+          <p id="race-health" hidden></p>
+          <ul id="task-list"></ul>
+          <p id="tasks-title"></p>
+          <span id="task-bar" class="bar" role="img"><i></i></span>
+        </div>
+      </section>
+      <section id="clue" class="panel hud" aria-labelledby="clue-title" hidden>
+        <div class="head"><h2 id="clue-title"></h2><button class="fold" type="button" aria-label="Clue scroll"></button></div>
+        <p id="clue-text"></p>
+        <canvas id="clue-map" role="img" aria-label="A piece of the map, with an X on it" hidden></canvas>
       </section>
       <section id="map-pick" class="panel hud" aria-labelledby="map-title" hidden>
         <div class="head"><h2 id="map-title"></h2><button class="fold" type="button" aria-label="Map choice"></button></div>
@@ -192,7 +197,10 @@
         <button id="emote-button" type="button" aria-expanded="false" aria-controls="emotes">Emotes (G)</button>
       </section>
       <p id="place" class="hud"></p>
-      <p id="role" class="hud"></p>
+      <section id="goal" class="hud" aria-label="Your goal" hidden>
+        <b id="role"></b>
+        <span id="next"></span>
+      </section>
       <div id="boss" class="hud" hidden>
         <b id="boss-name"></b>
         <span id="boss-bar" role="img"><i id="boss-health"></i></span>
@@ -200,16 +208,22 @@
       </div>
       <p id="alarm" class="hud" hidden><span id="alarm-text" role="alert"></span> <b id="alarm-time"></b></p>
       <div id="actions" class="hud actions">
-        <div id="sabotages" hidden>
-          <button id="lights" type="button">Lights out (1)</button>
-          <button id="dragon" type="button">Dragon (2)</button>
-          <button id="teleblock" type="button">Teleblock (3)</button>
-          <button id="events" type="button">Random events (4)</button>
-        </div>
         <button id="repair" type="button" hidden></button>
-        <div id="targets" role="group" aria-label="Who to go for" hidden></div>
-        <button id="kill" type="button" hidden></button>
-        <button id="freeze" type="button" hidden></button>
+        <section id="deeds" class="panel" aria-labelledby="deeds-title" hidden>
+          <div class="head"><h2 id="deeds-title">PKer controls</h2><button class="fold" type="button" aria-label="Sabotages"></button></div>
+          <div id="targets" role="group" aria-label="Who to go for" hidden></div>
+          <div id="strikes">
+            <button id="kill" class="deed" type="button" hidden><canvas width="32" height="32" aria-hidden="true"></canvas><span></span><kbd>Q</kbd></button>
+            <button id="freeze" class="deed" type="button" hidden><canvas width="32" height="32" aria-hidden="true"></canvas><span></span><kbd>Z</kbd></button>
+          </div>
+          <div id="sabotages" hidden>
+            <h3 id="sabotage-title"></h3>
+            <button id="lights" class="deed" type="button"><canvas width="32" height="32" aria-hidden="true"></canvas><span></span><kbd></kbd></button>
+            <button id="dragon" class="deed" type="button"><canvas width="32" height="32" aria-hidden="true"></canvas><span></span><kbd></kbd></button>
+            <button id="teleblock" class="deed" type="button"><canvas width="32" height="32" aria-hidden="true"></canvas><span></span><kbd></kbd></button>
+            <button id="events" class="deed" type="button"><canvas width="32" height="32" aria-hidden="true"></canvas><span></span><kbd></kbd></button>
+          </div>
+        </section>
         <button id="attack" type="button" hidden></button>
         <div id="prayers" role="group" aria-label="Prayers" hidden>
           <button id="pray-magic" type="button" aria-pressed="false" aria-label="Protect from Magic (S)"><canvas width="32" height="32" aria-hidden="true"></canvas>Magic (S)</button>

@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import hmac
+import re
 import sys
 from pathlib import Path
 
@@ -356,3 +357,12 @@ def test_logs_from_before_the_reset_no_longer_count(monkeypatch):
     page = (Path(__file__).parents[1] / "static" / "client.js").read_text(encoding="utf-8")
     monkeypatch.undo()
     assert f'save("edition", {progress.EDITION});' in page
+
+
+def test_every_panel_that_gets_placed_is_on_the_page():
+    static = Path(__file__).parents[1] / "static"
+    page, hud = ((static / name).read_text(encoding="utf-8") for name in ("index.html", "hud.js"))
+    assert page.index("/static/client.js") < page.index("/static/hud.js")
+    watched = re.search(r"for \(const id of (\[[^\]]*\])\) watchPanels", hud).group(1)
+    for panel in re.findall(r'"([a-z-]+)"', watched):
+        assert page.count(f'id="{panel}"') == 1

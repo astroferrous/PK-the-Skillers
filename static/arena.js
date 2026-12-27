@@ -128,7 +128,7 @@ function showArena({ arena, phase, you, roster }) {
   const small = innerWidth <= 560;
   if (Boolean(mine) !== $("game").classList.contains("in-fight")) {
     $("game").classList.toggle("in-fight", Boolean(mine));
-    if (small) for (const id of ["lobby", "corner", "settings", "chat"]) setFold($(id), Boolean(mine || folds[id]));
+    if (small) for (const id of ["lobby", "corner", "settings", "chat"]) setFold($(id), Boolean(mine) || foldedNow(id));
   }
   if (!mine) {
     delete game.shown.weapons;
