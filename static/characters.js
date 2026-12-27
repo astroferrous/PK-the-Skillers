@@ -56,7 +56,7 @@ const LOOK = [
   { key: "iris", label: "Eyes", options: ["#2a1c12", "#7a4a1e", "#3f7fd0", "#6fc3ea", "#3f9a4a", "#8a8f3a", "#8b8b98", "#e0a020", "#c0392b", "#8e44ad"] },
 ];
 // The capes by number, as in emotes.js
-const CAPE_NAMES = ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape", "Achievement Cape", "Quest Cape", "Imbued Saradomin cape", "Imbued Guthix cape", "Imbued Zamorak cape", "Pete Kayer cape", "Ava's assembler"];
+const CAPE_NAMES = ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape", "Achievement Cape", "Quest Cape", "Imbued Saradomin cape", "Imbued Guthix cape", "Imbued Zamorak cape", "Pete Kayer cape", "Ava's assembler", "Void cape"];
 const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "bandana"];
 
 // Everything drawBody needs to know, for either kind of outfit
@@ -729,6 +729,12 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   const cape = typeof s.cape === "object" ? s.cape : CAPES[s.cape]; // The bots have plain ones.
   const drawCape = () => {
     if (cape.pack) return drawPack(tools, front ? 25 : side ? 1.5 : 7, 19 + bob - (still ? 0 : Math.abs(Math.sin(step * 2 * Math.PI))), 0.66, s.packColor, front ? -1 : 1, side);
+    if (cape.rift) {
+      const swing = still ? 0 : Math.max(0, Math.sin(step * 4 * Math.PI) + (running ? 4 : 2)) * 1.4;
+      const sway = still ? 0 : Math.round(Math.sin(step * 2 * Math.PI) * 1.5);
+      drawVoidCape(tools, 0, bob, side ? swing : sway, side);
+      return box(cape.collar, side ? 11 : 9, 17 + bob, side ? 7 : 14, 2);
+    }
     const [cloth, clothDark, clothLight] = [cape.color, shade(cape.color, 0.68), shade(cape.color, 1.25)];
     const swing = still ? 0 : Math.sin(step * 4 * Math.PI) + (running ? 4 : 2);
     const top = 19 + bob;
@@ -1183,6 +1189,27 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
 // their feet keep pace with the ground.
 const sprites = new Map();
 const STRIDE = { walk: 1.25, run: 2 }; // Tiles in a full stride
+// The Void cape, like the voids that Ocellus calls up: a jagged tear with a violet
+// edge, and stars in the dark of it. They stay put as it moves, as if seen through
+// it. blown: how far it swings, to the side from behind and backwards from the side.
+function drawVoidCape({ poly, box }, x, y, blown = 0, side = false) {
+  const shape = side
+    ? [[12, 18], [15, 19], [13, 42], [10.5, 37.5], [8, 45], [6.5, 38], [2.5, 41.5], [4.5, 34], [2.5, 30], [8, 25]]
+    : [[9, 18], [23, 18], [26, 24], [25, 27.5], [29.5, 32.5], [27, 35], [30, 42.5], [25, 38.5], [22, 45.5], [18.5, 39], [15, 44], [12, 38.5], [8, 45], [7, 38], [2, 41], [5, 34.5], [2.5, 31], [6.5, 27.5], [6, 24]];
+  const [cx, cy] = side ? [9.5, 31] : [16, 30];
+  // The lower down, the more it swings.
+  const at = ([a, b]) => [x + a + (side ? -blown * Math.max(0, (13 - a) / 9) : blown * Math.max(0, (b - 24) / 14)), y + b];
+  const layer = (color, across, down) => poly(color, ...shape.map(([a, b]) => at([cx + (a - cx) * across, cy + (b - cy) * down])));
+  layer("#7a18c4", 1, 1);
+  layer("#c04bff", 0.93, 0.97);
+  layer("#07040f", side ? 0.7 : 0.82, 0.9);
+  // Splinters of light cutting into it
+  const cuts = side ? [[[4, 31], [9, 31.5], [5, 33]]] : [[[4, 31], [11, 30], [7, 32.5]], [[27, 34.5], [20.5, 35.5], [26, 36.5]], [[24.5, 24], [20.5, 26], [24.5, 26.5]]];
+  for (const cut of cuts) poly("#c04bff", ...cut.map(at));
+  const stars = side ? [[11, 24], [9, 28], [11, 34], [8, 36]] : [[12, 21], [19, 22], [15, 25], [10, 27], [21, 29], [16, 31], [12, 34], [19, 33], [9, 37], [15, 37], [23, 39], [21, 38]];
+  stars.forEach(([a, b], i) => box(i % 4 === 1 ? "#6fe0ff" : i % 4 === 3 ? "#c99bff" : "#ffffff", x + a, y + b, 1, 1));
+  if (!side) for (const [a, b] of [[15, 25], [19, 33]]) box("#7d6aa8", x + a - 1, y + b, 3, 1), box("#7d6aa8", x + a, y + b - 1, 1, 3), box("#ffffff", x + a, y + b, 1, 1);
+}
 // Ava's assembler from behind, or from the side: a steel pack with cloth spilling
 // out, a beaked pocket and a claw on a stick. size: of its 26 by 28. way: -1 to mirror it.
 const PACK_COLOR = "#86b0c4"; // As in game.py

@@ -117,12 +117,14 @@ QUEST_CAPE = FIRE_CAPE + 2
 # The capes of the gods, in order after those: Saradomin's for skillers who find
 # PKers, Zamorak's for PKers, and Guthix's for a balance of the two. Pete Kayer's
 # is made like them, and is for the arena, and so is Ava's assembler, for ranged tasks.
+# The Void cape is for kills at night.
 GOD_CAPES = {
     "Imbued Saradomin cape": {"needed": {"rightVotes": 5}, "how": "Vote for a PKer 5 times as a skiller"},
     "Imbued Guthix cape": {"needed": {"kills": 3, "rightVotes": 3}, "how": "Keep the balance: kill 3 skillers as a PKer, and vote for a PKer 3 times as a skiller"},
     "Imbued Zamorak cape": {"needed": {"kills": 10}, "how": "Kill 10 skillers"},
     "Pete Kayer cape": {"needed": {"arenaWins": 10}, "how": "Win 10 games in the PvP arena"},
     "Ava's assembler": {"needed": {"ranged": 5}, "how": "Finish 5 ranged tasks"},
+    "Void cape": {"needed": {"nightKills": 5}, "how": "Kill 5 skillers in games at night"},
 }
 LAST_CAPE = QUEST_CAPE + len(GOD_CAPES)
 

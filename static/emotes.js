@@ -41,6 +41,8 @@ const CAPES = {
   "Pete Kayer cape": { color: "#302d30", trim: "#54337a", collar: "#6a4392", torn: true, sign: "#8a5cb8", icon: "X.....X|.XXXXX.|.XX.XX.|.X.X.X.|.XX.XX.|.XXXXX.|X.....X", pose: "guard", way: "round" },
   // A pack instead of a cape, which drawPack in characters.js draws
   "Ava's assembler": { color: "#86b0c4", trim: "#5a4326", collar: "#c4c2b6", pack: true, pose: "aim", way: "burst" },
+  // A tear in the world, which drawVoidCape in characters.js draws
+  "Void cape": { color: "#07040f", trim: "#c04bff", collar: "#7a18c4", rift: true, particles: "shards", pose: "raise", way: "round" },
 };
 const capeOf = (outfit) => CAPES[CAPE_NAMES[outfit.cape]];
 
@@ -1037,11 +1039,19 @@ function drawParticles(c, outfit, dir, seconds, x, y, size) {
       const s = age < 0.7 && i % 4 ? 2 : 1;
       c.globalAlpha = see * Math.min(1, (1 - age) * 2);
       at(["#fff3a0", "#ffd23f", "#ff8a1f", "#d8401a"][Math.floor(age * 4)], a + Math.sin(seconds * 4 + i) * 1.5, 41 - age * 46 + Math.sin(i * 5) * 4, s, s);
+    } else if (particles === "shards" && i % 2) {
+      // Splinters of the void, edged like the three kinds of it
+      const b = 40 - age * 26 + Math.sin(i * 5) * 5;
+      c.globalAlpha = see * Math.sin(age * Math.PI);
+      const edge = ["#c04bff", "#c04bff", "#2ee6a0", "#28c4ee"][(i >> 1) % 4];
+      at(edge, a + 1, b - 2, 1, 6);
+      at(edge, a, b - 1, 3, 3);
+      at("#07040f", a + 1, b - 1, 1, 3);
     } else {
       // Twinkling stars in the colours of the hem
       const b = 18 + ((i * 7) % 25) - age * 8;
       const bright = Math.sin(age * Math.PI);
-      const color = i % 3 ? hem[i % hem.length] : "#ffffff";
+      const color = i % 3 && hem ? hem[i % hem.length] : "#ffffff";
       c.globalAlpha = see * bright;
       at(color, a, b, 1, 1);
       if (bright > 0.55) at(color, a - 1, b, 3, 1), at(color, a, b - 1, 1, 3);
@@ -1056,6 +1066,11 @@ function capePicture(cape, packColor) {
   if (!capePictures.has(key)) {
     capePictures.set(key, cape.picture ? picture(cape.picture) : drawing(32, 32, (p) => {
       if (cape.pack) return drawPack(p, 2, 5, 1, packColor);
+      if (cape.rift) {
+        p.poly("#7a18c4", [18, 0], [21, 9], [31, 6], [24, 17], [26, 22], [15, 25], [8, 32], [10, 22], [1, 20], [8, 13], [6, 7], [14, 9]);
+        p.poly("#c04bff", [17.5, 3], [20, 11], [27, 8.5], [22, 17], [23, 21], [14, 23], [10, 28], [12, 20.5], [4, 19], [10, 14], [8.5, 9], [15, 11]);
+        return p.poly("#07040f", [17, 7], [19, 13], [23, 12], [20, 17], [20, 19.5], [13.5, 21], [13, 19], [8, 18], [12, 15], [11.5, 12], [15, 13]);
+      }
       if (cape.badge) return drawBadge(p, cape.badge, 2, 2, 3);
       drawIcon(p, cape.icon, shade(cape.trim, 0.6), 3, 3, 4);
       drawIcon(p, cape.icon, cape.trim, 2, 2, 4);

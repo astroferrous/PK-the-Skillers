@@ -249,6 +249,17 @@ def test_five_ranged_tasks_earn_avas_assembler():
     assert progress.wield(progress.bare(), "cape", cape)["cape"] == cape
 
 
+def test_five_kills_at_night_earn_the_void_cape():
+    cape = progress.QUEST_CAPE + 1 + list(progress.GOD_CAPES).index("Void cape")
+    counts = progress.none()
+    for _ in range(9):
+        progress.achieve(counts, "kills")
+    assert not progress.may_wear(counts, cape)  # By day they don't count.
+    for n in range(1, 8):
+        assert ("Void cape" in progress.achieve(counts, "nightKills")) == (n == 5)
+        assert progress.may_wield(counts, "cape", cape) == (n >= 5)
+
+
 @pytest.mark.parametrize("weather, runs, behind", [(None, False, True), ("night", False, True), (None, True, True), (None, True, False)])
 def test_the_bows_take_a_kill_at_night_and_one_who_runs_away(weather, runs, behind):
     lobby, (pker, a, *_) = started(6)

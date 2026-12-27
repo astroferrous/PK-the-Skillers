@@ -281,7 +281,7 @@ if (!saved("gear")) {
 
 // How many tasks of each skill you have finished, as signed by the server.
 // The numbers can be read here, but not changed: it checks them when you join.
-const SKILLS = CAPE_NAMES.slice(1, -9); // After them come the Max, Fire, Achievement and Quest Capes, the gods', Pete Kayer's and Ava's assembler.
+const SKILLS = CAPE_NAMES.slice(1, -10); // After them come the Max, Fire, Achievement and Quest Capes, the gods', Pete Kayer's, Ava's assembler and the Void cape.
 let tasksForCape = 3; // As in progress.py, until the server says
 let winsForCape = 1;
 let progressKept = true;
@@ -2855,9 +2855,16 @@ function capeIcon(cape) {
   if (CAPES[CAPE_NAMES[cape]].pack) return capePicture(CAPES[CAPE_NAMES[cape]], myPackColor());
   if (!capeIcons.has(cape)) {
     const canvas = newCanvas(32, 32);
-    const { color, trim, collar, badge, icon, hem, molten, torn, sign } = CAPES[CAPE_NAMES[cape]];
+    const { color, trim, collar, badge, icon, hem, molten, torn, sign, rift } = CAPES[CAPE_NAMES[cape]];
     const tools = pen(canvas.getContext("2d"));
     const { box, poly } = tools;
+    if (rift) {
+      drawVoidCape(tools, 0, -16);
+      box(collar, 9, 1, 14, 2);
+      outline(canvas);
+      capeIcons.set(cape, canvas);
+      return canvas;
+    }
     const low = torn ? [[24, 31], [20, 27], [16, 31], [12, 27], [8, 31]] : [];
     poly(trim, [9, 2], [23, 2], [28, torn ? 27 : 30], ...low, [4, torn ? 27 : 30]);
     poly(color, [10, 3], [22, 3], [26, torn ? 26 : 28], ...low.map(([x, y]) => [x, y - 2.5]), [6, torn ? 26 : 28]);
