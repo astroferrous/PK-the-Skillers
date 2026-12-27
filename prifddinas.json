@@ -1,0 +1,388 @@
+{
+ "look": "elven",
+ "rooms": [
+  {
+   "name": "Seren's garden",
+   "left": 6,
+   "top": 5,
+   "right": 13,
+   "bottom": 11
+  },
+  {
+   "name": "Trahaearn mine",
+   "left": 17,
+   "top": 6,
+   "right": 22,
+   "bottom": 10
+  },
+  {
+   "name": "Hefin course",
+   "left": 27,
+   "top": 6,
+   "right": 32,
+   "bottom": 10
+  },
+  {
+   "name": "Hefin cathedral",
+   "left": 37,
+   "top": 6,
+   "right": 42,
+   "bottom": 10
+  },
+  {
+   "name": "Crwys lodge",
+   "left": 47,
+   "top": 6,
+   "right": 52,
+   "bottom": 10
+  },
+  {
+   "name": "Crwys grove",
+   "left": 56,
+   "top": 5,
+   "right": 63,
+   "bottom": 11
+  },
+  {
+   "name": "Trahaearn forge",
+   "left": 7,
+   "top": 15,
+   "right": 12,
+   "bottom": 19
+  },
+  {
+   "name": "Elven kitchen",
+   "left": 17,
+   "top": 15,
+   "right": 22,
+   "bottom": 19
+  },
+  {
+   "name": "West tower",
+   "left": 28,
+   "top": 16,
+   "right": 30,
+   "bottom": 17
+  },
+  {
+   "name": "Grand Library",
+   "left": 37,
+   "top": 15,
+   "right": 42,
+   "bottom": 19
+  },
+  {
+   "name": "Meilyr garden",
+   "left": 47,
+   "top": 15,
+   "right": 52,
+   "bottom": 19
+  },
+  {
+   "name": "Meilyr apothecary",
+   "left": 57,
+   "top": 15,
+   "right": 62,
+   "bottom": 19
+  },
+  {
+   "name": "Iorwerth armoury",
+   "left": 7,
+   "top": 24,
+   "right": 12,
+   "bottom": 28
+  },
+  {
+   "name": "Iorwerth barracks",
+   "left": 17,
+   "top": 24,
+   "right": 22,
+   "bottom": 28
+  },
+  {
+   "name": "Elven market",
+   "left": 47,
+   "top": 24,
+   "right": 52,
+   "bottom": 28
+  },
+  {
+   "name": "Ithell pottery",
+   "left": 57,
+   "top": 24,
+   "right": 62,
+   "bottom": 28
+  },
+  {
+   "name": "Iorwerth dungeon",
+   "left": 7,
+   "top": 33,
+   "right": 12,
+   "bottom": 37
+  },
+  {
+   "name": "Healer's house",
+   "left": 17,
+   "top": 33,
+   "right": 22,
+   "bottom": 37
+  },
+  {
+   "name": "The Gauntlet",
+   "left": 26,
+   "top": 32,
+   "right": 33,
+   "bottom": 38
+  },
+  {
+   "name": "East tower",
+   "left": 39,
+   "top": 34,
+   "right": 41,
+   "bottom": 35
+  },
+  {
+   "name": "Cadarn magic hall",
+   "left": 47,
+   "top": 33,
+   "right": 52,
+   "bottom": 37
+  },
+  {
+   "name": "Ithell workshop",
+   "left": 57,
+   "top": 33,
+   "right": 62,
+   "bottom": 37
+  },
+  {
+   "name": "Amlodd hunting ground",
+   "left": 6,
+   "top": 41,
+   "right": 13,
+   "bottom": 47
+  },
+  {
+   "name": "Amlodd shrine",
+   "left": 17,
+   "top": 42,
+   "right": 22,
+   "bottom": 46
+  },
+  {
+   "name": "Iorwerth guardhouse",
+   "left": 27,
+   "top": 42,
+   "right": 32,
+   "bottom": 46
+  },
+  {
+   "name": "Lake",
+   "left": 36,
+   "top": 41,
+   "right": 43,
+   "bottom": 47
+  },
+  {
+   "name": "Cadarn range",
+   "left": 47,
+   "top": 42,
+   "right": 52,
+   "bottom": 46
+  },
+  {
+   "name": "Harbour",
+   "left": 56,
+   "top": 41,
+   "right": 63,
+   "bottom": 47
+  },
+  {
+   "name": "Tower of Voices",
+   "left": 27,
+   "top": 24,
+   "right": 42,
+   "bottom": 28
+  }
+ ],
+ "lairs": [
+  [
+   10,
+   8
+  ],
+  [
+   59,
+   6
+  ],
+  [
+   34,
+   33
+  ],
+  [
+   9,
+   43
+  ],
+  [
+   25,
+   21
+  ],
+  [
+   43,
+   31
+  ]
+ ],
+ "spawns": [
+  [
+   33,
+   26
+  ],
+  [
+   34,
+   26
+  ],
+  [
+   35,
+   26
+  ],
+  [
+   36,
+   26
+  ],
+  [
+   37,
+   26
+  ],
+  [
+   33,
+   27
+  ],
+  [
+   34,
+   27
+  ],
+  [
+   35,
+   27
+  ],
+  [
+   36,
+   27
+  ],
+  [
+   37,
+   27
+  ]
+ ],
+ "floor": [
+  "333333333333333333333333333333333333333333333333333333333333333333333333",
+  "333333333333333333333333333333333333333333333333333333333333333333333333",
+  "333333331111111111111111111111111111111111111111111111111111111333333333",
+  "333333311333333333333333333333333333333333333333333333333333331133333333",
+  "333333111111111111111111111111111111111111111111111111111111111113333333",
+  "3333311333333311mmmmmmmm11aaaaaaaa111111111111dddddddd11llllllll11333333",
+  "3333113333333311mmmmmmmm11aaaaaaaa111111111111dddddddd11llllllll11133333",
+  "3331113333333311mmmmmmmm11aaaaaaaa111111111111dddddddd11llllllll11113333",
+  "3311113333333311mmmmmmmm11aaaaaaaa111111111111dddddddd11llllllll11311333",
+  "3313113333333311mmmmmmmm11aaaaaaaa111111111111dddddddd11llllllll11331333",
+  "3313113333333311mmmmmmmm11aaaaaaaa111111111111dddddddd11llllllll11331333",
+  "3313113333333311mmmmmmmm11aaaaaaaa111111111111dddddddd11llllllll11331333",
+  "331311111111111111111111111111111111111111111111111111111111111111331333",
+  "331311111111111111111111111111111111111111111111111111111111111111331333",
+  "331311bbbbbbbb11kkkkkkkk113333333311cccccccc11eeeeeeee11dddddddd11331333",
+  "331311bbbbbbbb11kkkkkkkk113wwwww3311cccccccc11eeeeeeee11dddddddd11331333",
+  "331311bbbbbbbb11kkkkkkkk113wwwww3311cccccccc11eeeeeeee11dddddddd11331333",
+  "331311bbbbbbbb11kkkkkkkk113wwsww3322cccccccc11eeeeeeee11dddddddd11331333",
+  "331311bbbbbbbb11kkkkkkkk113wwsww3322cccccccc11eeeeeeee11dddddddd11331333",
+  "331311bbbbbbbb11kkkkkkkk113333333322cccccccc11eeeeeeee11dddddddd11331333",
+  "331311bbbbbbbb11kkkkkkkk113333333322cccccccc11eeeeeeee11dddddddd11331333",
+  "331311111111111111111111111222222222222222211111111111111111111111331333",
+  "331311111111111111111111122222222222222222222111111111111111111111331333",
+  "331311nnnnnnnn11mmmmmmmm2211111111111111111122qqqqqqqq11kkkkkkkk11331333",
+  "331311nnnnnnnn11mmmmmmmm2211111112222111111122qqqqqqqq11kkkkkkkk11331333",
+  "331311nnnnnnnn11mmmmmmmm2211111112222111111122qqqqqqqq11kkkkkkkk11331333",
+  "331311nnnnnnnn11mmmmmmmm2211222222222222221122qqqqqqqq11kkkkkkkk11331333",
+  "331311nnnnnnnn11mmmmmmmm2211112222222222111122qqqqqqqq11kkkkkkkk11331333",
+  "331311nnnnnnnn11mmmmmmmm2211111112222111111122qqqqqqqq11kkkkkkkk11331333",
+  "331311nnnnnnnn11mmmmmmmm2211111111111111111122qqqqqqqq11kkkkkkkk11331333",
+  "331311111111111111111111122222222222222222222111111111111111111111331333",
+  "331311111111111111111111111222222222222222211111111111111111111111331333",
+  "331311xxxxxxxx11hhhhhhhh1122222222223333333311yyyyyyyy11dddddddd11331333",
+  "331311xxxxxxxx11hhhhhhhh11222222222233wwwww311yyyyyyyy11dddddddd11331333",
+  "331311xxxxxxxx11hhhhhhhh11222222222233wwwww311yyyyyyyy11dddddddd11331333",
+  "331311xxxxxxxx11hhhhhhhh11222222222233wwsww311yyyyyyyy11dddddddd11331333",
+  "331311xxxxxxxx11hhhhhhhh11222222221133wwsww311yyyyyyyy11dddddddd11331333",
+  "331311xxxxxxxx11hhhhhhhh1122222222113333333311yyyyyyyy11dddddddd11331333",
+  "331311xxxxxxxx11hhhhhhhh1122222222113333333311yyyyyyyy11dddddddd11331333",
+  "331311111111111111111111111111111111111111111111111111111111111111331333",
+  "331311111111111111111111111111111111111111111111111111111111111111331333",
+  "331311llllllll11yyyyyyyy11nnnnnnnn11aa~~~~~~11aaaaaaaa11a~~~~~~~11331333",
+  "331311llllllll11yyyyyyyy11nnnnnnnn11aa~~~~~~11aaaaaaaa11a~~~~~~~11331333",
+  "331311llllllll11yyyyyyyy11nnnnnnnn11aa~~~~~~11aaaaaaaa11adddd~~~11331333",
+  "331311llllllll11yyyyyyyy11nnnnnnnn11aaddd~~~11aaaaaaaa11adddd~~~11331333",
+  "331311llllllll11yyyyyyyy11nnnnnnnn11aa~~~~~~11aaaaaaaa11a~~~~~~~11331333",
+  "331111llllllll11yyyyyyyy11nnnnnnnn11aa~~~~~~11aaaaaaaa11a~~~~~~~11311333",
+  "333111llllllll11yyyyyyyy11nnnnnnnn11aa~~~~~~11aaaaaaaa11a~~~~~~~11113333",
+  "333311111111111111111111111111111111111111111111111111111111111111133333",
+  "333331111111111111111111111111111111111111111111111111111111111111333333",
+  "333333113333333333333333333333333333333333333333333333333333333113333333",
+  "333333311333333333333333333333333333333333333333333333333333331133333333",
+  "333333331111111111111111111111111111111111111111111111111111111333333333",
+  "333333333333333333333333333333333333333333333333333333333333333333333333"
+ ],
+ "objects": [
+  "TTTTTTTkTTkTkTTTTkTkTTkTTTkTTkTkTkTkkTTTkTTTTTTTTkTkkkTTkkkTTTkTTTkkTkTT",
+  "TkkTTTTTkkTkTTTTTTTTTkTkkTTTTTTTkTTkTTkTTTTTTTTTTTTTTkTTTkTTTTTTTTTTkTTk",
+  "TTkTTTTT#######################################################kkTTkTTTT",
+  "TkTTTkT##                                                     ##kTkkkkTT",
+  "kTTTTT##                                                       ##TTTkkTT",
+  "TTTTT##         ########  ==  ====  ######## s########          ##TTTTTT",
+  "TkTk##   s  s   #O   O #  =      = s#  AA  #  # EE   #   W   W   ##TTTTT",
+  "TTT##           #      #  =  LLL =  #      #  #      #            ##TkkT",
+  "TT##   s    s          # s=         # P  P           #     W       ##TkT",
+  "TT#              y O      = LLL     #                #        W     #kTT",
+  "Tk#      s  s   #O    O   =v     =  # P  Px#  #   E u#   W          #kTk",
+  "Tk#             ###  ###  ===  ===  ###  ###  ###  ###s     W       #kTk",
+  "TT#                                                                 #kTT",
+  "Tk#    s   k                      e s   s       s        k          #TTk",
+  "TT#  s###  ### k###  ###            ########  ###  ###  ###  ###    #TTT",
+  "kT#   #V    C#  #R   CC#   ^^Q^^    #b    b# s# H  H #  #M    C#    #TkT",
+  "TT#   #      #  #      #   ^   ^       aa     #      #  #      #    #TTk",
+  "kT#   #            tt      ^^ ^^       aa                      #    #TTT",
+  "TT#  s#    V               __ __    #     y#                   #    #kTT",
+  "Tk#   #      #  #R     #            #bb  bb#  # H  H #  #    M #    #TTT",
+  "TT#   ########  ########           s########  ########  ########    #kTk",
+  "TT#                   s                                             #kTT",
+  "kk#  e                                                              #kTT",
+  "TT#   ########k ########  ########  ########  ###  ###  ########    #kTT",
+  "TT#   #D    D#  #  S   #  #                #  # i  i #  #c    C#    #kTk",
+  "TT#   #      #  #      #  #  BBBB    BBBB  #  #     z#  #      #    #TkT",
+  "TT#   #              S                 g                     c #    #TTT",
+  "TT#   #                                         i              #    #TTT",
+  "TT#  k#  D  w#  # S    #  #                #  #    i #  #C     #    #TkT",
+  "kk#   ###  ###  ###  ###  ########  ########  ###  ###  ###  ###    #TkT",
+  "kk#                                   G         s                   #TTT",
+  "TT#        s         k                              s          s    #TTT",
+  "kT#   ###  ###  ###  ###  s  s  s             ###  ###  ###  ###    #TTk",
+  "TT#   #  X   #  #+    +#              ^^Q^^   # Y  Y #  #J    J#    #TTT",
+  "Tk#   #     x#  #      #    Z         ^   ^   #      #  #      #    #TTT",
+  "kT#   #                   s      s    ^^ ^^                    #    #kTT",
+  "TT#   #    X                   Z      __ __                    #    #kTT",
+  "TT#   # X    #  #+ z  +#                      # Y    #  #   J u#    #TTT",
+  "kk#   ########  ########  s  s  s            k########  ########k   #TTT",
+  "TT#                                                                 #kTk",
+  "kk#                                                   e             #TTk",
+  "TT#     j       ###  ###  ###  ###            ==  ====              #TkT",
+  "kT#             #U    U#  # K  K #            =I    I=       N      #TTT",
+  "TT#         j   #      #  #      #      F     =      =              #Tkk",
+  "Tk#                      s#              F                          #TTT",
+  "Tk#      j                #             F     =   I          N      #TTk",
+  "Tk##            #w U   #  #   K  #            =     v=             ##kkT",
+  "kTT##       j   ########  ########            ========            ##TTTT",
+  "TTTk##                                                           ##TTTTT",
+  "TTkTT##                                                         ##TTTTTT",
+  "TTTTTT##                                                       ##TTTTTTT",
+  "kTkTkTT##                                                     ##TTkTTTTT",
+  "TTTkTkTk#######################################################TTTTTTTTT",
+  "kTTTkTkTTTTkTTkTkTTTkTTkkTTTTkTkTTTkTTTTTkTTTTTkTTTTTkkkkTkTTkkkTkTkkTkT"
+ ]
+}

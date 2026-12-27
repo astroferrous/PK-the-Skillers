@@ -441,14 +441,14 @@ const SOUNDS = {
 
 // What each letter of the map's floor sounds like
 const SURFACES = {
-  Grass: "glij",
+  Grass: "glij3",
   Dirt: "pz",
   Sand: "af",
   Soil: "ev",
-  Stone: "bqwsrtu",
+  Stone: "bqwsrtu1",
   Wood: "dk",
   Rock: "mx",
-  Tile: "chyn",
+  Tile: "chyn2",
 };
 function stepSound(map, [x, y]) {
   if ("xyzuvw".includes(map.objects[y][x])) return "stepWood"; // A trapdoor

@@ -35,8 +35,8 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of. Two people who follow each other dance round and round, as in the real thing.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
 - Buildings have roofs, and the one you are in loses its roof. The host can turn roofs off for the whole lobby, which makes it easier for everyone. The front wall and doorways always stay in view.
-- The host picks the map: the town, the Wilderness around Ferox Enclave, or the Barrows, which has two games of its own (see below). The choice is at the top of the screen in the lobby.
-- The table in the map room, on the corner of the bank (the watch room in the Wilderness), tells how many people are in each room (T). It cannot tell who they are, and counts bodies too.
+- The host picks the map: the town, the Wilderness around Ferox Enclave, the elven city of Prifddinas, or the Barrows, which has two games of its own (see below). The choice is at the top of the screen in the lobby.
+- The table in the map room, on the corner of the bank (the watch room in the Wilderness, the Grand Library in Prifddinas), tells how many people are in each room (T). It cannot tell who they are, and counts bodies too.
 - Every player gets a different task list: one simple task, such as picking a lock in the market, and two in two parts, such as building a raft and then sailing it. The parts go in order. There is an activity for each of the 24 skills, each in a place of its own, and six or more players cover them all between them. The yellow arrows show where to go next (E). So do the blue exclamation points on the minimap. Walking away or a meeting cancels the task.
 - PKers get a list of their own to pretend with, but cannot do tasks.
 - Clue scrolls: one in three finished tasks (or one in three kills, for a PKer) comes with a scroll, which only its owner knows about. It has three steps: emotes to do somewhere, anagrams of places, maps with an X, or directions from the bell, digging (H) for all but the emotes. The casket at the end holds full run energy, something silly and now and then something rare. There are none in the Barrows.
@@ -141,7 +141,7 @@ The server limits messages, chat, joining and connections. It tells visitors apa
 - `progress.py`: what the Collection Log counts: skill progress and other achievements, and what they unlock
 - `tasks.py`: the 24 activities, the tasks made from them, and the lists dealt to players
 - `server.py`: the web server and connections
-- `map.json`, `wilderness.json` and `barrows.json`: the maps, as rows of floor and object letters. Any object blocks its tile. `static/mapart.js` shows what each letter draws.
+- `map.json`, `wilderness.json`, `prifddinas.json` and `barrows.json`: the maps, as rows of floor and object letters. Any object blocks its tile. `static/mapart.js` shows what each letter draws.
 - `static/`: the page. All the art is drawn in code, 32 pixels to a tile: `pixels.js` has the tools, `characters.js` the people, `pictures.js` the task windows, `emotes.js` the skill capes and emotes, `gear.js` the weapons and shields, `visitors.js` the random events, `mapart.js` the map and `scenes.js` the title screen and cut scenes.
 
 The home page lists the commit messages under Changes. Run `python log_changes.py "The message"` before each commit to add its message.

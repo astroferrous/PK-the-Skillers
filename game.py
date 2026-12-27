@@ -59,7 +59,7 @@ def imposters_for(players):
 # What the host can change in the lobby. Times are in seconds, and are
 # rounded to whole ticks.
 SETTINGS = {
-    "map": {"label": "Map", "default": 0, "choices": [0, 1, 2]},  # In the order of MAPS
+    "map": {"label": "Map", "default": 0, "choices": [0, 1, 3, 2]},  # Numbers in MAPS
     "barrows": {"label": "Barrows game", "default": 0, "choices": [0, 1]},  # A race, or with PKers
     "roofs": {"label": "Roofs", "default": 1, "choices": [1, 0]},  # They hide who is in a building you are not in
     "imposters": {"label": "PKers", "default": 0, "min": 0, "max": 3},  # 0 goes by the player count
@@ -331,7 +331,7 @@ class GameMap:
         return path[::-1]
 
 
-MAPS = [GameMap.load(), *(GameMap.load(Path(__file__).with_name(name)) for name in ("wilderness.json", "barrows.json"))]
+MAPS = [GameMap.load(), *(GameMap.load(Path(__file__).with_name(name)) for name in ("wilderness.json", "barrows.json", "prifddinas.json"))]
 
 
 @dataclass

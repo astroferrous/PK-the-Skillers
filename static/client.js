@@ -1078,7 +1078,7 @@ function showWardrobe({ phase, roster }) {
 }
 
 function settingText(name, value) {
-  if (name === "map") return ["Town", "Wilderness", "Barrows"][value];
+  if (name === "map") return ["Town", "Wilderness", "Barrows", "Prifddinas"][value];
   if (name === "firstBoss") return ["KBD", "Jad", "Zulrah"][value]; // Then the others, in this order
   if (name === "roofs") return value ? "On" : "Off";
   if (name === "energy" || name === "imposterEnergy") return value ? "Infinite" : "Normal";
@@ -1120,6 +1120,7 @@ const NOT_IN_HUNT = ["roofs", "boss", "firstBoss"];
 const PICKS = [
   { label: "Town", settings: { map: 0 }, note: "Tasks around the town, with PKers about." },
   { label: "Wilderness", settings: { map: 1 }, note: "The same game, in the Wilderness." },
+  { label: "Prifddinas", settings: { map: 3 }, note: "The same game, in the crystal city of the elves." },
   { label: "Barrows race", settings: { map: 2, barrows: 0 }, note: "Everyone for themselves: first to open the chest wins." },
   { label: "Barrows PKers", settings: { map: 2, barrows: 1 }, note: "Follow your route of brothers, with PKers about." },
 ];

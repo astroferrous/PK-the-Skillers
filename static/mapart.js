@@ -28,6 +28,9 @@ const FLOORS = {
   u: ["#6a6440", "#7a734c", "#4c4830"], // The step the chest is on
   o: ["#0b0a08", "#0b0a08", "#0b0a08"], // Solid rock
   f: ["#dfe8ee", "#f4f8fb", "#bccbd6"], // Snow
+  1: ["#dfe6e2", "#edf3f0", "#b9c6c1"], // Elven marble
+  2: ["#86d3c9", "#a6e6dc", "#5cb0a6"], // Crystal
+  3: ["#4c8a4b", "#63a45a", "#39703a"], // Elven grass
   "*": ["#e8541c", "#ffb13d", "#a8280f"], // Lava
   "~": ["#3b78b5", "#5b97cf", "#2f6699"],
 };
@@ -121,6 +124,30 @@ const TALL = {
     for (const x of [13, 15, 17]) box("#8b7f68", x, 23, 1, 3);
   },
   T: leafy("#3f7a2d"),
+  // An elven tree, pale and slender
+  k({ oval, box, ball, line, specks }) {
+    oval("#00000040", 6, 40, 20, 7);
+    box("#8d9a8c", 14, 22, 5, 22);
+    box("#cfd9cc", 14, 22, 2, 22);
+    line("#8d9a8c", 11, 44, 21, 44, 2);
+    for (const [x, y, w] of [[4, 17, 13], [15, 16, 13], [8, 20, 16], [5, 8, 13], [14, 7, 13], [9, 1, 14]]) ball("#4fae93", x, y, w, Math.round(w * 0.9));
+    specks("#a8f0da", 6, 4, 19, 22, 14, 5, 2);
+    specks("#2c7763", 6, 14, 20, 15, 12, 6, 2);
+  },
+  // A spire of crystal
+  s({ oval, poly, line }) {
+    oval("#00000040", 5, 40, 22, 7);
+    oval("#7ff0e030", 0, 32, 32, 14);
+    poly("#3f9c92", [6, 43], [4, 30], [8, 24], [12, 31], [12, 44]);
+    poly("#8fe6da", [6, 42], [5, 31], [8, 25], [8, 43]);
+    poly("#3f9c92", [21, 44], [20, 33], [25, 26], [28, 33], [26, 43]);
+    poly("#8fe6da", [22, 43], [21, 34], [25, 27], [24, 43]);
+    poly("#2f857c", [10, 45], [9, 15], [16, 1], [23, 15], [22, 45]);
+    poly("#6fd6ca", [11, 44], [10, 16], [16, 3], [16, 45]);
+    poly("#c6fbf2", [12, 40], [11, 17], [15, 7], [14, 38]);
+    line("#ffffff", 13, 18, 14, 10);
+    line("#4fb3a8", 17, 6, 19, 43);
+  },
   // An autumn tree with an axe in it, to tell it from the others
   W(p) {
     leafy("#c4651d")(p);
@@ -405,6 +432,24 @@ const OBJECTS = {
     poly("#fff0a0", [13, 27], [16, 22], [18, 27]);
     box("#4a4340", 0, 28, 32, 4);
   },
+  // A bookcase
+  b({ box, slab }) {
+    box("#00000030", 1, 27, 30, 5);
+    slab("#5a6f63", 0, 0, 32, 29);
+    box("#26322c", 3, 3, 26, 23);
+    const spines = ["#b0473f", "#3f6fb0", "#d8b24a", "#4f9f86", "#7a62b0", "#e8e4d4", "#8c4a52"];
+    for (const [y, start] of [[3, 0], [15, 3]]) {
+      for (let i = 0, x = 4; x < 27; i++) {
+        const [wide, high] = [i % 3 ? 3 : 2, 9 - ((i * 5 + start) % 3)];
+        const color = spines[(i * 3 + start) % 7];
+        box(color, x, y + 10 - high, wide, high);
+        box(shade(color, 1.3), x, y + 10 - high, 1, high);
+        if (i % 2) box("#f0dc9a", x, y + 13 - high, wide, 1);
+        x += wide + (i % 4 === 3 ? 1 : 0);
+      }
+      box("#8fa99a", 3, y + 10, 26, 2);
+    }
+  },
   // An anvil, a herb patch and a cauldron
   V({ oval, slab, poly, box }) {
     oval("#00000033", 2, 24, 28, 7);
@@ -558,7 +603,7 @@ function drawFloor({ box, line, slab, oval, specks }, kind, x, y, random, same) 
     }
   } else if (kind === "o") {
     // Nothing to see
-  } else if ("bkcrwynhtu".includes(kind)) {
+  } else if ("bkcrwynhtu12".includes(kind)) {
     // Tiles, each a little different
     if ((x + y) % 2) box(light, 0, 0, 32, 32);
     box(shade(base, 1.18), 0, 0, 31, 1);
@@ -572,6 +617,11 @@ function drawFloor({ box, line, slab, oval, specks }, kind, x, y, random, same) 
       line(dark, a + lean, b + 6, a + lean - 2, b + 9 + random(4));
     }
     if (kind === "y" && (x + y) % 2) for (const [a, b] of [[15, 13], [15, 17], [13, 15], [17, 15]]) box("#8d7cc8", a, b, 2, 2);
+    if (kind === "2") {
+      // Facets that catch the light
+      if (!random(3)) line("#c6f7ee", 6, 22, 14, 8), line("#6fc4b9", 15, 8, 24, 20);
+      if (!random(4)) for (const [a, b, w] of [[21, 5, 1], [20, 6, 3], [21, 7, 1]]) box("#ffffff", a, b, w, 1);
+    }
   } else if (kind === "d") {
     for (let i = 0; i < 32; i += 8) {
       box(random(3) ? base : light, 0, i, 32, 7);
@@ -611,7 +661,7 @@ function drawFloor({ box, line, slab, oval, specks }, kind, x, y, random, same) 
     for (const [dx, dy, at] of [[0, -1, [0, 0, 32, 3]], [0, 1, [0, 30, 32, 2]], [-1, 0, [0, 0, 2, 32]], [1, 0, [30, 0, 2, 32]]]) {
       if (!same(dx, dy)) box("#a9d3ee", ...at);
     }
-  } else if ("glij".includes(kind)) {
+  } else if ("glij3".includes(kind)) {
     for (let i = 0; i < 14; i++) box(random(2) ? light : dark, random(30), random(31), 1 + random(2), 1);
     for (let i = 0; i < (kind === "l" ? 9 : 3); i++) {
       const [a, b] = [2 + random(27), 5 + random(25)];
@@ -619,8 +669,8 @@ function drawFloor({ box, line, slab, oval, specks }, kind, x, y, random, same) 
       line(dark, a, b, a - 1, b - tall + 1);
       line(light, a + 1, b, a + 2, b - tall);
     }
-    if (kind === "g" && !random(11)) {
-      const [a, b, color] = [5 + random(20), 6 + random(18), ["#f4f0e4", "#ffd23f", "#e77fb0"][random(3)]];
+    if ("g3".includes(kind) && !random(11)) {
+      const [a, b, color] = [5 + random(20), 6 + random(18), (kind === "g" ? ["#f4f0e4", "#ffd23f", "#e77fb0"] : ["#f4f0e4", "#9fe8ff", "#c9a4ff"])[random(3)]];
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) box(color, a + dx, b + dy, 1, 1);
       box("#e0a020", a, b, 1, 1);
     }
@@ -680,6 +730,25 @@ function drawDarkAltar(tools) {
   }
 }
 
+// White stone with a rail of crystal along the top, and pointed arches in front
+function drawElvenWall({ box, poly }, beside) {
+  box("#e6eeea", 0, 0, 32, 32);
+  box("#ffffff", 0, 0, 32, beside(0, -1) ? 0 : 2);
+  if (beside(-1, 0) || beside(1, 0)) box("#7fd6cb", beside(-1, 0) ? 0 : 6, 5, beside(-1, 0) && beside(1, 0) ? 32 : 26, 2);
+  if (beside(0, -1) || beside(0, 1)) box("#7fd6cb", 15, beside(0, -1) ? 0 : 5, 2, beside(0, 1) ? 32 : 6);
+  if (!beside(-1, 0)) box("#ffffff", 0, 0, 2, 32);
+  if (!beside(1, 0)) box("#b4c3be", 30, 0, 2, 32);
+  if (beside(0, 1)) return;
+  box("#cbd8d3", 0, 11, 32, 21);
+  box("#ffffff", 0, 10, 32, 1);
+  box("#9fb1ab", 0, 30, 32, 2);
+  for (const x of [2, 18]) {
+    poly("#8fa39c", [x, 30], [x, 20], [x + 6, 13], [x + 12, 20], [x + 12, 30]);
+    poly("#4fa99f", [x + 2, 30], [x + 2, 21], [x + 6, 16], [x + 10, 21], [x + 10, 30]);
+    poly("#8fe6da", [x + 2, 29], [x + 2, 21], [x + 6, 16], [x + 6, 22]);
+  }
+}
+
 function drawGround(map) {
   const height = map.floor.length;
   const width = map.floor[0].length;
@@ -696,7 +765,7 @@ function drawGround(map) {
   }
   // Grass, ash and snow spread over the edges of barer ground: each of these
   // over the ones before it.
-  const spreads = "paezxviglf";
+  const spreads = "paezxvig3lf";
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const rank = spreads.indexOf(map.floor[y][x]);
@@ -704,7 +773,7 @@ function drawGround(map) {
       const { box } = pen(c, x * 32, y * 32);
       for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
         const edge = map.floor[y + dy]?.[x + dx];
-        if (!edge || !"gvilf".includes(edge) || spreads.indexOf(edge) <= rank) continue;
+        if (!edge || !"gvilf3".includes(edge) || spreads.indexOf(edge) <= rank) continue;
         for (let i = 0; i < 32; i += 2) {
           const deep = 1 + random(4);
           const color = FLOORS[edge][random(3)];
@@ -732,6 +801,10 @@ function drawGround(map) {
         drawCryptWall(pen(c, x * 32, y * 32), random, (dx, dy) => !"tu".includes(map.floor[y + dy]?.[x + dx] ?? "o"));
       } else if (object === "#") {
         const beside = (dx, dy) => map.objects[y + dy]?.[x + dx] === "#";
+        if (map.look === "elven") {
+          drawElvenWall(pen(c, x * 32, y * 32), beside);
+          continue;
+        }
         box("#8b8478", 0, 0, 32, 32);
         for (let i = 0; i < 7; i++) box(random(2) ? "#979081" : "#7d766a", random(28), random(30), 3, 1);
         box("#b8b0a0", 0, 0, 32, beside(0, -1) ? 0 : 2);
@@ -779,7 +852,7 @@ function drawMinimap(map, scale) {
   map.floor.forEach((row, y) =>
     [...row].forEach((kind, x) => {
       const object = map.objects[y][x];
-      c.fillStyle = kind === "o" ? "#0b0a08" : "#^_".includes(object) ? "#fff3da" : object === "T" || object === "W" ? "#2c5a20" : object === "d" ? "#2a211b" : object === "=" ? "#6b4524" : FLOORS[kind][0];
+      c.fillStyle = kind === "o" ? "#0b0a08" : "#^_".includes(object) ? "#fff3da" : object === "k" ? "#3f8f78" : object === "s" ? "#c6fbf2" : object === "T" || object === "W" ? "#2c5a20" : object === "d" ? "#2a211b" : object === "=" ? "#6b4524" : FLOORS[kind][0];
       c.fillRect(x * scale, y * scale, scale, scale);
     }),
   );
@@ -824,8 +897,34 @@ const ROOFS = {
   "Alchemist's hut": { color: "#3f8a5c", top: "chimney" },
   "Black Knight outpost": { color: "#2f2f38", top: "swords" },
   "Map room": { color: "#4a7f86", top: "eye" },
+  "Tower of Voices": { color: "#4f9f86", top: "crystal" },
+  "Trahaearn mine": { color: "#6d7a78", rock: true },
+  "Trahaearn forge": { color: "#4d7f7a", top: "chimney" },
+  "Hefin cathedral": { color: "#58b0a4", top: "crystal" },
+  "Crwys lodge": { color: "#5f9a4a" },
+  "Elven kitchen": { color: "#4a9a72", top: "chimney" },
+  "Grand Library": { color: "#3f8f8a", top: "eye" },
+  "Meilyr garden": { color: "#9fd6c8", glass: true },
+  "Meilyr apothecary": { color: "#3f8a5c", top: "chimney" },
+  "Iorwerth armoury": { color: "#8c4a52", top: "swords" },
+  "Iorwerth barracks": { color: "#7a4450" },
+  "Elven market": { color: "#69a856", top: "coin" },
+  "Ithell pottery": { color: "#7f9fc4" },
+  "Iorwerth dungeon": { color: "#4b4550", rock: true },
+  "Healer's house": { color: "#d8e4de", top: "red cross" },
+  "Cadarn magic hall": { color: "#5a62b0", top: "star" },
+  "Ithell workshop": { color: "#6f8fb8" },
+  "Amlodd shrine": { color: "#7a62b0", top: "rune" },
+  "Iorwerth guardhouse": { color: "#7f404c", top: "swords" },
 };
 const ROOF_TOPS = {
+  crystal({ oval, poly }) {
+    oval("#b8fff440", -24, -24, 48, 46);
+    poly("#2f857c", [0, -20], [12, -5], [8, 15], [-8, 15], [-12, -5]);
+    poly("#6fd6ca", [0, -18], [-10, -5], [-7, 13], [0, 14]);
+    poly("#c6fbf2", [-1, -14], [-7, -4], [-5, 8], [-2, 8]);
+    poly("#4fb3a8", [2, -14], [10, -4], [6, 13], [2, 13]);
+  },
   skull({ oval, box }) {
     oval("#8b7f68", -12, -13, 26, 23);
     oval("#f0ead8", -12, -14, 24, 22);

@@ -584,7 +584,7 @@ def test_dancing_stays_on_open_tiles():
         lobby.tick()
         assert (a.tile, b.tile) == (((2, 1), (1, 1)) if i % 2 == 0 else ((1, 1), (2, 1)))  # Swapping places
     # Anywhere on the real maps, tight corners included
-    for m in game.MAPS[:2]:
+    for m in [m for m in game.MAPS if not m.barrows]:
         lobby = Lobby("TEST", m)
         a, b = lobby.join("A"), lobby.join("B")
         random.seed(3)
@@ -1308,7 +1308,7 @@ def with_dragon(count=5, imposters=(0,), at=(41, 37), kind="kbd"):
     return lobby, players
 
 
-@pytest.mark.parametrize("game_map", game.MAPS[:2])
+@pytest.mark.parametrize("game_map", [m for m in game.MAPS if not m.barrows])
 def test_the_dragon_lands_where_everyone_can_get_round_it(game_map):
     everywhere = set(game_map._anywhere())
     used = {s for spots in game_map.stations.values() for s in spots} | set(game_map.pools) | {game_map.bell}
