@@ -639,12 +639,14 @@ function soundsFor(before, state, id) {
     };
     for (const kind of new Set(swung.map(soundOf))) from(kind, "blow", swung.filter((p) => soundOf(p) === kind).map((p) => [p.x, p.y]));
   }
-  if (phase === "play" && before.phase === "play") {
+  if (before.phase === "play" && (phase === "play" || (phase === "over" && state.final.length))) {
     if (was.alive && !you.alive) heard.push("death");
     else {
       const fallen = state.bodies.filter((b) => before.players.some((p) => p.id === b.id && !p.ghost) && !before.bodies.some((o) => o.id === b.id));
       if (fallen.length) from("kill", "kill", fallen.map((b) => [b.x, b.y]));
     }
+  }
+  if (phase === "play" && before.phase === "play") {
     const [now, then] = [state.sabotage, before.sabotage];
     if (now && !then) heard.push(now.kind === "dragon" ? "roar" : "lights");
     else if (now && now.left.length < then.left.length) {

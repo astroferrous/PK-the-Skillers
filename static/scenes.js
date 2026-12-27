@@ -3,9 +3,10 @@
 
 // Someone dying, after Old School: the last hit empties their health bar, they
 // sink to their knees, keel over and lie there, then the gravestone comes up.
-// left and top are where the gravestone goes, in screen pixels.
+// left and top are where the gravestone goes, in screen pixels. hit: what to
+// show on them, if anything. Before t is 0 they are still standing.
 const DEATH_LENGTH = 2.2;
-function drawDeath(c, sprite, left, top, scale, t) {
+function drawDeath(c, sprite, left, top, scale, t, hit = 99) {
   const between = (from, to) => Math.max(0, Math.min(1, (t - from) / (to - from)));
   const box = (color, x, y, w, h) => {
     c.fillStyle = color;
@@ -18,7 +19,7 @@ function drawDeath(c, sprite, left, top, scale, t) {
   if (t < 1.7) {
     // The body, whose legs fold up under it as they kneel
     const legs = Math.round(kneel * 10) / 2;
-    const flinch = t < 0.3 ? (Math.floor(t * 20) % 2 ? 1 : -1) : 0;
+    const flinch = t >= 0 && t < 0.3 ? (Math.floor(t * 20) % 2 ? 1 : -1) : 0;
     box("#0005", 3 - fall * 4, 21.5, 10 + fall * 10, 2);
     box("#0005", 4 - fall * 4, 21, 8 + fall * 10, 3);
     c.save();
@@ -40,7 +41,7 @@ function drawDeath(c, sprite, left, top, scale, t) {
   }
 
   // The health bar, and the red hitsplat
-  if (t < 1.2) {
+  if (hit !== null && t < 1.2) {
     const health = 1 - between(0.05, 0.25);
     box("#000", -0.5, -4.5, 17, 3);
     box("#c0231a", 0, -4, 16, 2);
@@ -50,14 +51,14 @@ function drawDeath(c, sprite, left, top, scale, t) {
       box("#7fe87f", 0, -4, 16 * health, 0.5);
     }
   }
-  if (t < 0.75) {
+  if (hit !== null && t >= 0 && t < 0.75) {
     const splat = [[6, 1], [4, 3], [5, 4], [3, 6], [2, 7], [3, 8], [2, 9], [4, 10], [3, 11], [5, 12], [6, 13]];
     splat.forEach(([inset], i) => box("#5a0d08", inset, 7 + i, 16 - inset * 2, 1));
     splat.slice(1, -1).forEach(([inset], i) => box(i < 3 ? "#dd3a2e" : "#c0231a", inset + 1, 8 + i, 14 - inset * 2, 1));
     c.fillStyle = "#fff";
     c.font = 8 * scale + "px RS, sans-serif";
     c.textAlign = "center";
-    c.fillText("99", left + 8 * scale, top + 15.5 * scale);
+    c.fillText(hit, left + 8 * scale, top + 15.5 * scale);
   }
 }
 

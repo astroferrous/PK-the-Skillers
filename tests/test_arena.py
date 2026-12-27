@@ -388,3 +388,57 @@ def test_the_host_sets_the_health_and_sharks():
     me.health = 60
     lobby.arena.eat(a)
     assert (me.health, me.sharks) == (80, 1)
+
+
+def test_everyone_sees_the_last_kill_and_only_that_one():
+    lobby, (a, b, c, d) = lobby_of(4)
+    b.team = d.team = 2
+    a.team = c.team = 1
+    fallen = lobby.arena.fighters
+    lobby.fall(b)
+    fallen[b.id].health = 0
+    lobby.tick()
+    assert lobby.phase == "play" and lobby.state_for(a)["final"] == []
+    fallen[d.id].health = 1
+    d.away = 99
+    face(a, d)
+    lobby.arena.attack(a, d.id)
+    for _ in range(80):
+        if lobby.phase == "over":
+            break
+        lobby.tick()
+    for p in (a, b, c, d):
+        state = lobby.state_for(p)
+        assert state["phase"] == "over" and state["final"] == [d.id]
+        assert d.id in {body["id"] for body in state["bodies"]}
+        assert state["arena"]["health"][d.id] == 0  # For the bar over them
+        assert any(spec["target"] == d.id for spec in state["specs"])  # The blow that did it
+
+
+def test_the_last_kill_is_shown_in_a_game_with_a_pker():
+    lobby = Lobby("TEST", game.MAPS[0])
+    pker, *others = [lobby.join(name) for name in "ABCD"]
+    lobby.start(pker)
+    for p in lobby.players.values():
+        p.imposter = p is pker
+    pker.kill_wait = 0
+    first, last = others[:2]
+    for victim in (first, last):
+        assert lobby.state_for(others[2])["final"] == []
+        victim.x, victim.y = pker.tile
+        pker.kill_wait = 0
+        lobby.kill(pker, victim.id)
+        lobby.tick_count += 1
+    assert lobby.phase == "over"
+    for p in lobby.players.values():
+        assert lobby.state_for(p)["final"] == [last.id]
+
+
+def test_group_content_stays_for_its_last_blow():
+    lobby = Lobby("TEST", game.MAPS[0])
+    a = lobby.join("A")
+    lobby.practise(a, "kbd")
+    lobby._finish("imposters", "")
+    assert lobby.boss is None and lobby.state_for(a)["boss"]["kind"] == "kbd"
+    lobby.tick_count += game.LAST_LOOK
+    assert lobby.state_for(a)["boss"] is None

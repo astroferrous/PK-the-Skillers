@@ -498,6 +498,9 @@ SPECS = {
 SPEC_REACH = {"shadow": 8, "twistedbow": 10, "bowfa": 10, "blowpipe": 7, "trident": 8}  # In tiles. The others are for up close.
 
 
+LAST_LOOK = 7  # Ticks that a boss is still shown for once the game is over
+
+
 @dataclass
 class Body:
     id: int  # The player who died
@@ -506,6 +509,7 @@ class Body:
     y: int
     killer: int | None = None  # Never sent to anyone
     boss: bool = False  # Killed by Jad, which everyone knows, so there is nothing to report
+    at: int = 0  # The tick it happened
 
 
 def apart(a, b):
@@ -592,6 +596,8 @@ class Lobby:
         self.teleblock_left = 0
         self.earned = {}  # Player's name: what they have unlocked, for when the game ends
         self.boss = None  # From boss.py, while it is here
+        self.last_boss = None  # The one that was here as the game ended
+        self.ended_at = 0  # The tick it did
         self.boss_came = False
         self.boss_slain = False
         self.bodies = []
@@ -983,6 +989,7 @@ class Lobby:
         """winner: "adventurers", "imposters", in a race someone's id, or in the arena "team1", "team2" or "draw"."""
         self.winner, self.win_reason = winner, reason
         self.phase = "over"
+        self.ended_at, self.last_boss = self.tick_count, self.boss
         self.boss = None
         self._end_sabotage()
         self._end_teleblock()
@@ -1152,7 +1159,7 @@ class Lobby:
         player.known_dead = True
         self._stand_still(player)
         player.frozen = 0
-        self.bodies.append(Body(player.id, player.name, player.x, player.y, boss=True))
+        self.bodies.append(Body(player.id, player.name, player.x, player.y, boss=True, at=self.tick_count))
 
     def _tick_specs(self):
         self.specs = [spec for spec in self.specs if self.tick_count - spec.at < SPEC_LENGTH]
@@ -1301,7 +1308,7 @@ class Lobby:
         if self.hunt:
             victim.prayer = None
             self.hunt.runners[victim.id].foe = None
-        self.bodies.append(Body(victim.id, victim.name, *victim.tile, killer=player.id))
+        self.bodies.append(Body(victim.id, victim.name, *victim.tile, killer=player.id, at=self.tick_count))
         player.stats["kills"] += 1
         self._achieve(player, "kills")
         self._find_clue(player, f"on {victim.name}")
@@ -1676,7 +1683,7 @@ class Lobby:
         player.frozen = 0
         player.visitor = player.prayer = None
         self._stand_still(player)
-        self.bodies.append(Body(player.id, player.name, *player.tile, boss=True))
+        self.bodies.append(Body(player.id, player.name, *player.tile, boss=True, at=self.tick_count))
         self._announce(f"{player.name} was killed by {boss.NAMES[it.kind]}!")
 
     def _tick_zulrah(self, near):
@@ -2234,6 +2241,8 @@ class Lobby:
                 for b in self.bodies
                 if not closed and (sees_all or (b.x, b.y) in sight)
             ],
+            # Whoever's death ended it, for everyone to see before the end scene
+            "final": [b.id for b in self.bodies if b.at == self.ended_at] if self.phase == "over" else [],
             "casts": [
                 {"id": cast.id, "x": cast.x, "y": cast.y, "splash": cast.splash}
                 for cast in self.casts
@@ -2329,6 +2338,8 @@ class Lobby:
     def _boss_view(self, player, sight):
         """Everyone hears where it is and how it is doing, but only sees the fight from near it."""
         it = self.boss
+        if self.phase == "over" and self.tick_count - self.ended_at < LAST_LOOK:
+            it = self.last_boss  # It does not vanish while its last blow is shown.
         if not it:
             return None
         seen = sight is None or not it.tiles.isdisjoint(sight)

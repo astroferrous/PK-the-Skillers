@@ -292,7 +292,7 @@ class Arena:
         return {
             "full": self.full,
             "seconds": -(-self.left * 6 // 10),
-            "health": {p.id: self.fighters[p.id].health for p in self.lobby.players.values() if self.of(p)},
+            "health": {p.id: self.fighters[p.id].health for p in self.lobby.players.values() if p.id in self.fighters},
             "you": {
                 "health": fighter.health,
                 "sharks": fighter.sharks,

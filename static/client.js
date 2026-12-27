@@ -739,13 +739,18 @@ function receive(state) {
     game.players.clear();
   }
   const mine = state.players.find((p) => p.id === game.id);
-  if (!game.area || !inPart(game.area, mine.x, mine.y)) {
-    Object.assign(game, { area: partOf(game.map, mine.x, mine.y), world: null });
+  // What they fought with stays in their hands until the last kill has been shown.
+  const ended = state.phase === "over";
+  if (ended && game.state?.phase !== "over") game.lastGear = new Map(game.state?.roster.map((r) => [r.id, r.gear]));
+  const lingering = ended && (game.state?.phase === "play" || holding(now));
+  const middle = holding(now) && ended ? game.lastKill : mine;
+  if (!game.area || !inPart(game.area, middle.x, middle.y)) {
+    Object.assign(game, { area: partOf(game.map, middle.x, middle.y), world: null });
     if (!$("world").hidden) showWorld(false);
   }
   for (const entry of state.roster) {
     entry.worn = entry.outfit; // Without gear, as picked from the wardrobe
-    entry.outfit = dress(entry.outfit, entry.gear);
+    entry.outfit = dress(entry.outfit, (lingering && game.lastGear.get(entry.id)) || entry.gear);
     if (entry.id === game.id && JSON.stringify(entry.gear) !== JSON.stringify(saved("gear"))) save("gear", entry.gear);
   }
   const seen = new Set();
@@ -786,6 +791,7 @@ function receive(state) {
     if (seenAlive && !before.bodies.some((b) => b.id === id)) game.deaths.set(id, now);
   }
   if (!state.bodies.length) game.deaths.clear();
+  if (ended && before.phase === "play") for (const id of state.final) game.deaths.set(id, now);
   for (const { id, x, y, splash } of state.casts) {
     if (splash && !before.casts.some((c) => c.id === id)) game.splashes.push({ x, y, at: now });
   }
@@ -797,6 +803,7 @@ function receive(state) {
   followBoss(state, before, now);
   followRace(state, before, now);
   followArena(state, before, now);
+  holdScene(state, before, now);
   if (state.progress) {
     keepProgress(state.progress);
     if ($("skills").open) listSkills();
@@ -839,7 +846,7 @@ function receive(state) {
   showVault(state);
   showMeeting(state);
   showBanner(state, before);
-  showScene(state, before);
+  showScene(state);
   showChat(state);
   playSounds(before, state);
   // Something else needs you.
@@ -2161,6 +2168,10 @@ function showChoice(canVote) {
 
 function showBanner(state, before) {
   const { phase, you, winner, winReason, roster, host, summary } = state;
+  if (holding(performance.now())) {
+    $("banner").hidden = true;
+    return;
+  }
   $("summary").hidden = phase !== "over";
   $("banner").classList.toggle("wide", phase === "over");
   $("banner").querySelector(".fold").hidden = phase !== "over";
@@ -2273,12 +2284,41 @@ function showSummary({ seconds, players, boss, hunt }, roster) {
   $("summary-table").replaceChildren(head, ...rows);
 }
 
+// When someone's death ends the game, everyone gets to see all of it first,
+// wherever they were. holding: whether that is still going on.
+const LAST_PAUSE = 400;
+const holding = (now) => now < (game?.curtain ?? 0);
+function holdScene({ phase, final, bodies }, before, now) {
+  if (phase !== "over") Object.assign(game, { curtain: 0, lastKill: null, due: false });
+  if (phase !== "over" || before.phase === "over") return;
+  game.due = true; // The scene has yet to be shown.
+  const mine = game.state.players.find((p) => p.id === game.id);
+  const far = (b) => Math.hypot(b.x - mine.x, b.y - mine.y);
+  const fallen = before.phase === "play" ? bodies.filter((b) => final.includes(b.id)).sort((a, b) => far(a) - far(b)) : [];
+  if (!fallen.length) return;
+  game.lastKill = fallen[0];
+  if (!inPart(game.area, fallen[0].x, fallen[0].y)) Object.assign(game, { area: partOf(game.map, fallen[0].x, fallen[0].y), world: null });
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const length = Math.max(...fallen.map(({ id }) => game.deaths.get(id))) - now + (still ? 800 : DEATH_LENGTH * 1000) + LAST_PAUSE;
+  game.curtain = now + length;
+  const { state } = game;
+  const ours = game;
+  setTimeout(() => {
+    if (game !== ours || game.state.phase !== "over") return;
+    game.curtain = 0;
+    showBanner(game.state, state);
+    showScene(game.state);
+  }, length);
+}
+
 const VICTORY_LENGTH = 8000;
 const UNSKIPPABLE = 5000; // How much of it everyone has to watch
 const canSkip = () => Boolean(game?.victory) && performance.now() - game.victory.start >= UNSKIPPABLE;
-function showScene({ scene, phase, winner, winReason, roster }, before) {
+function showScene({ scene, phase, winner, winReason, roster }) {
   const now = performance.now();
-  if (phase === "over" && before.phase !== "over" && winner !== "draw") {
+  if (holding(now)) return;
+  if (phase === "over" && game.due && winner !== "draw") {
+    game.due = false;
     const team = String(winner).startsWith("team") && Number(winner.at(-1));
     const outfits = (imposter) => roster.filter((r) => !r.watching && (team ? !imposter && r.team === team : Boolean(r.imposter) === imposter)).map((r) => r.outfit);
     const pk = winner === "imposters";
@@ -2849,6 +2889,8 @@ function draw(now) {
   const c = view.getContext("2d");
   c.imageSmoothingEnabled = false;
 
+  // Nobody is a ghost before they have finished dying, where that can be seen.
+  const dies = ({ id, ghost }) => ghost && (game.state.arena || holding(now)) && now - (game.deaths.get(id) ?? -Infinity) < DEATH_LENGTH * 1000;
   const people = [...game.players.values()].map((player) => ({ player, ...position(player, now) }));
   const me = people.find((p) => p.player.id === game.id);
 
@@ -2861,11 +2903,13 @@ function draw(now) {
   zoom = Math.max(Math.ceil(normal / 2) - normal, Math.min(normal + 1, zoom));
   const scale = (normal + zoom) * FINE;
   // The camera glides after you, so the ground does not jerk under the mouse.
+  // The kill that ends the game is shown to everyone.
   const eye = game.eye;
-  if (!eye || Math.hypot(me.x - eye.x, me.y - eye.y) > 5) game.eye = { x: me.x, y: me.y, at: now };
+  const focus = holding(now) ? game.lastKill : me;
+  if (!eye || Math.hypot(focus.x - eye.x, focus.y - eye.y) > (focus === me ? 5 : 10)) game.eye = { x: focus.x, y: focus.y, at: now };
   else {
     const catchUp = 1 - Math.exp(-Math.max(0, now - eye.at) / 140);
-    game.eye = { x: eye.x + (me.x - eye.x) * catchUp, y: eye.y + (me.y - eye.y) * catchUp, at: now };
+    game.eye = { x: eye.x + (focus.x - eye.x) * catchUp, y: eye.y + (focus.y - eye.y) * catchUp, at: now };
   }
   const { area } = game;
   const follow = (tile, screen, first, tiles) => {
@@ -2927,7 +2971,7 @@ function draw(now) {
   const fade = Math.min(1, (now - (game.drawnAt ?? 0)) / 180);
   game.drawnAt = now;
   for (const b of game.buildings) {
-    const off = !game.state.settings.roofs || within(b, Math.round(me.x), Math.round(me.y));
+    const off = !game.state.settings.roofs || within(b, Math.round(focus.x), Math.round(focus.y));
     b.shown = off ? Math.max(0, b.shown - fade) : Math.min(1, b.shown + fade);
   }
   // The energy pools glow and bubble while there is something in them for you.
@@ -2962,10 +3006,10 @@ function draw(now) {
     ...game.state.bodies.map(({ id, x, y }) => {
       const age = (now - game.deaths.get(id)) / 1000;
       const outfit = age < DEATH_LENGTH && !still && game.state.roster.find((r) => r.id === id)?.outfit;
-      const dying = (outfit || outfit === 0) && { sprite: spriteOf(outfit), age: Math.max(0, age) };
+      const dying = (outfit || outfit === 0) && { sprite: spriteOf(outfit, age < 0 ? game.players.get(id)?.dir : undefined), age };
       return { x, y: y - 0.01, sprite: tallSprites.grave, dying };
     }),
-    ...people.map(({ x, y, moving, player }) => ({
+    ...people.filter(({ player }) => still || !dies(player)).map(({ x, y, moving, player }) => ({
       x,
       y,
       depth: player.id === game.id ? onTop : y,
@@ -3030,7 +3074,7 @@ function draw(now) {
       continue;
     }
     if (dying) {
-      drawDeath(c, dying.sprite, left, top, scale, dying.age);
+      drawDeath(c, dying.sprite, left, top, scale, dying.age, game.state.arena ? null : 99);
       continue;
     }
     if (player || visitor) {
@@ -3126,7 +3170,7 @@ function draw(now) {
   }
   c.globalAlpha = 1;
 
-  if (fighting()) drawArena(c, people, { sx, sy, unit: scale / FINE, now });
+  if (fighting() || (game.state.arena && holding(now))) drawArena(c, people, { sx, sy, unit: scale / FINE, now });
 
   // Doors that a PKer has teleblocked
   for (const [x, y] of game.state.teleblock?.doors ?? []) {

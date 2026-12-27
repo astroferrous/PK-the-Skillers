@@ -22,7 +22,7 @@ function peopleAt(spot) {
     .sort((a, b) => b.y - a.y)
     .map(({ player }) => player);
 }
-const canFight = (player) => Boolean(fighting() && game.state.arena.you && player.id in game.state.arena.health && teamOf(player.id) !== teamOf(game.id));
+const canFight = (player) => Boolean(fighting() && game.state.arena.you && game.state.arena.health[player.id] > 0 && teamOf(player.id) !== teamOf(game.id));
 // Whoever a click would attack
 const foeAt = (spot) => (fighting() && game.state.arena.you ? peopleAt(spot).find(canFight) : undefined);
 
@@ -33,8 +33,8 @@ function attackPlayer(player, spot) {
 }
 
 // New blows, to act out, and to show the hits once they land
-function followArena({ arena, phase, specs }, before, now) {
-  if (!arena || phase !== "play") {
+function followArena({ arena, phase, specs, bodies }, before, now) {
+  if (!arena || !["play", "over"].includes(phase)) {
     game.blows = [];
     return;
   }
@@ -58,6 +58,11 @@ function followArena({ arena, phase, specs }, before, now) {
       game.blows.push({ target, amount, best: best[i], at: now + (still ? 0 : wait), i, of: hits.length });
     });
   }
+  // Nobody falls before the blow that beat them has landed.
+  for (const { id } of bodies) {
+    if (before.bodies.some((b) => b.id === id)) continue;
+    game.deaths.set(id, Math.max(now, ...game.blows.filter((b) => b.target === id).map((b) => b.at)));
+  }
 }
 
 // Health over everyone, and the hits
@@ -67,6 +72,7 @@ function drawArena(c, people, { sx, sy, unit, now }) {
     if (!(player.id in health)) continue;
     // What has yet to land does not count yet.
     const coming = game.blows.filter((b) => b.target === player.id && b.at > now).reduce((sum, b) => sum + b.amount, 0);
+    if (!health[player.id] && !coming && !(now - game.deaths.get(player.id) < 1000)) continue; // Long gone
     drawHealthBar(c, (100 * Math.min(full, health[player.id] + coming)) / full, sx((x + 0.5) * TILE), sy(y * TILE - 12), unit);
   }
   for (const { target, amount, best, at, i, of } of game.blows) {
