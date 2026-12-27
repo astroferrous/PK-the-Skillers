@@ -229,19 +229,26 @@ def test_you_can_only_attack_the_other_team():
     assert fighter(lobby, a).target is None
 
 
-def test_you_can_only_swap_to_what_you_have_unlocked():
+def test_everyone_has_every_weapon_but_only_for_the_fight():
     lobby, (a, b) = lobby_of(2, start=False)
     a.skills = game.progress.none()
-    a.skills[game.progress.WINS + game.progress.STATS.index("kills")] = 1  # The whip and scimitar
     a.gear["shield"] = "defender"
     lobby.start(a)
-    assert fighter(lobby, a).weapons == ["scimitar", "whip"]
-    for bad in ("scythe", "defender", 3, [], {}):
+    assert {w["item"] for w in lobby.state_for(a)["arena"]["you"]["weapons"]} == set(arena.WEAPONS)
+    for bad in ("nothing", "defender", 3, [], {}):
         lobby.arena.swap(a, bad)
         assert a.gear["weapon"] is None
     lobby.arena.swap(a, "whip")
     assert a.gear["weapon"] == "whip" and a.gear["shield"] == "defender"
-    assert [w["style"] for w in lobby.state_for(a)["arena"]["you"]["weapons"]] == ["melee", "melee"]
+    for item in arena.WEAPONS:
+        lobby.arena.swap(a, item)
+        assert a.gear["weapon"] == item
+    lobby._finish("team1", "")
+    assert a.gear["weapon"] is None and a.skills == game.progress.none()
+    lobby.play_again(a)
+    a.at_bank = True
+    with pytest.raises(GameError):
+        lobby.wield(a, "weapon", "scythe")
 
 
 def test_a_shield_goes_away_for_two_hands_and_gear_comes_back_after():

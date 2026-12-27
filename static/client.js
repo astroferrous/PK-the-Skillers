@@ -1144,7 +1144,7 @@ const PICKS = [
   { label: "Prifddinas", settings: { map: 3 }, note: "The same game, in the crystal city of the elves." },
   { label: "Barrows", settings: { map: 2, barrows: 1 }, note: "Follow your route of brothers, with PKers about." },
   { label: "Barrows Race", settings: { map: 2, barrows: 0 }, note: "Everyone for themselves: first to open the chest wins." },
-  { label: "PvP Arena", settings: { map: 4 }, note: "Two teams fight with the weapons they have unlocked." },
+  { label: "PvP Arena", settings: { map: 4 }, note: "Two teams fight, and everyone has every weapon." },
 ];
 $("map-list").append(
   ...PICKS.map(({ label, settings }) => {

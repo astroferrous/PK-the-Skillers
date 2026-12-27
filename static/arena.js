@@ -154,7 +154,6 @@ function showArena({ arena, phase, you, roster }) {
           button.addEventListener("click", () => send({ type: "swap", item }));
           row.append(button);
         }
-        if (!all.length) row.append("None yet");
         group.append(title, row);
         return group;
       }),

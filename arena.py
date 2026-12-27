@@ -1,4 +1,4 @@
-"""The PvP arena: two teams fight with the weapons they have unlocked, until only one is left."""
+"""The PvP arena: two teams fight with any weapon they like, until only one is left."""
 
 import random
 from dataclasses import dataclass, field
@@ -50,14 +50,11 @@ WEAPONS = {
     "blowpipe": Weapon("ranged", 2, 10, FAR),
 }
 NO_SPECIAL = {None, "greataxe", "pickaxe"}
-# Bots have nothing unlocked, so they are lent one of each style, and none of the best.
-LENT = (("dds", "scimitar", "whip", "voidwaker"), ("staff", "trident"), ("blowpipe", "bowfa"))
 
 
 @dataclass
 class Fighter:
     gear: dict  # What they came with, which they get back
-    weapons: list
     health: int
     sharks: int
     special: float = SPECIAL_FULL
@@ -97,12 +94,9 @@ class Arena:
         self.fighters = {}
         spots = {team: random.sample(self.lobby.map.arena[team - 1], len(self.lobby.map.arena[team - 1])) for team in TEAMS}
         for p in everyone:
-            weapons = [w for w in WEAPONS if progress.may_wield(p.skills, "weapon", w)]
+            self.fighters[p.id] = Fighter(dict(p.gear), self.full, self.lobby.settings["sharks"])
             if p.bot:
-                weapons = [random.choice(some) for some in LENT]
-            self.fighters[p.id] = Fighter(dict(p.gear), weapons, self.full, self.lobby.settings["sharks"])
-            if p.bot:
-                self.swap(p, random.choice(weapons))
+                self.swap(p, random.choice(list(WEAPONS)))
             p.x, p.y = spots[p.team].pop()
             p.swing_wait = 0
 
@@ -132,9 +126,9 @@ class Arena:
             self.fighters[player.id].target = None
 
     def swap(self, player, item):
-        """Another weapon, or None for bare hands. A shield goes away for two hands, and comes back."""
+        """Another weapon, unlocked or not, or None for bare hands. A shield goes away for two hands, and comes back."""
         fighter = self.fighters.get(player.id)
-        if not fighter or not player.alive or not (item is None or (type(item) is str and item in fighter.weapons)):
+        if not fighter or not player.alive or not (item is None or (type(item) is str and item in WEAPONS)):
             return
         two = progress.ITEMS.get(item, {}).get("twoHanded")
         player.gear = {**player.gear, "weapon": item, "shield": None if two else fighter.gear["shield"]}
@@ -281,7 +275,7 @@ class Arena:
             target = min(foes, key=lambda p: far(p) + self.fighters[p.id].health / 25 + random.random() * 4)
             self.attack(bot, target.id)
         if random.random() < 0.06 or (self.weapon(bot).style == "melee" and far(target) > 6 and random.random() < 0.3):
-            self.swap(bot, random.choice(me.weapons[1:] if far(target) > 4 else me.weapons))
+            self.swap(bot, random.choice([w for w in WEAPONS if far(target) <= 4 or WEAPONS[w].reach > SHORT]))
         if me.special >= SPECIAL_COST and not me.armed and random.random() < 0.15:
             self.ready_special(bot, True)
 
@@ -301,7 +295,7 @@ class Arena:
                 "armed": fighter.armed,
                 "canSpecial": player.gear["weapon"] not in NO_SPECIAL,
                 "target": fighter.target,
-                "weapons": [{"item": item, "style": WEAPONS[item].style} for item in fighter.weapons],
+                "weapons": [{"item": item, "style": WEAPONS[item].style} for item in WEAPONS],
             }
             if fighter
             else None,
