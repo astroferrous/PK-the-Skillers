@@ -62,7 +62,7 @@ const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "band
 // Everything drawBody needs to know, for either kind of outfit
 function styleOf(outfit) {
   if (outfit.base !== undefined) {
-    const { base, weapon, shield, headgear, cape } = outfit; // See dress in gear.js.
+    const { base, weapon, shield, headgear, robes, cape } = outfit; // See dress in gear.js.
     const style = styleOf(base);
     if (headgear) {
       const { hat, main, trim, full, beast, glow } = GEAR[headgear];
@@ -70,6 +70,7 @@ function styleOf(outfit) {
       if (full) Object.assign(style, { hairStyle: "Bald", jaw: "Clean-shaven", glasses: false, monocle: false });
       if (["Spiky", "Mohawk", "Topknot", "Big", "Tuft"].includes(style.hairStyle)) style.hairStyle = "Short";
     }
+    if (robes) Object.assign(style, { sleeve: undefined, cuff: undefined, belt: undefined, collar: undefined, ruff: undefined }, GEAR[robes].robes);
     return { ...style, weapon, shield, cape: CAPE_NAMES[cape] ?? style.cape };
   }
   if (outfit >= OUTFITS.length) {
@@ -362,7 +363,31 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     dir = "right";
   }
   c.translate(ROOM_LEFT, ROOM_TOP);
-  const tools = pen(c);
+  // Sheer robes make everything below the neck see-through. That is drawn on a veil
+  // of its own, in one piece, and laid over whatever is behind it.
+  const veil = s.sheer ? newCanvas(canvas.width, canvas.height).getContext("2d") : null;
+  veil?.setTransform(c.getTransform());
+  let on = c;
+  const shift = (x, y) => (c.translate(x, y), veil?.translate(x, y));
+  const tools = pen(veil ? { set fillStyle(color) { on.fillStyle = color; }, fillRect: (...area) => on.fillRect(...area) } : c);
+  const solidly = (draw) => {
+    const was = on;
+    on = c;
+    draw();
+    on = was;
+  };
+  const held = []; // What goes in front of the veil
+  const layVeil = () => {
+    if (!veil) return;
+    for (const one of [c, veil]) one.save(), one.resetTransform();
+    outline(veil.canvas);
+    c.globalAlpha = s.sheer;
+    c.drawImage(veil.canvas, 0, 0);
+    veil.clearRect(0, 0, canvas.width, canvas.height);
+    for (const one of [c, veil]) one.restore();
+    on = c;
+    for (const draw of held.splice(0)) draw();
+  };
   const { box, round, poly, line, oval } = tools;
   const side = dir === "right";
   const front = dir === "down";
@@ -372,7 +397,8 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   const [dark, light] = [shade(main, 0.68), shade(main, 1.22)];
   const [legDark, legLight] = [shade(leg, 0.68), shade(leg, 1.25)];
   const [skinDark, skinLight] = [shade(skin, 0.78), shade(skin, 1.1)];
-  const shoe = s.feet === "Bare" ? skin : s.shoe;
+  const flesh = veil ? main : skin; // Below the neck
+  const shoe = veil ? main : s.feet === "Bare" ? skin : s.shoe;
   const gown = s.legs === "Skirt" || s.legs === "Robe";
 
   // You rise as one leg passes the other, twice a stride.
@@ -413,7 +439,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   // ----- Legs and feet: 0 is the near or left one, 1 the other -----
   const legColor = (tone) => (q) => {
     if (s.feet === "Boots" && q > 0.55) return shade(shoe, (q < 0.66 ? 1.35 : 1) * tone);
-    if (gown || (s.legs === "Shorts" && q > 0.5)) return shade(skin, tone);
+    if (gown || (s.legs === "Shorts" && q > 0.5)) return shade(flesh, tone);
     if (s.legs === "Shorts" && q > 0.4) return shade(leg, 0.7 * tone);
     if (s.legs === "Loincloth") return shade(q > 0.12 ? skin : leg, tone);
     if (s.legs === "Striped" && Math.floor(q * 11) % 3 === 2) return shade(leg, 0.66 * tone);
@@ -480,7 +506,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     if (s.hands === "Long gloves" && q > 0.42) return shade(s.glove ?? s.shoe, (q < 0.5 ? 1.35 : 1) * tone);
     if (s.hands === "Bracers" && q > 0.48 && q < 0.76) return shade(s.bracer ?? "#a3a3b0", (q < 0.56 ? 1.25 : q > 0.69 ? 0.66 : 1) * tone);
     const sleeve = s.sleeve ?? { "Short sleeves": 0.4, Bare: 0 }[s.arms] ?? 0.76;
-    if (q >= sleeve) return shade(skin, tone);
+    if (q >= sleeve) return shade(flesh, tone);
     if (s.cuff && q > sleeve - 0.2) return shade(s.cuff, tone);
     if (q > sleeve - 0.08) return shade(main, 0.58 * tone);
     if (s.arms === "Striped" && Math.floor(q * 14) % 3 === 2) return shade(trim, tone);
@@ -503,6 +529,12 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     const across = (x) => (right ? 32 - x : x);
     const hand = [across(9.5 + sway + down * Math.sin(turn)), y];
     return i === right ? [[across(5.5), 19 + bob], [across(3.5), 26 + bob], hand] : [[across(26.5), 19 + bob], [across(27.5), 27 + bob], hand];
+  };
+  // What they hold is as solid as ever: behind the veil in the far hand, and in front of it in the near one.
+  const carry = (i, draw) => {
+    if (!veil) draw();
+    else if (armBehind(i)) solidly(draw);
+    else held.push(draw);
   };
   const drawArm = (i) => {
     const forward = still ? 0 : -feet[i].forward;
@@ -531,6 +563,16 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     }
     if (gripped) [shoulder, elbow, hand] = gripArm(i);
     limb([shoulder, elbow, hand], 5, armColor(tone));
+    if (veil) {
+      // The sleeve opens out wide, and is dark inside.
+      const length = Math.hypot(hand[0] - elbow[0], hand[1] - elbow[1]) || 1;
+      const [dx, dy] = [(hand[0] - elbow[0]) / length, (hand[1] - elbow[1]) / length];
+      const at = (along, across) => [elbow[0] + dx * along - dy * across, elbow[1] + dy * along + dx * across];
+      const end = length * 0.72;
+      poly(shade(main, 0.92 * tone), at(-2, 2.5), at(end, 4.5), at(end, -4.5), at(-2, -2.5));
+      line(shade(main, 1.2 * tone), ...at(0, 1.5), ...at(end - 1, 3));
+      poly(shade(main, 0.3 * tone), at(end - 0.5, 4.5), at(end + 1.5, 3), at(end + 1.5, -3), at(end - 0.5, -4.5));
+    }
     if (s.arms === "Shoulder guards") {
       const metal = shade(s.guard ? s.guard : s.torso === "Platebody" ? main : "#a3a3b0", tone);
       const [x, y] = [Math.round(shoulder[0] - 3.5), Math.round(shoulder[1]) - 1];
@@ -542,11 +584,11 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     if (s.weapon && GEAR[s.weapon].pair) {
       const way = side || i ? 1 : -1;
       const angle = Math.atan2(way * (hand[0] - elbow[0]), elbow[1] - hand[1]);
-      drawWeapon(tools, s.weapon, hand[0], hand[1], way, (angle * 180) / Math.PI);
-    } else holding(i, hand);
+      carry(i, () => drawWeapon(tools, s.weapon, hand[0], hand[1], way, (angle * 180) / Math.PI));
+    } else carry(i, () => holding(i, hand));
   };
   // ----- Weapon in the right hand, and shield on the left arm -----
-  const fingers = (x, y) => round(s.hands.includes("loves") ? (s.glove ?? s.shoe) : skin, Math.round(x) - 2, Math.round(y) - 1, 4, 3, 1);
+  const fingers = (x, y) => round(s.hands.includes("loves") ? (s.glove ?? s.shoe) : flesh, Math.round(x) - 2, Math.round(y) - 1, 4, 3, 1);
   let weaponInFront = () => {};
   const holding = (i, [x, y], inFront = false) => {
     const tip = Math.round(y);
@@ -604,16 +646,17 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     box(cape.collar ?? cape.trim, 9, top - 2, 14, 2);
   };
   if (cape && front) drawCape();
+  if (veil) on = veil;
 
   for (const i of [0, 1]) if (armBehind(i)) drawArm(i);
   for (const i of [0, 1].sort((a, b) => behind(feet[b].forward, b) - behind(feet[a].forward, a))) drawLeg(i);
 
   if (gown) {
     const robe = s.legs === "Robe";
-    const [top, end] = [32 + bob, robe ? 45 : 41];
+    const [top, end] = [32 + bob, veil ? 44 : robe ? 45 : 41];
     const share = robe ? 1 : 0.6;
     const xs = feet.map(({ x }) => x * share);
-    const [from, to] = side ? [10 + Math.min(-2, Math.min(...xs) + 1), 22 + Math.max(2, Math.max(...xs) - 0.5)] : [robe ? 7 : 6, robe ? 25 : 26];
+    const [from, to] = side ? [10 + Math.min(-2, Math.min(...xs) + 1), 22 + Math.max(2, Math.max(...xs) - 0.5)] : veil ? [4, 28] : [robe ? 7 : 6, robe ? 25 : 26];
     const [l, r] = side ? [10, 22] : [8, 24];
     const sway = side || still ? 0 : Math.sin(step * 2 * Math.PI);
     poly(leg, [l, top], [r, top], [to + sway, end], [from + sway, end]);
@@ -622,11 +665,19 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     line(legLight, l + 1, top + 2, from + 2 + sway, end - 3);
     const wide = (y) => [l + ((from + sway - l) * (y - top)) / (end - top), r + ((to + sway - r) * (y - top)) / (end - top)];
     const [a, b] = wide(end - 1.5);
-    box(s.torso === "Trimmed" ? trim : legDark, a, end - 2, Math.round(b) - Math.round(a), 1);
+    if (veil) {
+      // A darker cloth hangs down over it.
+      const [l1, r1] = side ? [17, 21] : [10, 22];
+      const [l2, r2] = side ? [19, to - 1] : [9 + sway, 23 + sway];
+      const low = back ? 41 : 40;
+      poly(trim, [l1, top], [r1, top], [r2, low], [(l2 + r2) / 2, low - 1.5], [l2, low + 0.5]);
+      line(shade(trim, 0.75), r1 - 1, top + 2, r2 - 1, low - 2);
+      line(legLight, from + 1 + sway, end - 1, to - 5 + sway, end - 1);
+    } else box(s.torso === "Trimmed" ? trim : legDark, a, end - 2, Math.round(b) - Math.round(a), 1);
   }
 
   // Everything from here up moves with the body.
-  c.translate(lean, bob);
+  shift(lean, bob);
 
   // ----- Torso -----
   const left = side ? 10 : 8;
@@ -718,6 +769,17 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       box(trim, 12, 32, 8, 9);
       box(shade(trim, 0.75), 18, 32, 2, 9);
     }
+  } else if (s.torso === "Ghostly") {
+    // A darker panel down the front and back, and a sash
+    if (side) box(trim, 18, 19, 3, 16);
+    else {
+      box(trim, 11, 18, 10, 17);
+      box(shade(trim, 0.75), 19, 19, 2, 16);
+      box(shade(trim, 1.2), 11, 19, 1, 15);
+    }
+    if (front) poly(shade(trim, 0.6), [12, 18], [20, 18], [16, 21]);
+    box(shade(trim, 0.72), left, 30, wide, 3);
+    box(shade(trim, 1.15), left, 30, wide, 1);
   } else if (s.torso === "Tabard") {
     // A cloth over the head, hanging down in front and behind
     const cloth = (x, w) => {
@@ -740,12 +802,13 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     box(shade(s.belt, 0.7), left, 31, wide, 1);
   }
 
-  c.translate(-lean, -bob);
-  if (cape && side) drawCape();
+  shift(-lean, -bob);
+  if (cape && side) solidly(drawCape);
   const nearArms = () => {
     for (const i of [0, 1]) if (!armBehind(i)) drawArm(i);
   };
   if (!pose.over || !front) nearArms();
+  layVeil();
   if (cape && back) drawCape();
   if (cape && front) {
     box(cape.collar ?? cape.trim, 9, 18 + bob, 14, 2); // The collar
@@ -765,7 +828,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     wing(-1), wing(1);
   }
   const [nodX, nodY] = (still && pose.head) || [0, 0];
-  c.translate(lean * 2 + Math.round(nodX), bob + Math.round(nodY));
+  shift(lean * 2 + Math.round(nodX), bob + Math.round(nodY));
 
   // ----- Head -----
   box(skinDark, 13, 16, 6, 3);
@@ -915,11 +978,13 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   }
   drawHat(tools, s, dir);
   if (pose.over && front) {
-    c.translate(-Math.round(nodX), -bob - Math.round(nodY));
+    shift(-Math.round(nodX), -bob - Math.round(nodY));
+    if (veil) on = veil;
     nearArms();
-    c.translate(Math.round(nodX), bob + Math.round(nodY));
+    layVeil();
+    shift(Math.round(nodX), bob + Math.round(nodY));
   }
-  c.translate(-Math.round(nodX), -bob - Math.round(nodY));
+  shift(-Math.round(nodX), -bob - Math.round(nodY));
   weaponInFront();
   c.restore();
   outline(canvas);

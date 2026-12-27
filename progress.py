@@ -21,7 +21,7 @@ SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not name
 TASKS_FOR_CAPE = 3
 # Counted after the skills. New ones go last, so that everyone keeps their old counts,
 # and "serpentine" has to stay although it no longer unlocks anything.
-STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain", "bounties", "untouched", "rightVotes", "reports", "repairs", "framed", "spoon"]
+STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain", "bounties", "untouched", "rightVotes", "reports", "repairs", "framed", "spoon", "ghostTasks"]
 WINS = len(SKILLS)  # Where the wins as a PKer are
 WINS_FOR_CAPE = 1
 # What can be wielded from the bank, by the count of which stat unlocks it. The
@@ -54,6 +54,7 @@ ITEMS = {
     "slayerjad": {"name": "Molten slayer helmet", "slot": "hat", "stat": "jadSlain", "needed": 10, "how": "Help to beat Jad 10 times"},
     "slayerzulrah": {"name": "Toxic slayer helmet", "slot": "hat", "stat": "zulrahSlain", "needed": 10, "how": "Help to beat Zulrah 10 times"},
     "slayerhunllef": {"name": "Crystal slayer helmet", "slot": "hat", "stat": "hunllefSlain", "needed": 10, "how": "Help to beat Hunllef 10 times"},
+    "ghostly": {"name": "Ghostly robes", "slot": "body", "stat": "ghostTasks", "needed": 10, "how": "Finish 10 tasks as a ghost"},
     "rangerhat": {"name": "Ranger hat", "slot": "hat", "stat": "rangerhat", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
 }  # fmt: skip
 # What can be shown after someone's name, by the same counts. "tasks" is all of the
@@ -69,6 +70,7 @@ TITLES = {
     "survivor": {"name": "the Survivor", "stat": "survived", "needed": 10, "how": "Survive 10 games"},
     "treasurehunter": {"name": "the Treasure Hunter", "stat": "clues", "needed": 5, "how": "Finish 5 clue scrolls"},
     "scapegoat": {"name": "the Scapegoat", "stat": "framed", "needed": 3, "how": "Get voted out as a skiller 3 times"},
+    "spooky": {"name": "the Spooky", "stat": "ghostTasks", "needed": 3, "how": "Finish 3 tasks as a ghost"},
     "rat": {"name": "the Rat", "stat": "megas", "needed": 1, "how": "Enter a secret code in the Collection Log"},
     "spoon": {"name": "the Spoon", "stat": "spoon", "needed": 1, "how": "Enter a secret code in the Collection Log"},
     "emo": {"name": "the Emo", "stat": "secret", "needed": 1, "how": "Enter a secret code in the Collection Log"},
@@ -212,7 +214,7 @@ def may_wield(counts, slot, item):
     if slot == "cape":
         return type(item) is int and 0 <= item <= QUEST_CAPE and may_wear(counts, item)
     if item is None:
-        return slot in ("weapon", "shield", "hat", "title")
+        return slot in ("weapon", "shield", "hat", "body", "title")
     if slot == "title":
         title = TITLES.get(item) if type(item) is str else None
         return bool(title) and count_of(counts, title["stat"]) >= title["needed"]
@@ -221,7 +223,7 @@ def may_wield(counts, slot, item):
 
 
 def bare():
-    return {"weapon": None, "shield": None, "hat": None, "cape": 0, "title": None}
+    return {"weapon": None, "shield": None, "hat": None, "body": None, "cape": 0, "title": None}
 
 
 def wield(gear, slot, item):

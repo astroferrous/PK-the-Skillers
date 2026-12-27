@@ -2027,6 +2027,8 @@ class Lobby:
                 self.earned.setdefault(player.name, []).append(cape)
             for title in progress.titles_won(player.skills, "tasks"):
                 self._unlocked(player, title)
+            if not player.alive:
+                self._achieve(player, "ghostTasks")
             self._check_winner()
 
     def body_in_reach(self, player):

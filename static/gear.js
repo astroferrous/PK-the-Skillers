@@ -1,17 +1,17 @@
 "use strict";
-// What people wield: weapons, shields, hats, and how to put them on any outfit.
+// What people wield: weapons, shields, hats, robes, and how to put them on any outfit.
 // progress.py says how each is unlocked.
 
 // An outfit with gear on. The same one is always the same object.
 const dressed = new Map();
 function dress(outfit, gear) {
   // A browser can still have something saved that is no longer in the game.
-  if (gear) gear = { ...gear, weapon: GEAR[gear.weapon] ? gear.weapon : null, shield: GEAR[gear.shield] ? gear.shield : null, hat: GEAR[gear.hat] ? gear.hat : null };
-  if (!gear || !(gear.weapon || gear.shield || gear.hat || gear.cape)) return outfit;
-  const name = JSON.stringify([outfit, gear.weapon, gear.shield, gear.hat, gear.cape]);
+  if (gear) gear = { ...gear, weapon: GEAR[gear.weapon] ? gear.weapon : null, shield: GEAR[gear.shield] ? gear.shield : null, hat: GEAR[gear.hat] ? gear.hat : null, body: GEAR[gear.body] ? gear.body : null };
+  if (!gear || !(gear.weapon || gear.shield || gear.hat || gear.body || gear.cape)) return outfit;
+  const name = JSON.stringify([outfit, gear.weapon, gear.shield, gear.hat, gear.body, gear.cape]);
   if (!dressed.has(name)) {
     if (dressed.size > 500) dressed.clear();
-    dressed.set(name, { base: outfit, weapon: gear.weapon, shield: gear.shield, headgear: gear.hat, cape: gear.cape, toString: () => name });
+    dressed.set(name, { base: outfit, weapon: gear.weapon, shield: gear.shield, headgear: gear.hat, robes: gear.body, cape: gear.cape, toString: () => name });
   }
   return dressed.get(name);
 }
@@ -520,6 +520,25 @@ const GEAR = {
   slayerjad: slayerHelm("#8c1c2a", "#e0561c", "#ffd23f", "jad"),
   slayerzulrah: slayerHelm("#56751f", "#c4dc22", "#ff7a2a", "zulrah"),
   slayerhunllef: slayerHelm("#2b8584", "#a8ece4", "#f2ffff", "hunllef"),
+  ghostly: {
+    // Top and bottom in one. Worn, they are drawn by drawBody in characters.js. sheer: how solid they are, up to 1.
+    robes: { torso: "Ghostly", main: "#9b9b92", trim: "#4b4b46", leg: "#8d8d84", legs: "Robe", arms: "Long sleeves", hands: "Bare", feet: "Shoes", sheer: 0.62 },
+    picture({ box, poly, line }) {
+      poly("#85857c", [11, 17], [21, 17], [28, 30], [4, 30]);
+      poly("#5d5d56", [19, 17], [21, 17], [28, 30], [24, 30]);
+      poly("#64645d", [12, 17], [20, 17], [21, 27], [16, 26], [11, 27.5]);
+      for (const way of [-1, 1]) {
+        const at = (...points) => points.map(([x, y]) => [16 + way * x, y]);
+        poly(way < 0 ? "#8f8f86" : "#77776f", ...at([4, 2], [8, 3], [15, 16], [8.5, 19], [6, 10]));
+        poly("#3b3b36", ...at([15, 15.5], [14, 18], [9, 20], [8.5, 18]));
+      }
+      poly("#8f8f86", [9, 2], [23, 2], [22, 18], [10, 18]);
+      box("#64645d", 12, 2, 8, 15);
+      box("#a5a59b", 10, 4, 1, 12);
+      poly("#3b3b36", [12, 1.5], [20, 1.5], [16, 5]);
+      box("#484842", 10, 15, 12, 3);
+    },
+  },
   rangerhat: {
     // Worn, it is drawn by drawHat in characters.js, as the other one is.
     hat: "ranger",
@@ -577,6 +596,14 @@ function gearPicture(key) {
       else if (wide) drawShield(p, key, 16, 16, 1, icon);
       else drawWeapon(p, key, icon[0], icon[1], icon[4] ?? 1, icon[2], icon[3]);
     }));
+    const { sheer } = GEAR[key].robes ?? {};
+    if (sheer) {
+      const solid = gearPictures.get(key);
+      const c = newCanvas(32, 32).getContext("2d");
+      c.globalAlpha = 0.8;
+      c.drawImage(solid, 0, 0);
+      gearPictures.set(key, c.canvas);
+    }
   }
   return gearPictures.get(key);
 }

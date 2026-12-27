@@ -151,6 +151,7 @@ def test_ghosts_finish_their_route_but_cannot_open_the_chest():
         win_fight(lobby, a)
         go(lobby, a, "climb", PLACE["brothers"][key]["stairs"])
     assert lobby.task_progress()[0] == ROUTE
+    assert game.progress.count_of(a.skills, "ghostTasks") == ROUTE and not game.progress.count_of(b.skills, "ghostTasks")
     finish_routes(lobby, [a, b, *rest])
     a.x, a.y = PLACE["rise"]
     go(lobby, a, "open", PLACE["chest"][0])

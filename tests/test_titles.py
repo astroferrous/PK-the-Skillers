@@ -16,7 +16,7 @@ def tally(player, stat):
 
 
 def test_each_title_takes_just_as_many_as_it_says():
-    assert len(progress.TITLES) == 13
+    assert len(progress.TITLES) == 14
     for key, title in progress.TITLES.items():
         counts = progress.none()
         for n in range(1, title["needed"] + 1):

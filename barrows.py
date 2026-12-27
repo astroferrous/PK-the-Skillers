@@ -564,6 +564,8 @@ class Hunt(Race):
             self.tell(player, f"{name} is beaten. Open the chest!")
         else:
             runner.beaten.append(foe.key)
+            if not player.alive:  # Their route is their tasks.
+                self.lobby._achieve(player, "ghostTasks")
             due = self.next_on(runner)
             self.tell(player, f"{name} is beaten. Next on your route: {due}." if due else f"{name} is beaten, and your route is finished!")
 
