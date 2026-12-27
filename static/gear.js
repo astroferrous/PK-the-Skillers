@@ -3,15 +3,16 @@
 // progress.py says how each is unlocked.
 
 // An outfit with gear on. The same one is always the same object.
+const BANDOS_SIGN = ".XX....|.X.XXX.|X.XX...|..X....|.XXXX..|..XX...|...X...";
 const dressed = new Map();
 function dress(outfit, gear) {
   // A browser can still have something saved that is no longer in the game.
   if (gear) gear = { ...gear, weapon: GEAR[gear.weapon] ? gear.weapon : null, shield: GEAR[gear.shield] ? gear.shield : null, hat: GEAR[gear.hat] ? gear.hat : null, body: GEAR[gear.body] ? gear.body : null, boots: GEAR[gear.boots] ? gear.boots : null, gloves: GEAR[gear.gloves] ? gear.gloves : null, neck: GEAR[gear.neck] ? gear.neck : null };
   if (!gear || !(gear.weapon || gear.shield || gear.hat || gear.body || gear.boots || gear.gloves || gear.neck || gear.cape)) return outfit;
-  const name = JSON.stringify([outfit, gear.weapon, gear.shield, gear.hat, gear.body, gear.boots, gear.gloves, gear.neck, gear.cape]);
+  const name = JSON.stringify([outfit, gear.weapon, gear.shield, gear.hat, gear.body, gear.boots, gear.gloves, gear.neck, gear.cape, CAPES[CAPE_NAMES[gear.cape]]?.pack && gear.packColor]);
   if (!dressed.has(name)) {
     if (dressed.size > 500) dressed.clear();
-    dressed.set(name, { base: outfit, weapon: gear.weapon, shield: gear.shield, headgear: gear.hat, robes: gear.body, boots: gear.boots, gloves: gear.gloves, neck: gear.neck, cape: gear.cape, toString: () => name });
+    dressed.set(name, { base: outfit, weapon: gear.weapon, shield: gear.shield, headgear: gear.hat, robes: gear.body, boots: gear.boots, gloves: gear.gloves, neck: gear.neck, cape: gear.cape, packColor: gear.packColor, toString: () => name });
   }
   return dressed.get(name);
 }
@@ -128,21 +129,32 @@ const GEAR = {
   },
   whip: {
     lean: 0,
-    // Coiled up, with the barb at the end
+    // Coiled up twice, in long black and dark red pieces, with the barb at the end
     picture({ line, poly }) {
-      const coil = [[18, 16], [15, 14], [11.5, 16], [13, 20], [18, 20.5], [23, 16], [22, 9.5], [15, 5.5], [8, 6], [4, 11], [4, 18], [8, 24], [15, 26.5], [22, 27]];
-      coil.slice(1).forEach(([x, y], i) => line(i % 2 ? "#6b2a2e" : "#1f1816", coil[i][0], coil[i][1], x, y, 3));
-      coil.slice(1).forEach(([x, y], i) => line(i % 2 ? "#96464a" : "#40332f", coil[i][0], coil[i][1], x, y, 1));
-      poly("#7d3034", [22, 23], [30, 28.5], [22, 32], [24, 28]);
-      poly("#a84c50", [23, 24.5], [28, 28], [24, 28]);
+      const coil = [[17.6, 26.8], [9, 25.8], [2.9, 19.4], [2.6, 10.5], [8.1, 3.5], [16.8, 2], [24.2, 6.2], [26.8, 14.1], [22.6, 20.4], [16.5, 21.5], [12.2, 19.8], [9.8, 16.6], [9.9, 12.8], [12.2, 10.1], [15.7, 9.5], [18.6, 11.3]];
+      const pieces = coil.slice(1).map((to, i) => [i % 2 ? "#6e2427" : "#231b1a", ...[...coil[i], ...to].map((n) => n - 0.5)]);
+      for (const [color, a, b, x, y] of pieces.reverse()) {
+        line(color, a, b, x, y, 3);
+        line(shade(color, 1.6), a, b, x, y, 1);
+      }
+      poly("#6e2427", [18, 21.5], [30.5, 28], [18.5, 32], [20.5, 27]);
+      poly("#a5474a", [19.5, 23.5], [28, 27.5], [20.5, 26.5]);
     },
-    // A thin lash: up from the hand, over in one arc, and down to the barb
+    // It arches out of the hand and hangs down to the barb. pull: 1 when the lash
+    // is out, which drawLash draws, and less when it streams back behind them.
     draw({ shape, line, pull }) {
-      const lash = pull ? [[3, 0]] : [[3, 0], [6.5, 1.5], [8.5, 4], [8.5, 7], [6.5, 9.5], [3.5, 11.5], [0, 12.8], [-3.5, 13.7], [-7, 14.5], [-10, 15.5]];
-      lash.slice(1).forEach((to, i) => line(i % 2 ? "#4a3a36" : "#a23c42", lash[i], to, 1));
-      if (!pull) for (const back of [[-7.5, 17.5], [-9.5, 12.8]]) line("#a23c42", [-11.5, 16], back, 1);
-      shape("#3a2422", [-4, -1.2], [3, -1.2], [3, 1.2], [-4, 1.2]);
-      shape("#6b2a2e", [-5.5, -1.6], [-4, -1.6], [-4, 1.6], [-5.5, 1.6]);
+      const lash = pull === 1 ? [] : pull ? [[3, 0], [7, 1.5], [11, 1], [14, -2], [16, -6], [16, -10]] : [[1.5, 3.5], [4.5, 6], [5, 9.5], [2.5, 12.5], [-2, 13.5], [-6.5, 13], [-10, 11.5]];
+      lash.slice(1).forEach((to, i) => {
+        const color = i % 2 ? "#2b2120" : "#7a282b";
+        line(color, lash[i], to, 2);
+        line(shade(color, 1.45), lash[i], to, 1);
+      });
+      if (!pull) shape("#8f3236", [-9, 14.5], [-10, 12], [-9.5, 8.5], [-15, 10]), line("#c05a5c", [-10.5, 12], [-13, 10.5], 1);
+      else if (pull < 1) shape("#8f3236", [18.5, -9], [16, -10], [13, -9.5], [15.5, -14.5]);
+      // The handle
+      const [from, to] = pull ? [[-3, 0], [3.5, 0]] : [[-1.5, -2.5], [1.5, 3.5]];
+      line("#2b2120", from, to, 2);
+      line("#7a282b", from, from, 2);
     },
   },
   godsword: {
@@ -678,6 +690,26 @@ const GEAR = {
       box("#a5a59b", 10, 4, 1, 12);
       poly("#3b3b36", [12, 1.5], [20, 1.5], [16, 5]);
       box("#484842", 10, 15, 12, 3);
+    },
+  },
+  bandos: {
+    // The chestplate and tassets in one. pauldron: the spiked plate on the left shoulder.
+    robes: { torso: "Bandos", main: "#4b4548", trim: "#c3bd94", edge: "#7a5654", flap: "#6d6468", leg: "#6d6468", legs: "Loincloth", arms: "Bare", hands: "Bracers", bracer: "#7d8580", feet: "Boots", shoe: "#4b4548", pauldron: "#6b746c" },
+    picture({ box, poly, line }) {
+      // The chestplate, with its straps
+      for (const [a, b] of [[5, 2], [13, 16]]) line("#4b4548", a, 8, b, 2, 3), line("#c3bd94", a, 7, a, 12, 1.5);
+      line("#c3bd94", 5, 8, 13, 8, 1.5);
+      box("#8a6a14", 4, 7, 2, 2), box("#8a6a14", 12, 7, 2, 2);
+      poly("#4b4548", [1, 12], [17, 12], [16, 20], [16.5, 27], [1.5, 27], [2, 20]);
+      poly("#332f32", [14, 12], [17, 12], [16, 20], [16.5, 27], [13.5, 27]);
+      box("#7a5654", 1, 11, 16, 2);
+      for (const points of [[[5, 17], [7, 14.5], [10, 15], [9, 17], [7, 17], [6, 20]], [[9, 17], [13, 16.5], [13, 19], [10, 19.5]], [[7, 19], [10, 18], [9.5, 25], [7.5, 23]], [[6, 21], [12, 21], [10.5, 23.5], [6, 23.5]]]) poly("#c3bd94", ...points);
+      // The tassets
+      poly("#6d6468", [20, 13], [30, 13], [31.5, 28], [28, 25], [22, 25], [18, 29]);
+      poly("#4b4548", [27, 13], [30, 13], [31.5, 28], [27, 25]);
+      poly("#8f8a5a", [22, 14], [28, 14], [29, 30], [21, 30]);
+      poly("#c3bd94", [23, 14], [27, 14], [28, 29], [22, 29]);
+      box("#7a5654", 19.5, 12, 11, 2);
     },
   },
   mystic: {

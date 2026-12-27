@@ -349,7 +349,7 @@ def test_the_page_has_every_emote_and_cape():
     art = (static / "emotes.js").read_text(encoding="utf-8")
     listed = art[art.index("const EMOTES = {") : art.index("// Where the body goes")]
     assert set(re.findall(r"(\w+): \"", listed)) == game.EMOTES
-    capes = re.findall(r'^  "?([\w ]+)"?: \{ color: .*(?:icon: "(.*?)"|badge: )', art, re.M)
+    capes = re.findall(r'^  "?([\w\' ]+)"?: \{ color: .*(?:icon: "(.*?)"|badge: |pack: )', art, re.M)
     assert all(not icon or (len(icon) == 55 and set(icon) <= set("X.|")) for _, icon in capes)
     look = re.search(r'const CAPE_NAMES = (\[.*?\])', (static / "characters.js").read_text(encoding="utf-8"))[1]
     assert json.loads(look) == ["None", *(name for name, _ in capes)]

@@ -39,6 +39,8 @@ const CAPES = {
   "Imbued Zamorak cape": { color: "#2e2c30", trim: "#8f1a12", collar: "#b3241a", torn: true, sign: "#cf2c1e", icon: "X.....X|XX...XX|XX...XX|XXX.XXX|.XXXXX.|..XXX..|...X...", pose: "slash", way: "burst" },
   // From the PvP arena's own teacher, with the sign of Zaros
   "Pete Kayer cape": { color: "#302d30", trim: "#54337a", collar: "#6a4392", torn: true, sign: "#8a5cb8", icon: "X.....X|.XXXXX.|.XX.XX.|.X.X.X.|.XX.XX.|.XXXXX.|X.....X", pose: "guard", way: "round" },
+  // A pack instead of a cape, which drawPack in characters.js draws
+  "Ava's assembler": { color: "#86b0c4", trim: "#5a4326", collar: "#c4c2b6", pack: true, pose: "aim", way: "burst" },
 };
 const capeOf = (outfit) => CAPES[CAPE_NAMES[outfit.cape]];
 
@@ -193,7 +195,7 @@ const POSES = {
     const main = back ? [0.5, 14, 4, 6] : dir === "up" ? [2, 14, 5, 9] : [3, 24, 10, 27];
     return withRight(dir, main, back ? [[-4, -5], [-2, -12]] : [[7, 1], [13, 1]], {
       lean: back ? { up: 20, down: 20 }[dir] ?? -50 : { up: 10, down: 165 }[dir] ?? 85,
-      pull: out ? 1 : 0,
+      pull: out ? 1 : back ? 0.5 : 0,
       lift: back && t > 0.2 ? 2 : 0,
       bob: back ? 0 : 2,
     });
@@ -299,7 +301,7 @@ const poseName = (outfit, kind) => (kind === "cape" ? (capeOf(outfit)?.pose ?? "
 const FRAMES = 12;
 function emoting(outfit, kind, seconds, dir) {
   // It takes both hands to dig.
-  if (kind === "dig" && outfit.base !== undefined) outfit = dress(outfit.base, { weapon: null, shield: null, hat: outfit.headgear, body: outfit.robes, boots: outfit.boots, gloves: outfit.gloves, neck: outfit.neck, cape: outfit.cape });
+  if (kind === "dig" && outfit.base !== undefined) outfit = dress(outfit.base, { weapon: null, shield: null, hat: outfit.headgear, body: outfit.robes, boots: outfit.boots, gloves: outfit.gloves, neck: outfit.neck, cape: outfit.cape, packColor: outfit.packColor });
   const name = poseName(outfit, kind);
   const spec = name in MOVES; // Only once through, and in finer steps
   const frame = spec ? Math.floor(Math.min(0.99, seconds / SPEC_SECONDS) * 50) : Math.floor(((seconds * (POSE_SPEED[name] ?? 1)) % 1) * FRAMES);
@@ -358,7 +360,7 @@ function drawAround(c, outfit, kind, seconds, x, y, size) {
   } else if (kind === "cape") {
     const cape = capeOf(outfit);
     if (!cape) return;
-    const image = capePicture(cape);
+    const image = capePicture(cape, outfit.packColor);
     const put = (a, b, s = 20, see = 1) => {
       c.globalAlpha *= see;
       c.drawImage(image, Math.round(x + (a - s / 2) * size), Math.round(y + (b - s / 2) * size), Math.round(s * size), Math.round(s * size));
@@ -551,9 +553,15 @@ function drawLash(c, seconds, x, y, tx, ty, size, dir, coil = true) {
       const off = Math.sin(n * Math.PI * 2 + t * 22) * loose * Math.sin(Math.PI * n) * size;
       return [hx + (mx - hx) * n * reach - ((my - hy) / far) * off, hy + (my - hy) * n * reach + ((mx - hx) / far) * off];
     });
-    spots.slice(1).forEach((to, i) => line(i % 2 ? "#4a2a28" : "#a23c42", ...spots[i], ...to, (i < 9 ? 2.4 : 1.7) * size));
+    // In long black and dark red pieces like the whip itself, thinner towards the barb
+    for (const [bright, wide] of [[0.5, 1.4], [1, 0], [1.6, -1.2]]) {
+      spots.slice(1).forEach((to, i) => line(shade(Math.floor(i / 2) % 2 ? "#2b2120" : "#7a282b", bright), ...spots[i], ...to, Math.max(1, (3 - i / 14 + wide) * size)));
+    }
     const [ex, ey] = spots.at(-1);
-    poly("#a23c42", [ex - 3 * size, ey - 3 * size], [ex + 3 * size, ey], [ex - 3 * size, ey + 3 * size]);
+    const [ux, uy] = [(mx - hx) / far, (my - hy) / far];
+    const barb = (along, across) => [ex + (ux * along - uy * across) * size, ey + (uy * along + ux * across) * size];
+    poly(shade("#8f3236", 0.5), barb(7, 0), barb(-5, 5.5), barb(-2, 0), barb(-5, -5.5));
+    poly("#8f3236", barb(5.5, 0), barb(-3.5, 4), barb(-1, 0), barb(-3.5, -4));
   }
   const up = (t - 0.3) / 0.36;
   const fade = Math.min(1, Math.max(0, (t - 0.3) / 0.12)) * Math.min(1, Math.max(0, (0.98 - t) / 0.24));
@@ -1049,13 +1057,15 @@ function drawParticles(c, outfit, dir, seconds, x, y, size) {
 }
 const BESIDE = [-14, 34, -4, 46, -9]; // Places clear of your face, for things that rise or fall
 const capePictures = new Map();
-function capePicture(cape) {
-  if (!capePictures.has(cape)) {
-    capePictures.set(cape, cape.picture ? picture(cape.picture) : drawing(32, 32, (p) => {
+function capePicture(cape, packColor) {
+  const key = cape.pack ? packColor : cape;
+  if (!capePictures.has(key)) {
+    capePictures.set(key, cape.picture ? picture(cape.picture) : drawing(32, 32, (p) => {
+      if (cape.pack) return drawPack(p, 2, 5, 1, packColor);
       if (cape.badge) return drawBadge(p, cape.badge, 2, 2, 3);
       drawIcon(p, cape.icon, shade(cape.trim, 0.6), 3, 3, 4);
       drawIcon(p, cape.icon, cape.trim, 2, 2, 4);
     }));
   }
-  return capePictures.get(cape);
+  return capePictures.get(key);
 }

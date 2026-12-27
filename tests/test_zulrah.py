@@ -188,6 +188,18 @@ def test_beating_every_boss_once_earns_the_slayer_helmet(monkeypatch):
     assert skills[progress.WINS + progress.STATS.index("bosses")] == len(boss.NAMES) == progress.ITEMS["slayer"]["needed"]
 
 
+def test_beating_every_boss_five_times_earns_the_bandos_armour():
+    skills = progress.none()
+    assert len(progress.SLAIN) == len(boss.NAMES)
+    # More of some don't make up for the others.
+    slain = [f"{kind}Slain" for kind in ["kbd"] * 9 + ["jad"] * 5 + ["zulrah"] * 6 + ["hunllef"] * 7]
+    for n, stat in enumerate(slain, 1):
+        assert ("Bandos armour" in progress.achieve(skills, stat)) == (n == 25)
+        assert progress.may_wield(skills, "body", "bandos") == (n >= 25)
+    # Nor is it unlocked again by one that was already past it.
+    assert not any("Bandos armour" in progress.achieve(skills, stat) for stat in progress.SLAIN)
+
+
 def test_practice_does_not_count():
     lobby = game.Lobby("TEST", game.MAPS[0])
     host = lobby.join("A")

@@ -56,13 +56,13 @@ const LOOK = [
   { key: "iris", label: "Eyes", options: ["#2a1c12", "#7a4a1e", "#3f7fd0", "#6fc3ea", "#3f9a4a", "#8a8f3a", "#8b8b98", "#e0a020", "#c0392b", "#8e44ad"] },
 ];
 // The capes by number, as in emotes.js
-const CAPE_NAMES = ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape", "Achievement Cape", "Quest Cape", "Imbued Saradomin cape", "Imbued Guthix cape", "Imbued Zamorak cape", "Pete Kayer cape"];
+const CAPE_NAMES = ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape", "Achievement Cape", "Quest Cape", "Imbued Saradomin cape", "Imbued Guthix cape", "Imbued Zamorak cape", "Pete Kayer cape", "Ava's assembler"];
 const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "bandana"];
 
 // Everything drawBody needs to know, for either kind of outfit
 function styleOf(outfit) {
   if (outfit.base !== undefined) {
-    const { base, weapon, shield, headgear, robes, boots, gloves, neck, cape } = outfit; // See dress in gear.js.
+    const { base, weapon, shield, headgear, robes, boots, gloves, neck, cape, packColor } = outfit; // See dress in gear.js.
     const style = styleOf(base);
     if (headgear) {
       const { hat, main, trim, full, beast, glow } = GEAR[headgear];
@@ -74,7 +74,7 @@ function styleOf(outfit) {
     if (boots) Object.assign(style, { glove: style.glove ?? style.shoe, feet: "Boots", shoe: GEAR[boots].boots.main, boots: GEAR[boots].boots });
     if (gloves) Object.assign(style, { hands: "Gloves", glove: GEAR[gloves].gloves.main, gloves: GEAR[gloves].gloves });
     if (neck) style.amulet = GEAR[neck].amulet;
-    return { ...style, weapon, shield, cape: CAPE_NAMES[cape] ?? style.cape };
+    return { ...style, weapon, shield, cape: CAPE_NAMES[cape] ?? style.cape, packColor };
   }
   if (outfit >= OUTFITS.length) {
     return {
@@ -678,6 +678,16 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       box(shade(metal, 0.62), x, y + 4, 7, 1);
       if (s.spikes) for (const [a, b] of side ? [[1, -3], [4, -3]] : i ? [[4, -3], [7, 0]] : [[2, -3], [-1, 0]]) poly("#c9c2a0", [x + a, y + b], [x + 1.5, y + 3], [x + 5.5, y + 3]);
     }
+    if (s.pauldron && i !== right) {
+      const metal = shade(s.pauldron, tone);
+      const [x, y] = [Math.round(shoulder[0]) - 4, Math.round(shoulder[1]) - 3];
+      const out = side ? 0 : i ? 1 : -1; // Which way its spikes point
+      for (const [a, b] of [[1, -4], [5, -4], [out < 0 ? -4 : 11, 1], [out < 0 ? -3 : 10, 6]].slice(0, side ? 2 : 4)) poly(shade("#d2cda8", tone), [x + a + out, y + b], [x + 1, y + 5], [x + 7, y + 3]);
+      round(metal, x, y, 8, 8, 2);
+      box(shade(metal, 1.3), x + 2, y, 4, 1);
+      box(shade("#c3bd94", tone), x, y + 4, 8, 1);
+      box(shade(metal, 0.65), x + 1, y + 7, 6, 1);
+    }
     if (s.wings) {
       // White cloth that sweeps up to a point off each shoulder
       const white = shade(s.wings, tone);
@@ -718,6 +728,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   // ----- Skill cape: behind you, so it goes on first or last -----
   const cape = typeof s.cape === "object" ? s.cape : CAPES[s.cape]; // The bots have plain ones.
   const drawCape = () => {
+    if (cape.pack) return drawPack(tools, front ? 25 : side ? 1.5 : 7, 19 + bob - (still ? 0 : Math.abs(Math.sin(step * 2 * Math.PI))), 0.66, s.packColor, front ? -1 : 1, side);
     const [cloth, clothDark, clothLight] = [cape.color, shade(cape.color, 0.68), shade(cape.color, 1.25)];
     const swing = still ? 0 : Math.sin(step * 4 * Math.PI) + (running ? 4 : 2);
     const top = 19 + bob;
@@ -913,6 +924,23 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       poly(main, [14, 18], [18, 18], [16, 27]);
     } else poly(trim, [10, 18], [22, 18], [16, 23]);
     box(dark, left, 31, wide, 2);
+  } else if (s.torso === "Bandos") {
+    // Bare above the plate but for two straps, with cloth and flaps below it
+    round(skin, left, 18, wide, 8, 2);
+    box(skinDark, left + wide - 3, 20, 3, 4);
+    if (side) line(main, 13, 18, 18, 23, 2);
+    else for (const way of [-1, 1]) line(main, 16 + way * 6, 18, 16 + way * 3, 23, 2), box("#8a6a14", 15.5 + way * 3.5, 21, 1, 2);
+    box(s.edge, left, 23, wide, 2);
+    box(shade(s.edge, 0.7), left + wide - 3, 23, 3, 2);
+    if (front) drawIcon(tools, BANDOS_SIGN, trim, 12, 25);
+    poly(s.flap, [left, 32], [left + wide, 32], [left + wide + 1, 41], [left + wide - 4, 38], [left + 4, 38], [left - 1, 41]);
+    poly(shade(s.flap, 0.68), [left + wide - 3, 32], [left + wide, 32], [left + wide + 1, 41], [left + wide - 4, 38]);
+    if (side) box(trim, 19, 33, 3, 8), box(shade(trim, 0.75), 19, 33, 1, 8);
+    else if (front) {
+      poly(shade(trim, 0.75), [12, 33], [20, 33], [21, 42], [11, 42]);
+      poly(trim, [13, 33], [19, 33], [20, 41], [12, 41]);
+    } else line(shade(s.flap, 0.68), 16, 34, 16, 37);
+    box(s.edge, left, 32, wide, 2);
   } else if (s.torso === "Tabard") {
     // A cloth over the head, hanging down in front and behind
     const cloth = (x, w) => {
@@ -967,7 +995,10 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   if (!pose.over || !front) nearArms();
   layVeil();
   if (cape && back) drawCape();
-  if (cape && front) {
+  if (cape?.pack && front) {
+    // Its straps, down the chest
+    for (const x of [11, 19]) box(cape.trim, x, 18 + bob, 2, 9), box(cape.collar, x, 24 + bob, 2, 2);
+  } else if (cape && front) {
     box(cape.collar ?? cape.trim, 9, 18 + bob, 14, 2); // The collar
     box(shade(cape.collar ?? cape.trim, 0.65), 9, 20 + bob, 14, 1);
   }
@@ -1152,6 +1183,38 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
 // their feet keep pace with the ground.
 const sprites = new Map();
 const STRIDE = { walk: 1.25, run: 2 }; // Tiles in a full stride
+// Ava's assembler from behind, or from the side: a steel pack with cloth spilling
+// out, a beaked pocket and a claw on a stick. size: of its 26 by 28. way: -1 to mirror it.
+const PACK_COLOR = "#86b0c4"; // As in game.py
+function drawPack({ poly, line }, x, y, size, color = PACK_COLOR, way = 1, side = false) {
+  const at = ([a, b]) => [x + a * size * way, y + b * size];
+  const shape = (color, ...points) => poly(color, ...points.map(at));
+  const stick = (color, thick, ...points) => points.slice(1).forEach((to, i) => line(color, ...at(points[i]), ...at(to), thick * size));
+  const claw = (...points) => (stick("#4a2e0e", 2.8, ...points), stick("#8a5a20", 1.2, ...points));
+  shape("#8d8c82", [side ? 7 : 4, 1], [16, -2], [14, 6], [side ? 7 : 4, 6]);
+  shape(shade(color, 1.15), [11, 3], [18, 0], [18, 7], [10, 7]);
+  if (side) {
+    claw([12, 8], [12, -3], [8, -8]), claw([12, -3], [16, -7], [19, -4]);
+    shape(shade(color, 0.85), [6, 6], [18, 5], [18, 26], [7, 26], [4, 16]);
+    shape(shade(color, 1.1), [7, 7], [11, 7], [10, 25], [8, 25], [5, 16]);
+    shape(shade(color, 0.6), [6, 22], [18, 22], [18, 26], [7, 26]);
+    shape("#d5d8cc", [4, 6], [8, 3.5], [18, 3], [18, 7], [6, 9]);
+    shape("#a09f96", [6, 11], [3, 12], [0, 16], [3, 22], [6, 23]);
+    shape("#d8281c", [5, 10], [2, 11.5], [2.5, 14], [6, 14]);
+    return;
+  }
+  shape(color, [2, 8], [22, 7], [23, 16], [21, 26], [5, 26], [2.5, 17]);
+  shape(shade(color, 0.78), [17, 7], [23, 5], [25.5, 15], [22.5, 26], [17, 26]);
+  shape(shade(color, 1.25), [2, 8], [8, 8], [6, 12], [3, 15]);
+  shape(shade(color, 0.65), [4, 22.5], [17, 22.5], [17, 26], [5, 26]);
+  shape("#d5d8cc", [0, 6], [4, 4], [20, 3], [20, 6.5], [2, 9]);
+  shape("#a09f96", [6, 11], [14, 10.5], [15.5, 16], [12, 23.5], [8.5, 23.5], [4.5, 16]);
+  shape("#1c1718", [5.6, 15], [7.5, 12], [13.6, 11.6], [14.8, 15]);
+  shape("#d8281c", [9.6, 11.4], [12, 10.4], [15, 13.6], [12, 15.4]);
+  shape("#c4c2b6", [5, 15.4], [14.8, 15.4], [10.4, 22.4]);
+  shape(shade(color, 0.6), [17.4, 18], [21.4, 18], [21, 24], [17, 24]);
+  claw([19, 19], [20, 3], [16.4, -4]), claw([20, 3], [23.4, -2.4], [26.4, 1]);
+}
 function spriteOf(outfit, dir = "down", gone = null, running = false) {
   const n = gone === null ? null : Math.floor((gone / STRIDE[running ? "run" : "walk"]) * STEPS) % STEPS;
   const key = [outfit, dir, n, running && n !== null].join("|");

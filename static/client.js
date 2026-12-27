@@ -226,10 +226,10 @@ function myName() {
   return name;
 }
 
-$("create").addEventListener("click", () => connect({ type: "create", name: myName(), outfit: saved("outfit"), gear: saved("gear"), titleColor: saved("titleColor"), progress: saved("collectionLog") }));
+$("create").addEventListener("click", () => connect({ type: "create", name: myName(), outfit: saved("outfit"), gear: saved("gear"), titleColor: saved("titleColor"), packColor: saved("packColor"), progress: saved("collectionLog") }));
 $("join-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if ($("code").value.trim()) connect({ type: "join", name: myName(), code: $("code").value, outfit: saved("outfit"), gear: saved("gear"), titleColor: saved("titleColor"), progress: saved("collectionLog") });
+  if ($("code").value.trim()) connect({ type: "join", name: myName(), code: $("code").value, outfit: saved("outfit"), gear: saved("gear"), titleColor: saved("titleColor"), packColor: saved("packColor"), progress: saved("collectionLog") });
   else $("menu-message").textContent = "Enter a lobby code, or create a lobby.";
 });
 $("name").value = sessionStorage.getItem("name") || "";
@@ -281,7 +281,7 @@ if (!saved("gear")) {
 
 // How many tasks of each skill you have finished, as signed by the server.
 // The numbers can be read here, but not changed: it checks them when you join.
-const SKILLS = CAPE_NAMES.slice(1, -8); // After them come the Max, Fire, Achievement and Quest Capes, the gods' and Pete Kayer's.
+const SKILLS = CAPE_NAMES.slice(1, -9); // After them come the Max, Fire, Achievement and Quest Capes, the gods', Pete Kayer's and Ava's assembler.
 let tasksForCape = 3; // As in progress.py, until the server says
 let winsForCape = 1;
 let progressKept = true;
@@ -297,6 +297,7 @@ function myProgress() {
   const counts = String(saved("collectionLog") ?? "").split(":")[0].split(".").map(Number);
   return [...SKILLS, ...stats].map((_, i) => counts[i] || 0);
 }
+const myPackColor = () => (game ? game.state.roster.find((r) => r.id === game.id)?.packColor : saved("packColor")) ?? PACK_COLOR;
 const myGear = () => (game ? game.state.roster.find((r) => r.id === game.id)?.gear : saved("gear"));
 function titleProgress(key) {
   const { stat, needed } = titles[key];
@@ -308,6 +309,10 @@ function titleProgress(key) {
 const titleOf = ({ gear }) => (titles[gear?.title] ? " " + titles[gear.title].name : "");
 function itemProgress(key) {
   const { stat, needed } = items[key];
+  if (stat === "everyBoss") {
+    const slain = stats.filter((one) => one.endsWith("Slain"));
+    return [slain.reduce((sum, one) => sum + Math.min(myProgress()[SKILLS.length + stats.indexOf(one)], needed), 0), needed * slain.length];
+  }
   const skill = SKILLS.findIndex((name) => name.toLowerCase() === stat); // Some take tasks of one skill.
   return [Math.min(myProgress()[skill < 0 ? SKILLS.length + stats.indexOf(stat) : skill], needed), needed];
 }
@@ -322,7 +327,8 @@ function capeProgress(cape) {
   const wins = myProgress()[SKILLS.length];
   const god = godCapes[CAPE_NAMES[cape]];
   if (god) {
-    const each = Object.entries(god.needed).map(([stat, needed]) => [Math.min(myProgress()[SKILLS.length + stats.indexOf(stat)] || 0, needed), needed]);
+    const have = (stat) => myProgress()[stats.includes(stat) ? SKILLS.length + stats.indexOf(stat) : SKILLS.findIndex((name) => name.toLowerCase() === stat)] || 0;
+    const each = Object.entries(god.needed).map(([stat, needed]) => [Math.min(have(stat), needed), needed]);
     return each.reduce(([done, all], [n, needed]) => [done + n, all + needed], [0, 0]);
   }
   if (cape === SKILLS.length + 4) return [questWeapons.filter((key) => itemProgress(key)[0] >= itemProgress(key)[1]).length, questWeapons.length];
@@ -462,7 +468,7 @@ function paint(canvas, outfit, dir = "down") {
 
 function showMe() {
   const outfit = saved("outfit");
-  paint($("me-view"), dress(isLook(outfit) || OUTFITS[outfit] ? outfit : 0, myGear()));
+  paint($("me-view"), dress(isLook(outfit) || OUTFITS[outfit] ? outfit : 0, { ...myGear(), packColor: myPackColor() }));
 }
 
 let titleRunning = false;
@@ -514,9 +520,11 @@ $("changes").addEventListener("toggle", async () => {
 // ---------- Character design ----------
 
 const TURNS = ["down", "right", "up", "left"];
-// The colour of their title is picked along with their outfit, but is not part of it.
+// The colours of their title and of Ava's assembler are picked along with their outfit, but are not part of it.
 const TITLE_COLORS = ["#ff981f", "#ffffff", "#00ffff", "#4dff4d", "#8fc8ff", "#cf9bff", "#ff8ad8", "#ff5a46", "#ffc24f", "#c8ccd4"];
-const PARTS = [...LOOK, { key: "titleColor", label: "Title", options: TITLE_COLORS }];
+const PACK_COLORS = [PACK_COLOR, "#c0392b", "#4f8f3c", "#e0b83a", "#8e44ad", "#f2efe6", "#3b3b44", "#e67e22", "#e77fb0", "#8b8b98"];
+const PARTS = [...LOOK, { key: "titleColor", label: "Title", options: TITLE_COLORS }, { key: "packColor", label: "Assembler", options: PACK_COLORS }];
+const PACK_PART = LOOK.length + 1;
 const design = { look: null, turn: 0, part: 10, hsv: [0, 0, 1] }; // part: whose colour the wheel changes
 
 function wear(outfit) {
@@ -525,8 +533,15 @@ function wear(outfit) {
   else showMe();
 }
 
+// What they have on, and the assembler too while its colour is being picked
+const designed = () => dress(design.look, { ...myGear(), packColor: partColor(PACK_PART), ...(design.part === PACK_PART && { cape: CAPE_NAMES.indexOf("Ava's assembler") }) });
+function pickPart(i) {
+  if (i === PACK_PART && design.part !== i) design.turn = 2; // To see it
+  design.part = i;
+}
+
 function showDesign() {
-  paint($("model-view"), dress(design.look, myGear()), TURNS[design.turn]);
+  paint($("model-view"), designed(), TURNS[design.turn]);
   for (const row of document.querySelectorAll("#designer .part")) {
     const i = Number(row.dataset.part);
     const option = PARTS[i].options[design.look[i]] ?? design.look[i];
@@ -643,7 +658,7 @@ PARTS.forEach(({ label, options }, i) => {
       // From a colour of their own, on to the first or last of the usual ones
       const now = typeof design.look[i] === "string" ? (step > 0 ? -1 : options.length) : design.look[i];
       design.look[i] = (now + step + options.length) % options.length;
-      if (isColor) design.part = i;
+      if (isColor) pickPart(i);
       showDesign();
     });
     return button;
@@ -655,7 +670,7 @@ PARTS.forEach(({ label, options }, i) => {
     middle.className = "pick";
     middle.title = "Change with the wheel";
     middle.addEventListener("click", () => {
-      design.part = i;
+      pickPart(i);
       showDesign();
     });
   }
@@ -666,15 +681,18 @@ PARTS.forEach(({ label, options }, i) => {
 // Keeps the particles moving while the designer is open
 function playDesign(now) {
   if (!$("designer").open) return;
-  paint($("model-view"), dress(design.look, myGear()), TURNS[design.turn]);
-  drawParticles($("model-view").getContext("2d"), dress(design.look, myGear()), TURNS[design.turn], now / 1000, VIEW_LEFT, VIEW_TOP, 1);
+  paint($("model-view"), designed(), TURNS[design.turn]);
+  drawParticles($("model-view").getContext("2d"), designed(), TURNS[design.turn], now / 1000, VIEW_LEFT, VIEW_TOP, 1);
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) requestAnimationFrame(playDesign);
 }
 function openDesigner() {
   const last = saved("look");
   design.look = isLook(last) ? [...last] : LOOK.map(() => 0);
-  const color = saved("titleColor") ?? TITLE_COLORS[0];
-  design.look.push(TITLE_COLORS.includes(color) ? TITLE_COLORS.indexOf(color) : color);
+  for (const { key, options } of PARTS.slice(LOOK.length)) {
+    const color = saved(key) ?? options[0];
+    design.look.push(options.includes(color) ? options.indexOf(color) : color);
+  }
+  if (design.part === PACK_PART) design.part = 10;
   design.before = JSON.stringify(design.look);
   design.turn = 0;
   showDesign();
@@ -692,18 +710,22 @@ $("turn-right").addEventListener("click", () => {
   showDesign();
 });
 $("shuffle").addEventListener("click", () => {
-  design.look = [...LOOK.map(({ options }) => Math.floor(Math.random() * options.length)), design.look.at(-1)];
+  design.look = [...LOOK.map(({ options }) => Math.floor(Math.random() * options.length)), ...design.look.slice(LOOK.length)];
   showDesign();
 });
 $("designer-cancel").addEventListener("click", () => $("designer").close());
 $("designer-confirm").addEventListener("click", () => {
   const look = design.look.slice(0, LOOK.length);
-  const [before, color] = [JSON.parse(design.before), titleColor()];
-  const dyed = design.look.at(-1) !== before.at(-1);
-  save("titleColor", color);
-  if (game) send({ type: "titleColor", color });
-  // Someone in a ready-made outfit can change only the colour of their title.
-  if (!dyed || JSON.stringify(look) !== JSON.stringify(before.slice(0, -1))) {
+  const before = JSON.parse(design.before);
+  const dyed = JSON.stringify(design.look.slice(LOOK.length)) !== JSON.stringify(before.slice(LOOK.length));
+  PARTS.slice(LOOK.length).forEach(({ key }, i) => {
+    const color = partColor(LOOK.length + i);
+    save(key, color);
+    if (game) send({ type: key, color });
+  });
+  if (!game) showMe();
+  // Someone in a ready-made outfit can change only these colours.
+  if (!dyed || JSON.stringify(look) !== JSON.stringify(before.slice(0, LOOK.length))) {
     save("look", look);
     wear(look);
   }
@@ -824,7 +846,7 @@ function receive(state) {
   }
   for (const entry of state.roster) {
     entry.worn = entry.outfit; // Without gear, as picked from the wardrobe
-    entry.outfit = dress(entry.outfit, (lingering && game.lastGear.get(entry.id)) || entry.gear);
+    entry.outfit = dress(entry.outfit, { ...((lingering && game.lastGear.get(entry.id)) || entry.gear), packColor: entry.packColor });
     if (entry.id === game.id && JSON.stringify(entry.gear) !== JSON.stringify(saved("gear"))) save("gear", entry.gear);
   }
   const seen = new Set();
@@ -2830,6 +2852,7 @@ const vaultItems = () => [
 // A cape from behind, as it looks on
 const capeIcons = new Map();
 function capeIcon(cape) {
+  if (CAPES[CAPE_NAMES[cape]].pack) return capePicture(CAPES[CAPE_NAMES[cape]], myPackColor());
   if (!capeIcons.has(cape)) {
     const canvas = newCanvas(32, 32);
     const { color, trim, collar, badge, icon, hem, molten, torn, sign } = CAPES[CAPE_NAMES[cape]];

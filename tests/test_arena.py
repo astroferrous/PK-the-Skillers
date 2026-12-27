@@ -435,7 +435,7 @@ def test_time_runs_out():
 
 
 def test_ten_wins_earn_the_pete_kayer_cape():
-    cape = game.progress.LAST_CAPE
+    cape = game.progress.QUEST_CAPE + 1 + list(game.progress.GOD_CAPES).index("Pete Kayer cape")
     lobby, (a, b, c, d) = lobby_of(4)
     for p in (a, b, c, d):
         p.skills = game.progress.none()

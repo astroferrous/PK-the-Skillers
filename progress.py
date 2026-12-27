@@ -22,6 +22,7 @@ TASKS_FOR_CAPE = 3
 # Counted after the skills. New ones go last, so that everyone keeps their old counts,
 # and "serpentine" has to stay although it no longer unlocks anything.
 STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain", "bounties", "untouched", "rightVotes", "reports", "repairs", "framed", "spoon", "ghostTasks", "goblin", "rangerboots", "wizardboots", "wildyWins", "skillerWins", "raceWins", "arenaWins", "frozen", "nightKills", "chased"]
+SLAIN = [stat for stat in STATS if stat.endswith("Slain")]  # "everyBoss" is the lowest of these.
 WINS = len(SKILLS)  # Where the wins as a PKer are
 WINS_FOR_CAPE = 1
 # What can be wielded from the bank, by the count of which stat unlocks it, or of
@@ -65,6 +66,7 @@ ITEMS = {
     "barrowsgloves": {"name": "Barrows gloves", "slot": "gloves", "stat": "raceWins", "needed": 1, "how": "Win a Barrows Race"},
     "blackdhide": {"name": "Black d'hide armour", "slot": "body", "stat": "wildyWins", "needed": 1, "how": "Win a game in the Wilderness, as a skiller or a PKer"},
     "mystic": {"name": "Mystic robes", "slot": "body", "stat": "frozen", "needed": 10, "how": "Freeze 10 skillers with ice barrage"},
+    "bandos": {"name": "Bandos armour", "slot": "body", "stat": "everyBoss", "needed": 5, "how": "Help to beat KBD, Jad, Zulrah and Hunllef 5 times each"},
     "neitiznot": {"name": "Helm of Neitiznot", "slot": "hat", "stat": "repairs", "needed": 5, "how": "Help to fix 5 sabotages"},
     "goblin": {"name": "Goblin mask", "slot": "hat", "stat": "goblin", "needed": 1, "how": "Enter a secret code in the Collection Log"},
     "rangerhat": {"name": "Ranger hat", "slot": "hat", "stat": "rangerhat", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
@@ -114,12 +116,13 @@ ACHIEVEMENT_CAPE = FIRE_CAPE + 1
 QUEST_CAPE = FIRE_CAPE + 2
 # The capes of the gods, in order after those: Saradomin's for skillers who find
 # PKers, Zamorak's for PKers, and Guthix's for a balance of the two. Pete Kayer's
-# is made like them, and is for the arena.
+# is made like them, and is for the arena, and so is Ava's assembler, for ranged tasks.
 GOD_CAPES = {
     "Imbued Saradomin cape": {"needed": {"rightVotes": 5}, "how": "Vote for a PKer 5 times as a skiller"},
     "Imbued Guthix cape": {"needed": {"kills": 3, "rightVotes": 3}, "how": "Keep the balance: kill 3 skillers as a PKer, and vote for a PKer 3 times as a skiller"},
     "Imbued Zamorak cape": {"needed": {"kills": 10}, "how": "Kill 10 skillers"},
     "Pete Kayer cape": {"needed": {"arenaWins": 10}, "how": "Win 10 games in the PvP arena"},
+    "Ava's assembler": {"needed": {"ranged": 5}, "how": "Finish 5 ranged tasks"},
 }
 LAST_CAPE = QUEST_CAPE + len(GOD_CAPES)
 
@@ -174,7 +177,14 @@ def index_of(stat):
     return SKILLS.index(stat) if stat in SKILLS else WINS + STATS.index(stat)
 
 
+def adds_to(stat):
+    """What goes up with a stat: itself, and for a boss perhaps the lowest of them all"""
+    return (stat, "everyBoss") if stat in SLAIN else (stat,)
+
+
 def count_of(counts, stat):
+    if stat == "everyBoss":
+        return min(counts[index_of(one)] for one in SLAIN)
     return sum(counts[:WINS]) if stat == "tasks" else counts[index_of(stat)]
 
 
@@ -185,12 +195,25 @@ def titles_won(counts, stat):
 
 def items_won(counts, stat):
     """The things to put on that the last one of a stat unlocked"""
-    return [item["name"] for item in ITEMS.values() if item["stat"] == stat and item["needed"] == count_of(counts, stat)]
+    return [
+        item["name"]
+        for item in ITEMS.values()
+        if item["stat"] in adds_to(stat) and item["needed"] == count_of(counts, item["stat"]) == count_of(counts, stat)
+    ]
+
+
+def god_capes_won(counts, stat):
+    """The capes in GOD_CAPES that the last one of a stat unlocked"""
+    return [
+        name
+        for name, cape in GOD_CAPES.items()
+        if cape["needed"].get(stat) == count_of(counts, stat) and all(count_of(counts, other) >= n for other, n in cape["needed"].items())
+    ]
 
 
 def won_by_task(counts, skill):
     """What else the last task of a skill unlocked, apart from the capes that add() gives"""
-    won = items_won(counts, skill)
+    won = god_capes_won(counts, skill) + items_won(counts, skill)
     weapons = [ITEMS[key]["name"] for key in QUEST_WEAPONS]
     return won + (["Quest Cape"] if may_wear(counts, QUEST_CAPE) and any(name in weapons for name in won) else [])
 
@@ -202,10 +225,7 @@ def achieve(counts, stat):
     counts[at] += 1
     capes = ["Fire Cape"] if stat == "wins" and counts[at] == WINS_FOR_CAPE else []
     won = items_won(counts, stat)
-    for name, cape in GOD_CAPES.items():
-        needed = cape["needed"]
-        if needed.get(stat) == counts[at] and all(count_of(counts, other) >= n for other, n in needed.items()):
-            capes.append(name)  # This was the last of what it takes.
+    capes += god_capes_won(counts, stat)
     return capes + won + titles_won(counts, stat) + (["Quest Cape"] if may_wear(counts, QUEST_CAPE) and not had else [])
 
 
@@ -238,11 +258,12 @@ def unlock(counts, what):
 
 def unlock_all(counts):
     """Raises every count to what its rewards take, and leaves higher ones alone."""
-    needed = [max([TASKS_FOR_CAPE] + [item["needed"] for item in ITEMS.values() if item["stat"] == skill]) for skill in SKILLS]
-    for stat in STATS:
-        takes = [thing["needed"] for thing in (*ITEMS.values(), *TITLES.values()) if thing["stat"] == stat]
+    needed = []
+    for stat in (*SKILLS, *STATS):
+        takes = [thing["needed"] for thing in (*ITEMS.values(), *TITLES.values()) if thing["stat"] in adds_to(stat)]
         takes += [cape["needed"][stat] for cape in GOD_CAPES.values() if stat in cape["needed"]]
-        needed.append(max(takes + {"wins": [WINS_FOR_CAPE], "diaries": [1]}.get(stat, []), default=0))
+        takes += [TASKS_FOR_CAPE] if stat in SKILLS else {"wins": [WINS_FOR_CAPE], "diaries": [1]}.get(stat, [])
+        needed.append(max(takes, default=0))
     counts[:] = [max(pair) for pair in zip(counts, needed)]
 
 

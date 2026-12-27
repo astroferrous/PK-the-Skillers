@@ -72,6 +72,18 @@ def test_everyone_picks_the_colour_of_their_own():
     assert a.title_color == "#ffffff"
 
 
+def test_everyone_picks_the_colour_of_their_assembler():
+    lobby = Lobby("TEST", MAPS[0])
+    a, b = lobby.join("A", pack_color="#12ab9f"), lobby.join("B", pack_color="red")
+    page = (Path(__file__).parents[1] / "static" / "characters.js").read_text(encoding="utf-8")
+    usual = re.search(r'PACK_COLOR = "(#\w+)"', page)[1]
+    assert [p["packColor"] for p in lobby.state_for(b)["roster"]] == ["#12ab9f", usual]
+    lobby.color_pack(a, "url(x)")
+    assert a.pack_color == "#12ab9f"
+    lobby.color_pack(a, "#ffffff")
+    assert a.pack_color == "#ffffff" and a.title_color == b.title_color
+
+
 def test_right_votes_only_count_once_the_game_is_over():
     lobby, (pker, a, b, *_) = started(7)
     lobby._call_meeting("x")
@@ -133,7 +145,7 @@ def test_the_page_starts_from_the_same_colour():
 
 
 def test_the_gods_each_want_something_else_for_their_capes():
-    saradomin, guthix, zamorak, _ = range(progress.QUEST_CAPE + 1, progress.LAST_CAPE + 1)
+    saradomin, guthix, zamorak, *_ = range(progress.QUEST_CAPE + 1, progress.LAST_CAPE + 1)
     counts, won = progress.none(), []
     for _ in range(5):
         won += progress.achieve(counts, "rightVotes")
@@ -225,6 +237,16 @@ def test_five_tasks_of_a_skill_earn_its_dragon_tool(task, skill, item):
     assert not progress.may_wear(counts, progress.QUEST_CAPE)
     progress.add(counts, task)
     assert progress.won_by_task(counts, skill)[-1] == "Quest Cape"
+
+
+def test_five_ranged_tasks_earn_avas_assembler():
+    cape = progress.QUEST_CAPE + 1 + list(progress.GOD_CAPES).index("Ava's assembler")
+    counts = progress.none()
+    for n in range(1, 8):
+        assert progress.add(counts, "ranged") == ("ranged", ["ranged"] if n == 3 else [])
+        assert progress.won_by_task(counts, "ranged") == (["Ava's assembler"] if n == 5 else [])
+        assert progress.may_wield(counts, "cape", cape) == (n >= 5)
+    assert progress.wield(progress.bare(), "cape", cape)["cape"] == cape
 
 
 @pytest.mark.parametrize("weather, runs, behind", [(None, False, True), ("night", False, True), (None, True, True), (None, True, False)])
