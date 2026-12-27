@@ -363,6 +363,18 @@ class GameMap:
                     queue.append(there)
         return None
 
+    def glide(self, start, goal):
+        """The tiles a ghost crosses, straight through anything. They stay above or under ground."""
+        areas = (self.barrows or {}).get("areas") or [(0, 0, self.width, self.height)]
+        left, top, width, height = next(a for a in areas if a[0] <= start[0] < a[0] + a[2] and a[1] <= start[1] < a[1] + a[3])
+        goal = (max(left, min(left + width - 1, goal[0])), max(top, min(top + height - 1, goal[1])))
+        (x, y), path = start, []
+        while (x, y) != goal:
+            x += (goal[0] > x) - (goal[0] < x)
+            y += (goal[1] > y) - (goal[1] < y)
+            path.append((x, y))
+        return path
+
     @staticmethod
     def _walked(came_from, end):
         path = []
@@ -391,6 +403,7 @@ class Player:
     sparring: tuple | None = None  # The dummy they are hitting
     spar_special: bool = False  # Whether the next blow is a special attack
     spar_ready: int = 0  # The tick from which they can strike again
+    twice: bool = False  # Whether they asked for two of the maul's special attacks in the lobby, which land together
     steps: list = field(default_factory=list)  # Tiles crossed in the last tick
     running: bool = True
     energy: float = MAX_ENERGY
@@ -1138,6 +1151,8 @@ class Lobby:
         """
         if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool", "orb", "bank", "boss", "dummy", "dummySpec", *RACE_ACTIONS, "look"):
             return
+        waiting = player.errand == ("dummySpec", (x, y)) or (player.sparring == (x, y) and player.spar_special)
+        player.twice = action == "dummySpec" and waiting and player.gear["weapon"] == "maul"
         self.walk(player, x, y)
         if player.goal is not None:
             player.errand = (action, player.goal)
@@ -1191,6 +1206,7 @@ class Lobby:
         """Run up to someone, or near enough, and use a special attack, in the lobby. It does nothing to them."""
         if self.phase != "lobby" or player.gear["weapon"] not in SPECS:
             return
+        player.twice = player.gear["weapon"] == "maul" and player.specing is not None and player.specing == target_id
         self.follow(player, target_id)
         if player.following is not None and player.following == target_id:
             player.specing = target_id
@@ -1239,7 +1255,8 @@ class Lobby:
 
     def _tick_dummies(self):
         for player in self.players.values():
-            if not player.sparring or player.steps or self.tick_count < player.spar_ready:
+            at_once = player.spar_special and player.gear["weapon"] == "maul"
+            if not player.sparring or player.steps or (self.tick_count < player.spar_ready and not at_once):
                 continue
             if player.task or player.visitor or not self.can_hit_dummy(player, player.sparring, player.tile):
                 player.sparring = None
@@ -1248,11 +1265,12 @@ class Lobby:
             weapon = arena.WEAPONS.get(item, arena.FISTS)
             special, player.spar_special = player.spar_special, False
             if special:  # Always as hard as it can be
-                hits, best = list(MOST[item]), [hit >= 10 for hit in MOST[item]]
+                hits = MOST[item] * (2 if at_once and player.twice else 1)
+                best = [hit >= 10 for hit in hits]
             else:
                 hits = [random.randint(1, weapon.most) if random.random() < arena.HIT_CHANCE else 0]
                 best = [False]
-            player.spar_ready = self.tick_count + max(SPEC_LENGTH, weapon.speed)
+            player.spar_ready = max(player.spar_ready, self.tick_count + SPEC_LENGTH) if at_once else self.tick_count + max(SPEC_LENGTH, weapon.speed)
             (x, y), dummy = player.tile, player.sparring
             dx, dy = dummy[0] - x, dummy[1] - y
             player.facing = ((dx > 0) - (dx < 0), 0) if abs(dx) >= abs(dy) else (0, (dy > 0) - (dy < 0))
@@ -1266,7 +1284,7 @@ class Lobby:
     def _tick_specs(self):
         self.specs = [spec for spec in self.specs if self.tick_count - spec.at < SPEC_LENGTH]
         for player in self.players.values():
-            if player.specing is None or player.emote in SPECS:
+            if player.specing is None or (player.emote in SPECS and player.gear["weapon"] != "maul"):
                 continue
             target = self.players.get(player.specing)
             weapon = player.gear["weapon"]
@@ -1288,7 +1306,8 @@ class Lobby:
             if dx or dy:
                 player.facing = ((dx > 0) - (dx < 0), 0) if abs(dx) >= abs(dy) else (0, (dy > 0) - (dy < 0))
             player.emote, player.emote_at = weapon, self.tick_count
-            self.specs.append(Spec(f"{self.tick_count}-{player.id}", player.id, target.id, weapon, SPECS[weapon](), self.tick_count))
+            hits = [hit for _ in range(2 if weapon == "maul" and player.twice else 1) for hit in SPECS[weapon]()]
+            self.specs.append(Spec(f"{self.tick_count}-{player.id}", player.id, target.id, weapon, hits, self.tick_count))
 
     def do_emote(self, player, kind):
         """Act something out, for anyone who can see. Moving cuts it short."""
@@ -1536,7 +1555,8 @@ class Lobby:
         return self._beside(player, self.map.tables)
 
     def _beside(self, player, spots):
-        if not (self.phase == "lobby" or self._can_act(player)):
+        """In the lobby or a game, and for ghosts as well"""
+        if self.phase not in ("lobby", "play"):
             return False
         sight = self.sight(player)
         return any(apart(spot, player.tile) <= 1 and spot in sight for spot in spots)
@@ -2194,13 +2214,14 @@ class Lobby:
                 self._finish_task_if_done(player)
         if self.phase == "lobby":
             self._tick_specs()
-            self._tick_dummies()
         for player in list(self.players.values()):
             if player.errand and not player.path and not player.steps:
                 try:
                     self._arrive(player)
                 except GameError as error:  # Nobody to raise it to, as this is the clock.
                     player.inbox.append({"name": None, "text": str(error), "ghost": False})
+        if self.phase == "lobby":
+            self._tick_dummies()
         if self.phase == "lobby" and self.boss:
             self._tick_boss()
         if self.phase == "play":
@@ -2228,6 +2249,10 @@ class Lobby:
             for player in self.players.values():
                 player.kill_wait = max(0, player.kill_wait - 1)
                 player.pool_wait = max(0, player.pool_wait - 1)
+
+    def gliding(self, player):
+        """Whether nothing is in their way, as they are a ghost. The brothers still hold on to theirs."""
+        return self.phase == "play" and not player.alive and not self.foe(player)
 
     def _dances(self):
         """The steps of any two people who are following each other, by their ids.
@@ -2268,12 +2293,20 @@ class Lobby:
             target = self.players.get(player.following)
             if target and self.can_see(player, target):
                 # Stop one tile short, so they do not stand on top of them.
-                player.path = deque(self.map.find_path(player.tile, target.tile, self.in_the_way(player))[:-1])
+                path = self.map.glide(player.tile, target.tile) if self.gliding(player) else self.map.find_path(player.tile, target.tile, self.in_the_way(player))
+                player.path = deque(path[:-1])
             else:
                 player.following = None  # Lost them, so go to where they last were.
         if player.goal is not None:
             path = None
-            if player.errand and self.foe(player) and player.errand[0] == "boss":
+            if self.gliding(player):
+                goal = player.goal
+                if player.errand and player.errand[0] != "dig":  # On their feet beside it, so nobody can be stuck in a wall with them
+                    x, y = goal
+                    beside = [t for t in ((x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1)) if self.map.is_open(*t) and goal in self.map.sight_from(*t, 1)]
+                    goal = min(beside, key=lambda t: apart(t, player.tile), default=goal)
+                path = self.map.glide(player.tile, goal)
+            elif player.errand and self.foe(player) and player.errand[0] == "boss":
                 path = self.map.path_where(player.tile, lambda t: apart(t, self.foe(player).tile) <= 1, self.in_the_way(player))
             elif player.errand and player.errand[0] == "boss" and self.boss:
                 path = self.map.path_where(player.tile, lambda t: self.boss.apart(t) <= self.boss_reach(player), self.lair())

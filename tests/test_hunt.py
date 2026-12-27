@@ -389,7 +389,7 @@ def test_random_games_never_leak_or_break(seed):
                 lobby.vote(p, random.choice([None, random.choice(everyone).id]))
         lobby.tick()
         for p in everyone:
-            assert MAP.is_open(*p.tile) and (not p.alive or p.tile not in lobby.hunt.locked)
+            assert not p.alive or (MAP.is_open(*p.tile) and p.tile not in lobby.hunt.locked)
             assert 0 < runner(lobby, p).health <= FULL
         if turn % 5 == 0:
             check_secrets(lobby)

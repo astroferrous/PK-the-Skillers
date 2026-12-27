@@ -68,7 +68,7 @@ class Fighter:
     health: int
     sharks: int
     special: float = SPECIAL_FULL
-    armed: bool = False  # Whether their next attack is a special one
+    armed: int = 0  # Whether their next attack is a special one, or how many are, as the maul can do two together
     target: int | None = None
     eat_wait: int = 0
     weak: int = 0  # Ticks left
@@ -147,13 +147,14 @@ class Arena:
         two = progress.ITEMS.get(item, {}).get("twoHanded")
         player.gear = {**player.gear, "weapon": item, "shield": None if two else fighter.gear["shield"]}
         if item in NO_SPECIAL:
-            fighter.armed = False
+            fighter.armed = 0
 
     def ready_special(self, player, on):
-        """Make their next attack a special one, or not after all."""
+        """Make their next attack a special one, or not after all. Asking again with the maul makes it two."""
         fighter = self.of(player)
         if fighter:
-            fighter.armed = on is True and fighter.special >= SPECIAL_COST and player.gear["weapon"] not in NO_SPECIAL
+            most = min(int(fighter.special // SPECIAL_COST), 2 if player.gear["weapon"] == "maul" else 1)
+            fighter.armed = min(most, fighter.armed + 1) if on is True and player.gear["weapon"] not in NO_SPECIAL else 0
 
     def eat(self, player):
         fighter = self.of(player)
@@ -237,8 +238,9 @@ class Arena:
         if dx or dy:
             player.facing = ((dx > 0) - (dx < 0), 0) if abs(dx) >= abs(dy) else (0, (dy > 0) - (dy < 0))
         if special:
-            fighter.special -= SPECIAL_COST
-            fighter.armed = False
+            count = max(1, min(fighter.armed, int(fighter.special // SPECIAL_COST))) if item == "maul" else 1
+            fighter.special -= SPECIAL_COST * count
+            fighter.armed = 0
         if special and item == "staff":  # Ice barrage
             splash = random.random() < SPLASH_CHANCE
             hits = [0 if splash else random.randint(10, 30)]
@@ -246,7 +248,7 @@ class Arena:
             if not splash:
                 target.frozen = max(target.frozen, FREEZE_LENGTH)
         elif special:
-            hits = lobby.special_hits(item)
+            hits = [hit for _ in range(count) for hit in lobby.special_hits(item)]
         else:
             hits = [random.randint(1, weapon.most) if random.random() < HIT_CHANCE else 0]
         if special and item == "dinhs":  # It hits everyone around them.
@@ -267,8 +269,8 @@ class Arena:
         return sum(hits)
 
     def at_once(self, player, fighter):
-        """Whether their next attack does not have to wait, as with the maul's special one"""
-        return fighter.armed and player.gear["weapon"] == "maul" and fighter.special >= SPECIAL_COST and not fighter.eat_wait
+        """Whether their next attack does not have to wait, as with the maul's special one. Not even for a mouthful of shark"""
+        return fighter.armed and player.gear["weapon"] == "maul" and fighter.special >= SPECIAL_COST
 
     def standing(self):
         """How many each team has left, and their health together"""
@@ -313,7 +315,8 @@ class Arena:
         if random.random() < 0.06 or (self.weapon(bot).style == "melee" and far(target) > 6 and random.random() < 0.3):
             self.swap(bot, random.choice([w for w in BOTS_USE if far(target) <= 4 or WEAPONS[w].reach > SHORT]))
         if me.special >= SPECIAL_COST and not me.armed and random.random() < 0.15:
-            self.ready_special(bot, True)
+            for _ in range(random.choice([1, 2])):  # Two only with the maul
+                self.ready_special(bot, True)
 
     # ----- What people are told -----
 
@@ -330,6 +333,7 @@ class Arena:
                 "eating": fighter.eat_wait > 0,
                 "special": int(fighter.special),
                 "armed": fighter.armed,
+                "twice": player.gear["weapon"] == "maul",  # Whether asking again makes it two
                 "canSpecial": player.gear["weapon"] not in NO_SPECIAL,
                 "target": fighter.target,
                 "weapons": [{"item": item, "style": WEAPONS[item].style} for item in WEAPONS],

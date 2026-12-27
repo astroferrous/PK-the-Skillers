@@ -2330,7 +2330,7 @@ function showBanner(state, before) {
         );
       } else banner("You are a skiller", "Finish your tasks at the yellow arrows, or find the PKer and vote them out.", 6);
     } else if (phase === "play" && before.you.alive && !you.alive) {
-      banner("Oh dear, you are dead!", state.arena ? "Your team fights on without you." : you.imposter ? "You are a ghost now." : "You are a ghost now, but your " + (state.race ? "route still counts" : "tasks still count") + ", so keep going.", 6);
+      banner("Oh dear, you are dead!", state.arena ? "Your team fights on without you." : "You are a ghost now, and can walk through walls." + (you.imposter ? "" : " Your " + (state.race ? "route still counts" : "tasks still count") + ", so keep going."), 6);
     } else if (phase !== before.phase || performance.now() > game.bannerEnds) $("banner").hidden = true;
   }
 }
@@ -3627,8 +3627,8 @@ function thingAt({ x, y }) {
     const station = ACTIVITY_OBJECTS[kind];
     if (station === "prayer" && needed.includes(station) && isDarkAltar(map, column, row)) return thing("task", "Pray-at", "Zamorak altar");
     if (station && needed.includes(station)) return thing("task", ...ACTIVITY_VERBS[station]);
-    if (kind === TABLE_LETTER && (!playing || you.alive)) return thing("table", "Study", "Map table");
-    if (kind === ORB_LETTER && (!playing || you.alive)) return thing("orb", "Look into", "Magic ball");
+    if (kind === TABLE_LETTER) return thing("table", "Study", "Map table");
+    if (kind === ORB_LETTER) return thing("orb", "Look into", "Magic ball");
     if (kind === DUMMY_LETTER && !playing) return thing("dummy", "Attack", "Combat dummy");
     if (kind === BANK_LETTER && !playing) return thing("bank", "Use", "Bank booth");
     if (kind === POOL_LETTER && (!playing || you.alive)) return thing("pool", "Drink", "Energy pool");
@@ -3852,7 +3852,7 @@ for (const [id, key, type = id] of [
 show($("eat").firstElementChild, sharkPicture());
 for (const [id, key, act] of [
   ["eat", "e", () => send({ type: "eat" })],
-  ["special", "q", () => send({ type: "special", on: $("special").getAttribute("aria-pressed") !== "true" })],
+  ["special", "q", () => send({ type: "special", on: Boolean(game.state.arena?.you?.twice) || $("special").getAttribute("aria-pressed") !== "true" })],
   ...STYLES.map(([style, , key]) => [null, key, () => swapStyle(style)]),
 ]) {
   if (id) $(id).addEventListener("click", act);

@@ -1067,8 +1067,8 @@ def test_the_magic_ball_shows_who_is_alive():
     assert lobby.state_for(a)["you"]["vitals"] is None
     lobby._resume()
     put(dead[0], *here)
-    lobby.look_into_orb(dead[0], True)  # Ghosts can see for themselves.
-    assert lobby.state_for(dead[0])["you"]["vitals"] is None
+    lobby.look_into_orb(dead[0], True)  # Ghosts can use it too.
+    assert [v["id"] for v in lobby.state_for(dead[0])["you"]["vitals"] if not v["alive"]] == [dead[0].id]
 
 
 def test_a_pker_chooses_who_to_kill_in_a_stack():

@@ -124,3 +124,35 @@ def test_it_is_only_for_the_lobby_and_earns_nothing():
 def test_the_page_knows_what_a_dummy_is():
     page = (Path(__file__).parents[1] / "static" / "client.js").read_text(encoding="utf-8")
     assert all(m.objects[y][x] == re.search(r'DUMMY_LETTER = "(.)"', page)[1] for m in MAPS for x, y in m.dummies)
+
+
+def test_the_maul_needs_no_time_and_can_hit_twice_at_once():
+    lobby, a, b, dummy = at_dummy(weapon="maul")
+    lobby.go_and_do(a, "dummy", *dummy)
+    for _ in range(3):
+        lobby.tick()
+    for asked in (1, 2, 5, 1):
+        for _ in range(asked):
+            lobby.go_and_do(a, "dummySpec", *dummy)
+        lobby.tick()
+        last, count = lobby.specs[-1], min(asked, 2)
+        assert last.special and last.at == lobby.tick_count and last.hits == [55] * count and last.best == [True] * count
+    # On someone else in the lobby too
+    b.x, b.y = a.x, a.y
+    for asked in (1, 2, 1):
+        for _ in range(asked):
+            lobby.spec(a, b.id)
+        lobby.tick()
+        assert lobby.specs[-1].target == b.id and lobby.specs[-1].at == lobby.tick_count and len(lobby.specs[-1].hits) == asked
+        assert len(lobby.state_for(b)["specs"][-1]["best"]) == asked
+
+
+def test_nothing_else_skips_the_wait():
+    lobby, a, _, dummy = at_dummy(weapon="godsword")
+    seen = {}
+    for _ in range(4):
+        for _ in range(3):
+            lobby.go_and_do(a, "dummySpec", *dummy)
+        lobby.tick()
+        seen |= {s.id: s for s in lobby.specs}
+    assert [s.hits for s in seen.values()] == [game.MOST["godsword"]]

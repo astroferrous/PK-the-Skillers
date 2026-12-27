@@ -184,9 +184,9 @@ function showArena({ arena, phase, you, roster }) {
   $("eat").disabled = !mine.sharks || mine.eating || mine.health >= arena.full;
   $("eat").lastChild.textContent = mine.sharks ? "Eat shark: " + mine.sharks + " (E)" : "No sharks left";
   $("special").disabled = !mine.canSpecial || mine.special < 50;
-  $("special").setAttribute("aria-pressed", String(mine.armed));
+  $("special").setAttribute("aria-pressed", String(mine.armed > 0));
   $("special").style.setProperty("--full", mine.special + "%");
-  $("special").textContent = !mine.canSpecial ? "No special attack" : "Special: " + mine.special + "% (Q)";
+  $("special").textContent = !mine.canSpecial ? "No special attack" : (mine.armed > 1 ? "2 specials: " : "Special: ") + mine.special + "% (Q)";
   $("fight-time").textContent = Math.floor(arena.seconds / 60) + ":" + String(arena.seconds % 60).padStart(2, "0") + " left";
   when("weapons", [mine.weapons, weapon], () => {
     $("fight-weapons").replaceChildren(

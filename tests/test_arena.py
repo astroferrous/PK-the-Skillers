@@ -466,12 +466,50 @@ def test_the_mauls_special_attack_does_not_wait_its_turn():
     was = fighter(lobby, a).special
     lobby.tick()
     assert fighter(lobby, a).special > was  # Only once
-    # Not with a mouthful of shark
+    # Not even a mouthful of shark holds it up.
     fighter(lobby, a).special, fighter(lobby, a).health = 100, 100
     lobby.arena.eat(a)
     lobby.arena.ready_special(a, True)
     lobby.tick()
-    assert fighter(lobby, a).armed
+    assert not fighter(lobby, a).armed and [s for s in lobby.specs if s.by == a.id][-1].special
+
+
+def test_two_of_the_mauls_special_attacks_land_together(monkeypatch):
+    lobby, (a, b) = lobby_of(2)
+    face(a, b)
+    me, other = fighter(lobby, a), fighter(lobby, b)
+    monkeypatch.setattr(lobby, "special_hits", lambda weapon: [55])
+    lobby.arena.swap(a, "maul")
+    lobby.arena.attack(a, b.id)
+    a.swing_wait = 7
+    for _ in range(5):  # However often they ask, it is two at most.
+        lobby.arena.ready_special(a, True)
+    assert me.armed == 2 and lobby.state_for(a)["arena"]["you"]["armed"] == 2
+    was = other.health
+    lobby.tick()
+    blow = [s for s in lobby.specs if s.by == a.id]
+    assert len(blow) == 1 and blow[0].hits == [55, 55] and blow[0].best == [True, True]
+    assert was - other.health == 110 and me.special == 0 and not me.armed
+    lobby.arena.ready_special(a, True)
+    assert not me.armed  # Nothing left to do it with
+    me.special = 60  # Enough for one
+    lobby.arena.ready_special(a, True)
+    lobby.arena.ready_special(a, True)
+    assert me.armed == 1
+    lobby.arena.ready_special(a, False)
+    assert not me.armed
+    # One after the other, a tick apart, works as well.
+    me.special, other.health = 100, 200
+    for left in (52, 4):
+        lobby.arena.ready_special(a, True)
+        lobby.tick()
+        assert me.special == pytest.approx(left, abs=4) and not me.armed
+    # Nothing else can do two.
+    me.special = 100
+    lobby.arena.swap(a, "whip")
+    lobby.arena.ready_special(a, True)
+    lobby.arena.ready_special(a, True)
+    assert me.armed == 1
 
 
 def test_the_warhammers_special_attack_weakens_whoever_it_hits(monkeypatch):

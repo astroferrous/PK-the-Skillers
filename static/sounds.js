@@ -548,7 +548,8 @@ const SURFACES = {
 };
 function stepSound(map, [x, y]) {
   if ("xyzuvw".includes(map.objects[y][x])) return "stepWood"; // A trapdoor
-  return "step" + Object.keys(SURFACES).find((name) => SURFACES[name].includes(map.floor[y][x]));
+  const surface = Object.keys(SURFACES).find((name) => SURFACES[name].includes(map.floor[y][x]));
+  return surface && "step" + surface; // Ghosts also cross water, without a sound.
 }
 
 // How many tiles away each of these can be heard. The rest are not from a
@@ -782,7 +783,7 @@ function playSounds(before, state) {
     // Two steps in a tick when running
     steps.forEach((tile, i) => {
       const name = stepSound(game.map, tile);
-      setTimeout(() => sound.play(name, volume), 300 * i);
+      if (name) setTimeout(() => sound.play(name, volume), 300 * i);
     });
   if (me) walk(me, state.you.alive ? 1 : 0.4);
   const { weather } = state;
