@@ -539,6 +539,29 @@ const GEAR = {
       box("#484842", 10, 15, 12, 3);
     },
   },
+  neitiznot: {
+    // Worn, it is drawn by drawHat in characters.js.
+    hat: "neitiznot",
+    main: "#8d8a90",
+    trim: "#c4ac4e",
+    picture({ box, poly, line }) {
+      for (const way of [-1, 1]) {
+        const at = (...points) => points.map(([x, y]) => [16 + way * x, y]);
+        const edge = (color, a, b, x, y) => line(color, 16 + way * a - (way > 0 ? 1 : 0), b, 16 + way * x - (way > 0 ? 1 : 0), y);
+        poly("#5d5b61", ...at([5, 17], [9, 17], [12, 9], [13, 1], [8.5, 6], [6, 12]));
+        poly("#b1aeb5", ...at([7.5, 15], [9, 14], [11.5, 7], [12, 3], [9, 7]));
+        edge("#c4ac4e", 6, 14, 9, 6), edge("#c4ac4e", 9, 6, 13, 2);
+        poly(way < 0 ? "#8d8a90" : "#6d6a70", ...at([3.5, 18], [8.5, 18], [8.5, 25], [6.5, 31], [5, 26]));
+        edge("#c4ac4e", 4, 19, 5, 26), edge("#c4ac4e", 5, 26, 6.5, 30);
+      }
+      poly("#8d8a90", [7, 19], [7, 14], [10, 10], [15, 8], [17, 8], [22, 10], [25, 14], [25, 19]);
+      poly("#625f65", [21, 10], [25, 14], [25, 19], [22, 19]);
+      line("#c6c3ca", 9, 14, 12, 10);
+      box("#c4ac4e", 15, 8, 2, 10), box("#8d7c38", 16, 9, 1, 9);
+      box("#c4ac4e", 6, 17, 20, 3), box("#8d7c38", 6, 19, 20, 1), box("#f0dc8a", 8, 17, 6, 1);
+      poly("#c4ac4e", [14, 19], [18, 19], [17, 26], [15, 26]), box("#8d7c38", 16, 20, 1, 6);
+    },
+  },
   rangerhat: {
     // Worn, it is drawn by drawHat in characters.js, as the other one is.
     hat: "ranger",

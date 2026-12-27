@@ -341,6 +341,7 @@ LOG = {
     "questWeapons": progress.QUEST_WEAPONS,
     "items": progress.ITEMS,
     "titles": progress.TITLES,
+    "godCapes": progress.GOD_CAPES,
     "stats": progress.STATS,
 }
 

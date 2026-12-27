@@ -129,3 +129,32 @@ def test_the_page_starts_from_the_same_colour():
     page = (Path(__file__).parents[1] / "static" / "client.js").read_text(encoding="utf-8")
     first = re.search(r'TITLE_COLORS = \["(#\w+)"', page)[1]
     assert Lobby("TEST", MAPS[0]).join("A").title_color == first
+
+
+def test_the_gods_each_want_something_else_for_their_capes():
+    saradomin, guthix, zamorak = range(progress.QUEST_CAPE + 1, progress.LAST_CAPE + 1)
+    counts, won = progress.none(), []
+    for _ in range(5):
+        won += progress.achieve(counts, "rightVotes")
+    assert [progress.may_wear(counts, c) for c in (saradomin, guthix, zamorak)] == [True, False, False] and won == ["Imbued Saradomin cape"]
+    for n in range(1, 13):
+        won = progress.achieve(counts, "kills")
+        assert ("Imbued Guthix cape" in won) == (n == 3) and ("Imbued Zamorak cape" in won) == (n == 10)
+        assert progress.may_wear(counts, guthix) == (n >= 3) and progress.may_wear(counts, zamorak) == (n >= 10)
+    # The other way round, the votes are what Guthix still wants.
+    counts = progress.none()
+    told = [progress.achieve(counts, stat) for stat in ["kills"] * 5 + ["rightVotes"] * 3]
+    assert "Imbued Guthix cape" in told[-1] and not any("Imbued Guthix cape" in won for won in told[:-1])
+    everything = progress.none()
+    progress.unlock_all(everything)
+    assert all(progress.may_wield(everything, "cape", cape) for cape in range(progress.LAST_CAPE + 1))
+    assert not progress.may_wield(everything, "cape", progress.LAST_CAPE + 1)
+    page = (Path(__file__).parents[1] / "static" / "characters.js").read_text(encoding="utf-8")
+    assert ", ".join(f'"{name}"' for name in progress.GOD_CAPES) + "];" in page  # In the same order, after the rest
+
+
+def test_fixing_five_sabotages_earns_the_helm_of_neitiznot():
+    counts = progress.none()
+    won = [progress.achieve(counts, "repairs") for _ in range(10)]
+    assert won == [[]] * 4 + [["Helm of Neitiznot"]] + [[]] * 4 + [['title "the Handyman"']]
+    assert progress.may_wield(counts, "hat", "neitiznot") and not progress.may_wield(counts, "body", "neitiznot")

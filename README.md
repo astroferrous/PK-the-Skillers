@@ -22,7 +22,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - The magic ball in the bank (T) shows who is alive, as it happens, but not where they are. Anyone who died this round is in red, and those everyone already knows about are grey. You can't move while you look, or you stop looking.
 - The plate at the top (above the place name on a phone) says who you are and what to do next. Your tasks and clue scroll are on the left, and a PKer's buttons are together at the bottom. `arrange()` in `static/hud.js` measures every panel and places them so that none cover each other.
 - Emotes (G) play out for everyone who can see you, until you move. Each skill cape has an emote of its own.
-- Finishing 3 tasks of a skill earns its cape, and all 24 earn the Max Cape. Winning a game as a PKer earns the Fire Cape. The Achievement Cape takes a secret code. The Quest Cape takes every weapon but the four that only come from a code.
+- Finishing 3 tasks of a skill earns its cape, and all 24 earn the Max Cape. Winning a game as a PKer earns the Fire Cape. The Achievement Cape takes a secret code. The imbued Saradomin cape takes voting for a PKer 5 times as a skiller, Zamorak's 10 kills, and Guthix's 3 of each. The Quest Cape takes every weapon but the four that only come from a code.
 - Weapons and shields are unlocked too. They are only for looks:
   - Dragon dagger: kill a skiller from behind. Dragon scimitar and abyssal whip: kill a skiller. Armadyl godsword: kill 5.
   - Ancient staff: kill a skiller in a teleblocked place. Voidwaker: report your own kill.
@@ -34,6 +34,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Toxic blowpipe and trident of the swamp: 1 in 10 each from one of the group events, for everyone who fought in it.
   - Bow of Faerdhinen: 1 in 10 from another, for everyone who fought in it and lived.
   - Slayer helmet: help to beat each of the four group events. Black, molten, toxic and crystal slayer helmets: help to beat one of them 10 times each. Hitting it once is enough, and practice doesn't count.
+  - Helm of Neitiznot: help to fix 5 sabotages.
   - Ghostly robes: finish 10 tasks as a ghost.
   - Dragon claws: enter a secret code in the Collection Log. Scythe of vitur, Tumeken's shadow and twisted bow: enter another.
 - In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield, one hat, one set of robes and one cape. The godsword, greataxe, maul, bulwark, claws, scythe, shadow, twisted bow, Bow of Faerdhinen and blowpipe take both hands, so they rule out a shield.

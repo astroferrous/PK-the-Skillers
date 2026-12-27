@@ -55,6 +55,7 @@ ITEMS = {
     "slayerzulrah": {"name": "Toxic slayer helmet", "slot": "hat", "stat": "zulrahSlain", "needed": 10, "how": "Help to beat Zulrah 10 times"},
     "slayerhunllef": {"name": "Crystal slayer helmet", "slot": "hat", "stat": "hunllefSlain", "needed": 10, "how": "Help to beat Hunllef 10 times"},
     "ghostly": {"name": "Ghostly robes", "slot": "body", "stat": "ghostTasks", "needed": 10, "how": "Finish 10 tasks as a ghost"},
+    "neitiznot": {"name": "Helm of Neitiznot", "slot": "hat", "stat": "repairs", "needed": 5, "how": "Help to fix 5 sabotages"},
     "rangerhat": {"name": "Ranger hat", "slot": "hat", "stat": "rangerhat", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
 }  # fmt: skip
 # What can be shown after someone's name, by the same counts. "tasks" is all of the
@@ -94,6 +95,14 @@ RESET_CODE = ("bd3bc7ef8a4b6a35e9df081cf9d43f96", "5119e2d8dd4d0814dae4245873040
 FIRE_CAPE = MAX_CAPE + 1
 ACHIEVEMENT_CAPE = FIRE_CAPE + 1
 QUEST_CAPE = FIRE_CAPE + 2
+# The capes of the gods, in order after those: Saradomin's for skillers who find
+# PKers, Zamorak's for PKers, and Guthix's for a balance of the two.
+GOD_CAPES = {
+    "Imbued Saradomin cape": {"needed": {"rightVotes": 5}, "how": "Vote for a PKer 5 times as a skiller"},
+    "Imbued Guthix cape": {"needed": {"kills": 3, "rightVotes": 3}, "how": "Keep the balance: kill 3 skillers as a PKer, and vote for a PKer 3 times as a skiller"},
+    "Imbued Zamorak cape": {"needed": {"kills": 10}, "how": "Kill 10 skillers"},
+}
+LAST_CAPE = QUEST_CAPE + len(GOD_CAPES)
 
 ON_RENDER = os.environ.get("RENDER") == "true"
 # Changing the key wipes out everybody's progress. Render makes it, as set out
@@ -157,6 +166,10 @@ def achieve(counts, stat):
     counts[at] += 1
     capes = ["Fire Cape"] if stat == "wins" and counts[at] == WINS_FOR_CAPE else []
     won = [item["name"] for item in ITEMS.values() if item["stat"] == stat and item["needed"] == counts[at]]
+    for name, cape in GOD_CAPES.items():
+        needed = cape["needed"]
+        if needed.get(stat) == counts[at] and all(count_of(counts, other) >= n for other, n in needed.items()):
+            capes.append(name)  # This was the last of what it takes.
     return capes + won + titles_won(counts, stat) + (["Quest Cape"] if may_wear(counts, QUEST_CAPE) and not had else [])
 
 
@@ -192,6 +205,7 @@ def unlock_all(counts):
     needed = [TASKS_FOR_CAPE] * len(SKILLS)
     for stat in STATS:
         takes = [thing["needed"] for thing in (*ITEMS.values(), *TITLES.values()) if thing["stat"] == stat]
+        takes += [cape["needed"][stat] for cape in GOD_CAPES.values() if stat in cape["needed"]]
         needed.append(max(takes + {"wins": [WINS_FOR_CAPE], "diaries": [1]}.get(stat, []), default=0))
     counts[:] = [max(pair) for pair in zip(counts, needed)]
 
@@ -204,6 +218,8 @@ def may_wear(counts, cape):
         return counts[WINS] >= WINS_FOR_CAPE
     if cape == QUEST_CAPE:
         return all(may_wield(counts, "weapon", key) for key in QUEST_WEAPONS)
+    if cape > QUEST_CAPE:
+        return all(count_of(counts, stat) >= n for stat, n in list(GOD_CAPES.values())[cape - QUEST_CAPE - 1]["needed"].items())
     if cape == ACHIEVEMENT_CAPE:
         return counts[WINS + STATS.index("diaries")] > 0
     return cape == 0 or counts[cape - 1] >= TASKS_FOR_CAPE
@@ -212,7 +228,7 @@ def may_wear(counts, cape):
 def may_wield(counts, slot, item):
     """Whether something is for that slot, and earned. None is always fine."""
     if slot == "cape":
-        return type(item) is int and 0 <= item <= QUEST_CAPE and may_wear(counts, item)
+        return type(item) is int and 0 <= item <= LAST_CAPE and may_wear(counts, item)
     if item is None:
         return slot in ("weapon", "shield", "hat", "body", "title")
     if slot == "title":

@@ -56,7 +56,7 @@ const LOOK = [
   { key: "iris", label: "Eyes", options: ["#2a1c12", "#7a4a1e", "#3f7fd0", "#6fc3ea", "#3f9a4a", "#8a8f3a", "#8b8b98", "#e0a020", "#c0392b", "#8e44ad"] },
 ];
 // The capes by number, as in emotes.js
-const CAPE_NAMES = ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape", "Achievement Cape", "Quest Cape"];
+const CAPE_NAMES = ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape", "Achievement Cape", "Quest Cape", "Imbued Saradomin cape", "Imbued Guthix cape", "Imbued Zamorak cape"];
 const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "bandana"];
 
 // Everything drawBody needs to know, for either kind of outfit
@@ -281,6 +281,43 @@ function drawOtherHat({ box, oval, round, poly, line }, { hat, hatMain: main, ha
     box(light, 7, -2, 3, 1);
     box(dark, 9, 3, 14, 1);
     box(dark, 9, 7, 14, 1);
+  } else if (hat === "neitiznot") {
+    // A steel cap bound in gold, with a nose guard, long cheek plates and two tall wings
+    const [gold, glint] = [shade(trim, 0.72), shade(trim, 1.25)];
+    if (side) {
+      poly(main, [8, 0], [9, -1], [14, -4], [19, -3], [23, 1], [24, 8], [8, 8]);
+      poly(light, [11, -1], [14, -3], [17, -3], [13, 1]);
+      line(trim, 9, -1, 14, -4), line(trim, 14, -4, 19, -3), line(trim, 19, -3, 23, 1);
+      box(trim, 8, 6, 17, 2), box(gold, 8, 7, 17, 1);
+      box(trim, 23, 8, 2, 5), box(gold, 24, 9, 1, 4);
+      poly(main, [10, 8], [18, 8], [17, 14], [15, 22], [12, 20], [10, 14]);
+      poly(dark, [10, 8], [12, 8], [13, 20], [11, 17]);
+      line(trim, 18, 8, 17, 14), line(trim, 17, 14, 15, 21);
+      poly(dark, [10, 7], [15, 7], [14, -4], [7, -15], [6, -6], [8, 1]);
+      poly(light, [10, 5], [12, 5], [10, -4], [7, -13], [7, -6]);
+      line(trim, 15, 6, 14, -4), line(trim, 14, -4, 8, -13);
+      line(glint, 10, 9, 15, 9);
+    } else {
+      const both = (color, ...points) => {
+        for (const way of [-1, 1]) poly(color, ...points.map(([x, y]) => [16 + way * x, y]));
+      };
+      const lines = (color, a, b, x, y) => {
+        for (const way of [-1, 1]) line(color, 16 + way * a - (way > 0 ? 1 : 0), b, 16 + way * x - (way > 0 ? 1 : 0), y);
+      };
+      both(dark, [6, 7], [10, 7], [14, -4], [15, -15], [10, -7], [7, 1]);
+      both(light, [8, 5], [9.5, 5], [13, -4], [14.5, -12], [10.5, -5]);
+      lines(trim, 7, 4, 10, -6), lines(trim, 10, -6, 15, -14);
+      both(main, [4.5, 8], [9, 8], [9, 17], [7, 23], [5.5, 17]);
+      both(dark, [8, 8], [9, 8], [9, 17], [7.5, 21]);
+      lines(trim, 5, 8, 6, 17), lines(trim, 6, 17, 7, 22);
+      poly(main, [8, 8], [8, 2], [11, -2], [15, -4], [17, -4], [21, -2], [24, 2], [24, 8]);
+      poly(dark, [21, -2], [24, 2], [24, 8], [21, 8]);
+      line(light, 10, 1, 13, -2), line(light, 10, 2, 10, 5);
+      box(trim, 15, -4, 2, 11), box(gold, 16, -3, 1, 10);
+      box(trim, 7, 6, 18, 2), box(gold, 7, 7, 18, 1);
+      box(glint, 9, 6, 5, 1);
+      if (!back) box(trim, 15, 7, 2, 7), box(gold, 16, 8, 1, 6);
+    }
   } else if (hat === "ranger") {
     // A soft green cap, with the brim folded to a beak in front and a feather behind
     const quill = shade(trim, 1.5);
@@ -618,16 +655,19 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     const top = 19 + bob;
     if (side) {
       const out = Math.max(0, swing) * 1.4;
-      poly(cape.trim, [12, top - 1], [15, top], [12, 43], [4 - out, 43 - out / 2], [7 - out / 3, 28 + bob]);
-      poly(cloth, [12, top], [14, top], [11, 41], [5.5 - out, 41 - out / 2], [8 - out / 3, 28 + bob]);
+      const torn = (low) => (cape.torn ? [[10 - out / 3, low - 3], [8 - out / 2, low]] : []);
+      poly(cape.trim, [12, top - 1], [15, top], [12, 43], ...torn(43), [4 - out, 43 - out / 2 - torn(3).length], [7 - out / 3, 28 + bob]);
+      poly(cloth, [12, top], [14, top], [11, 41], ...torn(41), [5.5 - out, 41 - out / 2 - torn(3).length], [8 - out / 3, 28 + bob]);
       line(clothDark, 12, top + 4, 9 - out / 2, 40);
       box(cape.collar ?? cape.trim, 11, top - 2, 7, 2);
       return;
     }
     const sway = still ? 0 : Math.round(Math.sin(step * 2 * Math.PI) * 1.5);
-    poly(cape.trim, [8, top - 1], [24, top - 1], [28 + sway, 43], [4 + sway, 43]);
-    poly(cloth, [9, top - 1], [23, top - 1], [26 + sway, 41], [6 + sway, 41]);
-    poly(clothDark, [20, top], [23, top], [26 + sway, 41], [22 + sway, 41]);
+    // A torn hem hangs in points.
+    const hem = (from, to, low) => (cape.torn ? [[to, low - 2], [to - 4, low + 1], [to - 7, low - 3], [16, low + 1], [from + 7, low - 3], [from + 4, low + 1], [from, low - 2]] : [[to, low], [from, low]]).map(([x, y]) => [x + sway, y]);
+    poly(cape.trim, [8, top - 1], [24, top - 1], ...hem(4, 28, 43));
+    poly(cloth, [9, top - 1], [23, top - 1], ...hem(6, 26, 41));
+    poly(clothDark, [20, top], [23, top], ...(cape.torn ? [[26 + sway, 39], [22 + sway, 41]] : [[26 + sway, 41], [22 + sway, 41]]));
     if (front) return;
     for (const x of [11, 20]) line(clothDark, x, top + 3, x + (x < 16 ? -2 : 1) + sway, 40);
     line(clothLight, 10, top + 1, 8 + sway, 39);
@@ -637,6 +677,11 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
         box("#ff8a1f", x, y + bob, w, h);
         box(y > 30 ? "#fff3a0" : "#ffd23f", x + 1, y + bob, Math.max(1, w - 2), 1);
       }
+    } else if (cape.torn) {
+      // Darker rents run up from the hem, and the sign of the god is in the middle.
+      for (const [x, y] of [[10, 30], [14, 34], [18, 34], [22, 31]]) poly(shade(cape.color, 0.6), [x, y + bob], [x + 1.5 + sway, 40], [x - 1.5 + sway, 40]);
+      drawIcon(tools, cape.icon, shade(cape.color, 0.5), 13, 25 + bob);
+      drawIcon(tools, cape.icon, cape.sign, 12, 24 + bob);
     } else if (cape.icon) {
       drawIcon(tools, cape.icon, shade(cape.trim, 0.55), 13, 26 + bob);
       drawIcon(tools, cape.icon, cape.trim, 12, 25 + bob);

@@ -280,16 +280,17 @@ if (!saved("gear")) {
 
 // How many tasks of each skill you have finished, as signed by the server.
 // The numbers can be read here, but not changed: it checks them when you join.
-const SKILLS = CAPE_NAMES.slice(1, -4); // After them come the Max, Fire, Achievement and Quest Capes.
+const SKILLS = CAPE_NAMES.slice(1, -7); // After them come the Max, Fire, Achievement and Quest Capes, and the gods'.
 let tasksForCape = 3; // As in progress.py, until the server says
 let winsForCape = 1;
 let progressKept = true;
 let questWeapons = []; // The keys of those that earn the Quest Cape
 let items = {}; // What can be wielded, from progress.py
+let godCapes = {}; // Which counts each of the gods' capes takes, likewise
 let titles = {}; // What can be shown after a name, likewise
 let stats = ["wins"]; // What else is counted, in the order that comes after the skills
 function learnLog(log) {
-  ({ tasksForCape, winsForCape, questWeapons, items, titles, stats, progressKept } = log);
+  ({ tasksForCape, winsForCape, questWeapons, items, titles, godCapes, stats, progressKept } = log);
 }
 function myProgress() {
   const counts = String(saved("collectionLog") ?? "").split(":")[0].split(".").map(Number);
@@ -317,6 +318,11 @@ function keepProgress(token, always) {
 function capeProgress(cape) {
   const counts = myProgress().slice(0, SKILLS.length);
   const wins = myProgress()[SKILLS.length];
+  const god = godCapes[CAPE_NAMES[cape]];
+  if (god) {
+    const each = Object.entries(god.needed).map(([stat, needed]) => [Math.min(myProgress()[SKILLS.length + stats.indexOf(stat)] || 0, needed), needed]);
+    return each.reduce(([done, all], [n, needed]) => [done + n, all + needed], [0, 0]);
+  }
   if (cape === SKILLS.length + 4) return [questWeapons.filter((key) => itemProgress(key)[0] >= itemProgress(key)[1]).length, questWeapons.length];
   if (cape > SKILLS.length + 2) return [Math.min(1, myProgress()[SKILLS.length + stats.indexOf("diaries")] || 0), 1];
   if (cape === SKILLS.length + 2) return [Math.min(wins, winsForCape), winsForCape];
@@ -2812,6 +2818,7 @@ const vaultItems = () => [
       name === "Fire Cape" ? "Win " + (needed === 1 ? "a game" : needed + " games") + " as a PKer"
       : name === "Quest Cape" ? "Unlock every weapon that doesn't need a code (" + done + " of " + needed + ")"
       : name === "Achievement Cape" ? "Enter a secret code in the Collection Log"
+      : godCapes[name] ? godCapes[name].how + " (" + done + " of " + needed + ")"
       : name === "Max Cape" ? "Earn all " + needed + " skill capes (" + done + " of " + needed + ")"
       : "Finish " + needed + " " + name.toLowerCase() + " tasks (" + done + " of " + needed + ")";
     return { slot: "cape", item: i + 1, name: i < SKILLS.length ? name + " cape" : name, picture: capeIcon(i + 1), locked: done < needed, how };
@@ -2822,15 +2829,16 @@ const capeIcons = new Map();
 function capeIcon(cape) {
   if (!capeIcons.has(cape)) {
     const canvas = newCanvas(32, 32);
-    const { color, trim, collar, badge, icon, hem, molten } = CAPES[CAPE_NAMES[cape]];
+    const { color, trim, collar, badge, icon, hem, molten, torn, sign } = CAPES[CAPE_NAMES[cape]];
     const tools = pen(canvas.getContext("2d"));
     const { box, poly } = tools;
-    poly(trim, [9, 2], [23, 2], [28, 30], [4, 30]);
-    poly(color, [10, 3], [22, 3], [26, 28], [6, 28]);
-    poly(shade(color, 0.68), [20, 4], [22, 3], [26, 28], [22, 28]);
+    const low = torn ? [[24, 31], [20, 27], [16, 31], [12, 27], [8, 31]] : [];
+    poly(trim, [9, 2], [23, 2], [28, torn ? 27 : 30], ...low, [4, torn ? 27 : 30]);
+    poly(color, [10, 3], [22, 3], [26, torn ? 26 : 28], ...low.map(([x, y]) => [x, y - 2.5]), [6, torn ? 26 : 28]);
+    poly(shade(color, 0.68), [20, 4], [22, 3], [26, torn ? 26 : 28], [22, torn ? 26 : 28]);
     if (molten) for (const [x, y, w] of [[11, 7, 6], [15, 11, 7], [9, 15, 6], [16, 19, 7], [8, 23, 8]]) box("#ff8a1f", x, y, w, 2), box("#ffd23f", x + 1, y, w - 2, 1);
     else if (badge) drawBadge(tools, badge, 11, 9);
-    else drawIcon(tools, icon, trim, 12, 9);
+    else drawIcon(tools, icon, sign ?? trim, 12, torn ? 11 : 9);
     hem?.forEach((shown, i) => box(shown, 7 + i * 2.6, 23, 3, 3));
     box(collar ?? trim, 9, 2, 14, 2);
     outline(canvas);

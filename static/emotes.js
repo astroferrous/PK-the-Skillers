@@ -33,6 +33,10 @@ const CAPES = {
   "Fire Cape": { color: "#a8280f", trim: "#ff9a2e", icon: "...X...|..XX...|..XXX..|.XXXXX.|XXX.XXX|XX...XX|.XX.XX.", pose: "raise", picture: "flame", way: "burst", molten: true, particles: "embers" },
   "Achievement Cape": { color: "#cbd4d2", trim: "#93a6c6", collar: "#1f7a3c", badge: { Y: "#dcd77a", G: "#2f9a3a", N: "#1d1a72" }, pose: "raise", way: "rise" },
   "Quest Cape": { color: "#9a99a6", trim: "#74737f", collar: "#4f7f9c", badge: { Y: "#d8cf5a", G: "#4a9ad8", N: "#1d1a72" }, pose: "cheer", way: "round" },
+  // The gods' have torn hems. sign: the colour of their symbols.
+  "Imbued Saradomin cape": { color: "#1d3496", trim: "#c9ccd6", collar: "#e4e6ec", torn: true, sign: "#eef0f6", icon: "...X...|...X...|..XXX..|XXXXXXX|..XXX..|...X...|...X...", pose: "pray", way: "rise" },
+  "Imbued Guthix cape": { color: "#0f6a2e", trim: "#1f6f86", collar: "#2f8aa3", torn: true, sign: "#3aa3bd", icon: ".....X.|....XX.|...XXX.|..XXXX.|.XXXXX.|.XXXXX.|..XXX..", pose: "sway", way: "round" },
+  "Imbued Zamorak cape": { color: "#2e2c30", trim: "#8f1a12", collar: "#b3241a", torn: true, sign: "#cf2c1e", icon: "X.....X|XX...XX|XX...XX|XXX.XXX|.XXXXX.|..XXX..|...X...", pose: "slash", way: "burst" },
 };
 const capeOf = (outfit) => CAPES[CAPE_NAMES[outfit.cape]];
 

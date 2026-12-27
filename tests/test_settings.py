@@ -353,7 +353,7 @@ def test_the_page_has_every_emote_and_cape():
     assert all(not icon or (len(icon) == 55 and set(icon) <= set("X.|")) for _, icon in capes)
     look = re.search(r'const CAPE_NAMES = (\[.*?\])', (static / "characters.js").read_text(encoding="utf-8"))[1]
     assert json.loads(look) == ["None", *(name for name, _ in capes)]
-    assert [name.lower() for name in json.loads(look)[1:]] == [*progress.SKILLS, "max cape", "fire cape", "achievement cape", "quest cape"]
+    assert [name.lower() for name in json.loads(look)[1:]] == [*progress.SKILLS, "max cape", "fire cape", "achievement cape", "quest cape", *map(str.lower, progress.GOD_CAPES)]
 
 
 def at_the_bank(lobby, p):
