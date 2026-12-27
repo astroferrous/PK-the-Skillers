@@ -66,3 +66,14 @@ def test_you_are_told_whose_blow_on_a_boss_it_is_only_if_you_can_see_them():
     it.hits = [{"id": 1, "amount": 5, "at": lobby.tick_count, "by": a.id}, {"id": 2, "amount": 7, "at": lobby.tick_count, "by": rest[0].id}]
     told = [hit["by"] for hit in lobby.state_for(b)["boss"]["hits"]]
     assert told[0] == a.id and (told[1] is None) == (not lobby.can_see(b, rest[0]))
+
+
+@pytest.mark.parametrize("barrows_game", [True, False])
+def test_prayers_go_out_when_the_game_ends(barrows_game):
+    lobby, players = racing(2) if barrows_game else started()
+    a = players[-1]
+    for p in players:
+        p.prayer = "melee"
+    lobby._finish(a.id if barrows_game else "adventurers", "x")
+    assert lobby.phase == "over"
+    assert all(p["prayer"] is None for p in lobby.state_for(a)["players"])

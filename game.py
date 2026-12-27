@@ -911,7 +911,7 @@ class Lobby:
         self._end_sabotage()
         self._end_teleblock()
         for p in self.players.values():
-            p.visitor = p.clue = None
+            p.visitor = p.clue = p.prayer = None
             self._stand_still(p)
             if winner == "imposters" and p.imposter:
                 self._achieve(p, "wins")
