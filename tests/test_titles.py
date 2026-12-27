@@ -16,7 +16,7 @@ def tally(player, stat):
 
 
 def test_each_title_takes_just_as_many_as_it_says():
-    assert len(progress.TITLES) == 12
+    assert len(progress.TITLES) == 13
     for key, title in progress.TITLES.items():
         counts = progress.none()
         for n in range(1, title["needed"] + 1):
@@ -37,8 +37,8 @@ def test_each_title_takes_just_as_many_as_it_says():
         assert not progress.may_wield(everything, "title", bad)
 
 
-def test_two_of_them_come_with_the_codes_for_weapons():
-    for what, title, weapons in (("megas", "rat", ["scythe", "shadow", "twistedbow"]), ("greataxe", "spoon", ["greataxe"])):
+def test_three_of_them_come_with_the_codes_for_weapons():
+    for what, title, weapons in (("claws", "emo", ["claws"]), ("megas", "rat", ["scythe", "shadow", "twistedbow"]), ("greataxe", "spoon", ["greataxe"])):
         counts = progress.none()
         progress.unlock(counts, what)
         assert [key for key in progress.TITLES if progress.may_wield(counts, "title", key)] == [title]

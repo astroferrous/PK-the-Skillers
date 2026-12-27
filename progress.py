@@ -71,6 +71,7 @@ TITLES = {
     "scapegoat": {"name": "the Scapegoat", "stat": "framed", "needed": 3, "how": "Get voted out as a skiller 3 times"},
     "rat": {"name": "the Rat", "stat": "megas", "needed": 1, "how": "Enter a secret code in the Collection Log"},
     "spoon": {"name": "the Spoon", "stat": "spoon", "needed": 1, "how": "Enter a secret code in the Collection Log"},
+    "emo": {"name": "the Emo", "stat": "secret", "needed": 1, "how": "Enter a secret code in the Collection Log"},
 }  # fmt: skip
 # Every weapon but those that only come from a code. All of them earn the Quest Cape.
 QUEST_WEAPONS = [key for key, item in ITEMS.items() if item["slot"] == "weapon" and item["stat"] not in ("secret", "megas")]
@@ -78,7 +79,7 @@ MAX_CAPE = len(SKILLS) + 1
 # A salt and hash of the admin code, which unlocks everything. The code itself is
 # not written down anywhere here, as anyone can read this. Capitals don't matter.
 ADMIN_CODE = ("ba2ddef121e1144f198bb03fd6470743", "87220fc280c4990becfe1dea47b9ef9703e219e8149d0758b1593368167bf1c4")
-# The same for the code that unlocks the dragon claws
+# The same for the code that unlocks the dragon claws and the Emo
 CLAWS_CODE = ("fedfc2220c34835ec14c4b8cb79f037d", "21bfb5622b641e51b6f5d11d9681055cfa996b316580003cbf28607937ab2a89")
 # And for the one that unlocks the scythe, shadow and twisted bow, and the Rat
 MEGAS_CODE = ("1c38a7ac9cec964337bee913944c66c8", "bece49d3a86b53a841b26679fa4eb495ac03b64bd0253ff13113ec58477ab7c0")
