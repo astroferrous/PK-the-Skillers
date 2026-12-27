@@ -712,7 +712,7 @@ function raceSounds(before, state, id) {
 }
 
 // What a blow in the arena sounds like
-const PLAIN_SOUNDS = { staff: "trident", maul: "thud", warhammer: "thud", dinhs: "thud", greataxe: "thud", zaryte: "bolt", darkbow: "loose", shortbow: "nip" };
+const PLAIN_SOUNDS = { staff: "trident", maul: "thud", warhammer: "thud", dinhs: "thud", greataxe: "thud", hammers: "thud", flail: "thud", ahrimstaff: "trident", karilbow: "bolt", zaryte: "bolt", darkbow: "loose", shortbow: "nip" };
 const blowSound = (weapon, special) => (weapon === "staff" ? "trident" : weapon in SPEC_HITS && (special || SAME_MOVE.includes(weapon)) ? weapon : (PLAIN_SOUNDS[weapon] ?? "attack"));
 
 function soundsFor(before, state, id) {

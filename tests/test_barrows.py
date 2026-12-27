@@ -211,9 +211,11 @@ def test_a_race_from_start_to_finish(seed):
     assert a.name in state["winReason"]
     rows = {row["id"]: row for row in state["summary"]["players"]}
     assert rows[a.id]["beaten"] == 6 and rows[b.id]["beaten"] == 0
-    # Winning is all that counts, and only for the gloves.
+    # Winning counts, for the gloves, and so does each brother, for his gear. Nothing else does.
     won = server.progress.none()
     won[server.progress.WINS + server.progress.STATS.index("raceWins")] = 1
+    for key in BROTHERS:
+        won[server.progress.index_of(f"{key.lower()}Kills")] = 1
     assert a.skills == won and b.skills == server.progress.none()
     lobby.play_again(a)
     assert lobby.phase == "lobby" and lobby.race.runners == {}
@@ -304,6 +306,47 @@ def test_each_brother_hurts_in_his_own_way(monkeypatch):
     monkeypatch.setattr(random, "random", lambda: 0.1)
     assert struck_by("Verac", prayer="melee") > 0  # Straight through it
     assert struck_by("Torag", prayer="melee") == 0
+
+
+def test_beating_a_brother_often_enough_earns_his_gear(monkeypatch):
+    progress = server.progress
+    gear = {"Ahrim": "ahrimstaff", "Dharok": "greataxe", "Guthan": "warspear", "Karil": "karilbow", "Torag": "hammers", "Verac": "flail"}
+    assert set(gear) == set(BROTHERS)
+    lobby, (a,) = racing()
+    runner = lobby.race.runners[a.id]
+    for key, weapon in gear.items():
+        for n in range(1, 7):
+            runner.foe, runner.beaten = barrows.Foe(key, a.tile), []
+            a.inbox.clear()
+            lobby.race.beat(a, runner)
+            said = [line["text"] for line in a.inbox]
+            assert f"Your {key} kill count is: {n}" in said
+            assert progress.may_wield(a.skills, "hat", f"{key.lower()}helm")
+            assert progress.may_wield(a.skills, "body", f"{key.lower()}body") == (n >= 3)
+            assert progress.may_wield(a.skills, "weapon", weapon) == (n >= 5)
+            assert sum("unlocked" in text for text in said) == (n in (1, 3, 5))
+        others = [k for k in list(gear)[list(gear).index(key) + 1 :]]
+        assert not any(progress.may_wield(a.skills, "hat", f"{k.lower()}helm") for k in others)
+
+
+def test_the_greataxe_comes_either_way_but_only_once():
+    progress = server.progress
+    counts = progress.none()
+    assert progress.achieve(counts, "barrows") == ["Dharok's greataxe"]
+    assert [progress.achieve(counts, "dharokKills") for _ in range(5)] == [["Dharok's helm"], [], ["Dharok's armour"], [], []]
+    counts = progress.none()
+    won = [progress.achieve(counts, "dharokKills") for _ in range(5)]
+    assert won[4] == ["Dharok's greataxe"] and progress.may_wield(counts, "weapon", "greataxe")
+    assert progress.achieve(counts, "barrows") == []
+
+
+def test_the_page_can_draw_every_brothers_gear():
+    worn = (STATIC / "characters.js").read_text(encoding="utf-8")
+    drawn = (STATIC / "gear.js").read_text(encoding="utf-8")
+    for key in BROTHERS:
+        assert re.search(rf"^  {key.lower()}\(\{{", worn, re.M)
+        assert all(re.search(rf"^  {key.lower()}{part}: \{{", drawn, re.M) for part in ("helm", "body"))
+    assert all(re.search(rf"^  {weapon}: \{{", drawn, re.M) for weapon in ("ahrimstaff", "warspear", "karilbow", "hammers", "flail"))
 
 
 def test_dying_sends_you_back_out_but_keeps_what_you_have_done():

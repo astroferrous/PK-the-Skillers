@@ -327,6 +327,92 @@ const GEAR = {
       line("#d5ddd6", [18, -1.4], [26, -1.4], 1);
     },
   },
+  // What the other brothers carry, too
+  ahrimstaff: {
+    lean: 3,
+    leanSide: 8,
+    ahead: 5,
+    icon: [9, 23, 45, 0.68],
+    draw({ shape, line }) {
+      // A plain shaft, thickest in the middle
+      line("#33321f", [-9, 0], [33, 0], 2.4);
+      shape("#33321f", [-6, -1.2], [6, -1.9], [18, -1.9], [30, -1.2], [30, 1.2], [18, 1.9], [6, 1.9], [-6, 1.2]);
+      line("#66654a", [-7, -0.6], [31, -0.6], 1);
+      // Three thin claws at each end, like a pinwheel: one goes on, one sweeps forward and one back.
+      // The other end is the same, turned round.
+      for (const [end, way] of [[33, 1], [-9, -1]]) {
+        const at = ([a, w]) => [end + way * a, way * w];
+        for (const [bend, tip] of [[[3, -1], [6.5, -3.5]], [[1, 4], [5, 5.2]], [[-1, -4], [-5, -5.2]]]) {
+          line("#45442e", at([0, 0]), at(bend), 1.6);
+          line("#35340f", at(bend), at(tip), 1.1);
+        }
+      }
+    },
+  },
+  warspear: {
+    lean: 3,
+    leanSide: 8,
+    ahead: 5,
+    icon: [8.5, 23.5, 45, 0.62],
+    draw({ shape, line }) {
+      line("#24231a", [-14, 0], [32, 0], 3);
+      line("#4f4e3a", [-13, -0.7], [31, -0.7], 1);
+      shape("#4e5b5a", [30, -2], [34, -4.5], [38, -4], [50, 0], [38, 4], [34, 4.5], [30, 2]);
+      shape("#8b9a98", [32, -2.4], [37, -3], [49, 0], [33, 0]);
+    },
+  },
+  karilbow: {
+    // Carried pointing at the ground
+    lean: 138,
+    leanSide: 116,
+    size: 0.7,
+    icon: [9, 24, 40, 0.86],
+    draw({ shape, line }) {
+      for (const w of [-18, 18]) line("#a89aa0", [6, w], [2, 0], 1);
+      for (const way of [-1, 1]) {
+        const at = (...points) => points.map(([a, w]) => [a, w * way]);
+        shape("#23230f", ...at([13, 3], [20, 4], [21, 11], [15, 17], [4, 21], [9, 15], [13, 10]));
+        shape("#45452a", ...at([17, 4], [19.5, 5], [20, 10], [15, 15], [17, 10]));
+      }
+      // A thick ridged stock, and a bent grip
+      shape("#23230f", [-3, -2], [-8, -1], [-13, 4], [-12, 8], [-7, 5], [-3, 3]);
+      shape("#2f301e", [-4, -4.5], [16, -5], [22, -3], [22, 3], [16, 5], [-4, 4.5]);
+      shape("#51523a", [-3, -3.5], [16, -4], [21, -2.4], [21, -0.6], [-3, -1]);
+      line("#6f7050", [-2, 1.4], [18, 1.4], 1);
+    },
+  },
+  hammers: {
+    pair: true,
+    lean: 180,
+    size: 0.8,
+    picture(tools) {
+      drawWeapon(tools, "hammers", 9.5, 18, 1, -4, 0.95);
+      drawWeapon(tools, "hammers", 13.5, 26.5, 1, 56, 0.95);
+    },
+    draw({ shape, line }) {
+      line("#3b341d", [-6, 0], [7, 0], 3);
+      line("#7a6e44", [-5, -0.7], [6, -0.7], 1);
+      // A block of iron, flared at both ends
+      shape("#5d5d57", [5, -8], [16, -8], [14.5, -4.5], [14.5, 4.5], [16, 8], [5, 8], [6.5, 4.5], [6.5, -4.5]);
+      shape("#8f8f88", [10, -8], [16, -8], [14.5, -4.5], [14.5, 4.5], [16, 8], [10, 8]);
+      line("#b9b9b2", [15, -7], [13.7, -4.5], 1), line("#b9b9b2", [13.7, -4.5], [13.7, 4.5], 1);
+    },
+  },
+  flail: {
+    lean: 14,
+    leanSide: 40,
+    icon: [8, 21.5, 26, 1.1],
+    draw({ shape, line }) {
+      line("#3b341d", [-7, 0], [13, 0], 3);
+      line("#7a6e44", [-6, -0.7], [12, -0.7], 1);
+      // The chain hangs over the end, down to a spiked ball
+      const chain = [[14, 1], [16, 4], [14, 8], [10, 10], [6, 11]];
+      chain.slice(1).forEach((to, i) => line(i % 2 ? "#6b6b66" : "#a3a39c", chain[i], to, 2));
+      const spikes = Array.from({ length: 14 }, (_, i) => [1 + Math.cos((i * Math.PI) / 7) * (i % 2 ? 4 : 8), 12 + Math.sin((i * Math.PI) / 7) * (i % 2 ? 4 : 8)]);
+      shape("#7d7d76", ...spikes);
+      shape("#b9b9b2", [4, 9], [5, 12], [2, 14], [0, 12], [1, 9]);
+    },
+  },
   pickaxe: {
     lean: 32,
     leanSide: 46,
@@ -860,6 +946,40 @@ const GEAR = {
     full: true,
     picture: (tools) => wornPicture(tools, "elderhood", 6.5),
   },
+  // The armour of the six brothers, top and bottom in one, over your own shoes. Worn, it is drawn by drawBody in
+  // characters.js. hem: how far down the skirt goes. scales, studs, slats: what is on it. greave: the shins below it.
+  // knee: plates on the knees. crest: Verac's tall shoulder plate. oneSleeve: only on the left arm.
+  ahrimbody: {
+    robes: { torso: "Ahrim", main: "#45442f", trim: "#77765a", leg: "#403f2b", legs: "Robe", arms: "Long sleeves", hands: "Bare", drape: true, scales: { from: 3, color: "#6f6e52" } },
+    picture: (tools) => brotherPicture(tools, "ahrim"),
+  },
+  dharokbody: {
+    robes: { torso: "Dharok", main: "#4a4a37", trim: "#d8c671", leg: "#3c3c29", legs: "Trousers", arms: "Shoulder guards", guard: "#4f4f3b", spikes: "right", spikeColor: "#d8c671", hands: "Bare", knee: "#d8c671" },
+    picture: (tools) => brotherPicture(tools, "dharok"),
+  },
+  guthanbody: {
+    robes: { torso: "Guthan", main: "#47483a", trim: "#c2a950", leg: "#33331f", legs: "Skirt", arms: "Bare", hands: "Bracers", bracer: "#3f4034", hem: 40, scales: { from: 2, color: "#6d6d52" }, greave: { main: "#33331f", top: "#c2a950" } },
+    picture: (tools) => brotherPicture(tools, "guthan"),
+  },
+  karilbody: {
+    robes: { torso: "Karil", main: "#3f3f29", trim: "#b8ab8a", leg: "#2d2c12", legs: "Skirt", belt: "#1c1b08", arms: "Shoulder guards", guard: "#3f3f29", spikes: true, spikeColor: "#b8a68c", armMain: "#4b5652", hands: "Bare", hem: 40, studs: "#b8b58e", greave: { main: "#4b5652", top: "#4b5652" } },
+    picture: (tools) => brotherPicture(tools, "karil"),
+  },
+  toragbody: {
+    robes: { torso: "Torag", main: "#505140", trim: "#d8c671", leg: "#434432", legs: "Trousers", arms: "Shoulder guards", guard: "#565744", rim: "#c2a950", spikes: "left", spikeColor: "#d8c671", hands: "Bare", knee: "#808168" },
+    picture: (tools) => brotherPicture(tools, "torag"),
+  },
+  veracbody: {
+    robes: { torso: "Verac", main: "#4a4a37", trim: "#77765a", leg: "#46462f", legs: "Skirt", arms: "Bare", hands: "Bare", armMain: "#25230c", oneSleeve: true, crest: "#2c2a10", hem: 40, slats: "#2f2f1d" },
+    picture: (tools) => brotherPicture(tools, "verac"),
+  },
+  // And their helms
+  ahrimhelm: { hat: "ahrim", main: "#47462f", trim: "#77765a", picture: (tools) => wornPicture(tools, "ahrimhelm", 6.5) },
+  dharokhelm: { hat: "dharok", main: "#4a4a37", trim: "#d8c671", full: true, picture: (tools) => wornPicture(tools, "dharokhelm", 13.5, 0.9) },
+  guthanhelm: { hat: "guthan", main: "#4c4d3f", trim: "#d8c671", full: true, picture: (tools) => wornPicture(tools, "guthanhelm", 9.5) },
+  karilhelm: { hat: "karil", main: "#50503a", trim: "#3b3a1c", full: true, picture: (tools) => wornPicture(tools, "karilhelm", 6) },
+  toraghelm: { hat: "torag", main: "#505140", trim: "#d8c671", full: true, picture: (tools) => wornPicture(tools, "toraghelm", 7) },
+  verachelm: { hat: "verac", main: "#47472f", trim: "#67674a", full: true, picture: (tools) => wornPicture(tools, "verachelm", 15.5, 0.83) },
   // The three void helms, all drawn as the hood above is
   voidmelee: { hat: "voidmelee", main: "#2c2a2b", trim: "#a89e9e", picture: (tools) => wornPicture(tools, "voidmelee", 8) },
   voidranger: { hat: "voidranger", main: "#a89e9e", trim: "#2c2a2b", picture: (tools) => wornPicture(tools, "voidranger", 8) },
@@ -905,15 +1025,64 @@ const GEAR = {
   },
 };
 
-// A picture of a hat just as it looks when worn, that far down
-function wornPicture({ box, oval, round, poly, line }, key, down) {
+// The top and what goes under it, side by side, for the armour of a brother
+function brotherPicture({ box, poly, line }, who) {
+  const { main, trim, leg, scales, studs, slats, knee, crest, greave, armMain, spikeColor, rim } = GEAR[who + "body"].robes;
+  const [dark, light, legDark] = [shade(main, 0.65), shade(main, 1.25), shade(leg, 0.65)];
+  const scale = (color, x, y) => poly(color, [x, y + 2], [x + 1.5, y - 1], [x + 3, y + 2]);
+  if (knee) {
+    // Two legs, with plates on the knees
+    poly(leg, [18, 11], [30, 11], [31, 20], [29.5, 31], [26, 31], [24.5, 17], [23.5, 17], [22, 31], [18.5, 31], [17, 20]);
+    poly(legDark, [28, 11], [30, 11], [31, 20], [29.5, 31], [27.5, 31]);
+    for (const x of [17, 25.5]) poly(shade(knee, 0.75), [x, 22], [x + 1.5, 19.5], [x + 4.5, 19.5], [x + 6, 22], [x + 4.5, 25], [x + 1.5, 25]), poly(knee, [x, 22], [x + 1.5, 19.5], [x + 4, 19.5], [x + 4, 23.5], [x + 1.5, 24]);
+    box("#4a3020", 18, 11, 12, 1);
+  } else {
+    const low = greave ? 26 : 30;
+    poly(leg, [20, 12], [28, 12], [32, low], [16, low]), poly(legDark, [26, 12], [28, 12], [32, low], [28, low]);
+    if (scales) for (let y = 15; y < low - 1; y += 3.5) for (let x = 20 - (y - 12) * 0.24 + (y % 2 ? 1.5 : 0); x < 26 + (y - 12) * 0.24; x += 4) scale(scales.color, x, y);
+    if (studs) for (const [x, y] of [[20, 15], [25, 15], [22.5, 19], [18.5, 22], [26.5, 22]]) poly(studs, [x, y], [x + 2.5, y], [x + 1.25, y + 2.2]);
+    if (slats) for (let x = 18; x < 30; x += 3.5) box(slats, x, 20, 1.5, 9);
+    if (greave) for (const x of [18, 25]) poly(greave.main, [x, 27], [x + 5, 27], [x + 4, 32], [x + 1, 32]), box(greave.top, x, 27, 5, 1);
+    box(who === "guthan" ? trim : legDark, 20, 11, 8, 2);
+  }
+  if (crest) {
+    // Only straps, and the plate and sleeve for one arm
+    line(main, 12, 7, 1, 2, 2), line(main, 12, 8, 1, 14, 2);
+    poly(armMain, [10, 8], [15, 8], [15, 20], [11, 20]);
+    poly(crest, [9, 11], [9, 5], [12, 0], [15, 2], [19, 11], [15, 13]), poly(shade(crest, 1.6), [10.5, 9], [10.5, 5], [12, 2], [13, 7]);
+    return;
+  }
+  const arm = armMain ?? main;
+  if (who !== "guthan") poly(arm, [5, 2], [2, 4], [0, 15], [4, 16], [6, 8]), poly(shade(arm, 0.7), [14, 2], [17, 4], [19, 15], [15, 16], [13, 8]);
+  poly(main, [4, 2], [7, 1], [12, 1], [15, 2], [15, 9], [14, 18], [5, 18], [4, 9]);
+  poly(dark, [13, 1.5], [15, 2], [15, 9], [14, 18], [12, 18]);
+  if (who === "ahrim") for (const [y, x] of [[4, 5], [7.5, 6.5], [11, 5], [14.5, 6.5]]) for (const add of [0, 4]) scale(trim, x + add, y);
+  else if (who === "karil") for (const [x, y] of [[6, 5], [11, 5], [8.5, 8], [5.5, 11], [11.5, 11], [6, 15], [11, 15]]) poly(trim, [x, y], [x + 2.2, y + 0.5], [x + 0.5, y + 2.2]);
+  else {
+    line(light, 5, 9.5, 9.5, 8, 1), line(light, 9.5, 8, 14, 9.5, 1), line(dark, 5, 14, 14, 14, 1);
+    if (who === "guthan") for (const x of [5.5, 8, 10.5, 13]) box(trim, x, 5, 1, 2);
+    if (who === "dharok") poly(trim, [7.5, 12.5], [9.5, 10], [11.5, 12.5]), poly(trim, [7.5, 14], [11.5, 14], [9.5, 16.5]);
+    if (who === "torag") poly(trim, [3, 14], [6, 15], [6, 18], [3, 18]), poly(trim, [16, 14], [13, 15], [13, 18], [16, 18]);
+  }
+  if (spikeColor) for (const way of [-1, 1]) {
+    // The shoulder plates, and the spikes on one or both
+    const at = (...points) => points.map(([x, y]) => [9.5 + way * x, y]);
+    poly(way < 0 ? light : main, ...at([4, 1], [8, 2], [10.5, 7], [4, 7]));
+    if (rim) line(rim, ...at([4, 7])[0], ...at([10.5, 7])[0], 1);
+    if (who === "karil" || (who === "dharok") === (way < 0)) poly(spikeColor, ...at([6, 2], [9, 4], [10, -1]));
+  }
+}
+
+// A picture of a hat just as it looks when worn, that far down, and smaller if it is tall
+function wornPicture({ box, oval, round, poly, line }, key, down, size = 1) {
+  const [across, below] = [(x) => 16 + (x - 16) * size, (y) => (y + down) * size];
   drawOtherHat(
     {
-      box: (color, x, y, w, h = w) => box(color, x, y + down, w, h),
-      oval: (color, x, y, ...rest) => oval(color, x, y + down, ...rest),
-      round: (color, x, y, ...rest) => round(color, x, y + down, ...rest),
-      poly: (color, ...points) => poly(color, ...points.map(([x, y]) => [x, y + down])),
-      line: (color, a, b, x, y, thick) => line(color, a, b + down, x, y + down, thick),
+      box: (color, x, y, w, h = w) => box(color, across(x), below(y), w * size, h * size),
+      oval: (color, x, y, w, h = w) => oval(color, across(x), below(y), w * size, h * size),
+      round: (color, x, y, w, h, r) => round(color, across(x), below(y), w * size, h * size, r),
+      poly: (color, ...points) => poly(color, ...points.map(([x, y]) => [across(x), below(y)])),
+      line: (color, a, b, x, y, thick) => line(color, across(a), below(b), across(x), below(y), thick),
     },
     { hat: GEAR[key].hat, hatMain: GEAR[key].main, hatTrim: GEAR[key].trim },
     "down",

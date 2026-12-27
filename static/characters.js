@@ -188,6 +188,129 @@ function drawSlayerHelm({ box, round, poly, line }, { hatMain: main, hatTrim: tr
   else if (beast === "zulrah") both(bone, [2, 14], [5, 14], [3.5, 19]), poly(trim, [14, 1], [18, 1], [16, 8]);
   else if (beast === "hunllef") both(trim, [6, 14], [11, 12], [8, 19]), poly("#ffffff", [15, 3], [17, 3], [16, 8]);
 }
+// The helms of the six brothers, seen from the front, behind or the right
+const BARROWS_HELMS = {
+  // A deep hood that lies over the shoulders
+  ahrim({ poly, line }, { main, dark, light, side, back }) {
+    if (side) {
+      poly(main, [7, 4], [11, -2], [18, -3], [23, 1], [25, 7], [20, 8], [17, 11], [16, 21], [10, 23], [3, 20], [6, 11]);
+      poly(dark, [7, 4], [10, 0], [11, 9], [10, 23], [3, 20], [6, 11]);
+      line(light, 13, -1, 18, -1), line(dark, 24, 7, 20, 8, 1.5), line(dark, 20, 8, 17, 11, 1.5), line(dark, 17, 11, 16, 20, 1.5);
+      return;
+    }
+    const [one, other] = [[[9, 23], [3, 20], [6, 11], [8, 3], [12, -3], [20, -3], [24, 3], [26, 11], [29, 20], [23, 23]], [[22, 9], [19, 6], [13, 6], [10, 9]]];
+    poly(main, ...one, ...(back ? [[16, 24]] : other));
+    poly(dark, [20, -3], [24, 3], [26, 11], [29, 20], [23, 23], [23, 8]);
+    line(light, 12, -1, 10, 4);
+    if (back) return line(dark, 16, 0, 16, 22);
+    line(dark, 10, 21, 10, 9, 1.5), line(dark, 10, 9, 13, 6, 1.5), line(dark, 13, 6, 19, 6, 1.5), line(dark, 19, 6, 22, 9, 1.5), line(dark, 21.5, 9, 21.5, 21, 1.5);
+  },
+  // Open in the shape of a T, with a spike on top
+  dharok({ box, poly, line }, { main, trim, dark, light, side, back }) {
+    poly(trim, side ? [13, -2] : [14, -3], [16, -12], side ? [17, -3] : [18, -3]);
+    if (side) {
+      poly(main, [7, 9], [8, 2], [12, -2], [17, -3], [22, 0], [25, 5], [25, 9], [18, 9], [18, 13], [21, 15], [21, 21], [9, 20], [7, 15]);
+      poly(dark, [7, 9], [8, 2], [11, 0], [11, 20], [9, 20], [7, 15]);
+      box(main, 23, 8, 2, 5), line(dark, 11, 8, 24, 8), line(light, 13, 0, 18, -1);
+      return;
+    }
+    poly(main, [6, 9], [7, 2], [11, -2], [16, -4], [21, -2], [25, 2], [26, 9]);
+    if (back) box(main, 7, 8, 18, 11), poly(dark, [21, -2], [25, 2], [26, 9], [25, 19], [21, 19]), line(dark, 16, -2, 16, 18);
+    else {
+      for (const way of [-1, 1]) poly(way < 0 ? main : dark, ...[[10, 8], [6, 8], [6, 13], [3, 14], [3, 21], [9, 19]].map(([x, y]) => [16 + way * x, y]));
+      poly(dark, [21, -2], [25, 2], [26, 9], [22, 9]);
+      box(main, 15, 8, 3, 5), box(dark, 17, 8, 1, 5), box(dark, 7, 8, 18, 1);
+    }
+    line(light, 11, 0, 9, 5), line(light, 12, -1, 15, -2);
+  },
+  // Closed but for a slit, with two long horns
+  guthan({ box, poly, line }, { main, trim, dark, light, side, back }) {
+    if (side) {
+      poly(main, [7, 8], [8, 1], [12, -2], [19, -2], [23, 1], [25, 8]);
+      poly(main, [7, 7], [17, 7], [17, 13], [25, 13], [25, 18], [21, 21], [10, 21], [7, 17]);
+      poly(dark, [7, 8], [8, 1], [10, 0], [11, 21], [10, 21], [7, 17]);
+      line(dark, 17, 8, 25, 8), line(light, 13, 0, 18, 0), line(light, 17, 14, 23, 14);
+      poly(trim, [12, 6], [12, 0], [15, -5], [20, -10], [19, -4], [18, 1], [17, 6]), line(shade(trim, 0.7), 17, 5, 19, -7);
+      return;
+    }
+    for (const way of [-1, 1]) {
+      const at = (...points) => points.map(([x, y]) => [16 + way * x, y]);
+      poly(trim, ...at([7, 0], [8, 6], [13, 4], [17, -1], [20, -9], [14, -3], [11, 0]));
+      poly(shade(trim, 0.7), ...at([8, 4], [8, 6], [13, 4], [17, -1], [19, -6], [14, 1], [12, 3]));
+    }
+    poly(main, [7, 8], [8, 1], [12, -2], [20, -2], [24, 1], [25, 8]);
+    poly(dark, [20, -2], [24, 1], [25, 8], [22, 8]);
+    if (back) box(main, 7, 8, 18, 12), box(dark, 22, 8, 3, 12), line(dark, 16, 0, 16, 19);
+    else {
+      box(main, 7, 8, 3, 6), box(dark, 22, 8, 3, 6), box(dark, 8, 8, 16, 1);
+      poly(main, [7, 13], [25, 13], [25, 18], [20, 22], [12, 22], [7, 18]), poly(dark, [21, 13], [25, 13], [25, 18], [20, 22]);
+      line(light, 9, 14, 20, 14), line(dark, 16, 15, 16, 21);
+    }
+    line(light, 10, 2, 13, -1);
+  },
+  // A cap with long flaps, and a cloth over the mouth
+  karil({ box, poly, line }, { main, trim, dark, light, side, back }) {
+    if (side) {
+      poly(trim, [14, 13], [25, 12], [24, 17], [19, 20], [14, 18]);
+      poly(dark, [8, 6], [15, 6], [14, 24], [7, 22]);
+      poly(main, [7, 7], [8, 1], [12, -3], [19, -3], [23, 1], [25, 7]);
+      line(light, 12, -1, 18, -2), line(dark, 8, 7, 24, 7);
+      return;
+    }
+    if (back) poly(dark, [7, 6], [25, 6], [26, 23], [16, 20], [6, 23]), line(main, 16, 8, 16, 19);
+    else {
+      poly(trim, [9, 13], [16, 12], [23, 13], [22, 18], [16, 21], [10, 18]), line(shade(trim, 0.7), 12, 17, 20, 17);
+      for (const way of [-1, 1]) poly(dark, ...[[10, 6], [6.5, 6], [6.5, 19], [9, 24], [11, 22]].map(([x, y]) => [16 + way * x, y]));
+    }
+    poly(main, [6, 7], [7, 1], [12, -3], [20, -3], [25, 1], [26, 7]);
+    poly(dark, [20, -3], [25, 1], [26, 7], [22, 7]);
+    line(light, 10, 2, 13, -1), line(dark, 7, 7, 25, 7);
+  },
+  // Closed, with a dark T to see through and two tusks
+  torag({ box, poly, line }, { main, trim, dark, light, side, back }) {
+    const deep = "#1f1c10";
+    if (side) {
+      poly(main, [7, 7], [8, 1], [12, -3], [19, -3], [24, 1], [25, 6], [25, 18], [21, 22], [10, 21], [7, 17]);
+      poly(dark, [7, 7], [8, 1], [10, 0], [11, 21], [10, 21], [7, 17]);
+      poly(deep, [16, 8], [25, 9], [25, 12], [19, 11]), box(deep, 23, 11, 2, 8), line(light, 13, -1, 18, -1);
+      poly(trim, [15, 20], [15, 15], [21, 15], [26, 9], [27, 14], [24, 20]), line(shade(trim, 0.7), 16, 19, 24, 18);
+      return;
+    }
+    poly(main, [7, 5], [11, -2], [16, -4], [21, -2], [25, 5], [25, 18], [21, 22], [11, 22], [7, 18]);
+    poly(dark, [21, -2], [25, 5], [25, 18], [21, 22], [21, 6]);
+    line(light, 10, 3, 13, -1);
+    if (back) return line(dark, 16, -2, 16, 21);
+    poly(deep, [8, 7], [15, 10], [18, 10], [24, 7], [23, 11], [18, 13], [18, 21], [15, 21], [15, 13], [9, 11]);
+    for (const way of [-1, 1]) {
+      const at = (...points) => points.map(([x, y]) => [16.5 + way * x, y]);
+      poly(trim, ...at([3, 20], [3, 15], [8, 15], [12, 8], [13, 14], [10, 20]));
+      poly(shade(trim, 0.7), ...at([3, 20], [3, 18.5], [9, 18], [12.5, 12], [13, 14], [10, 20]));
+    }
+  },
+  // A barred visor, two thin spikes and a dark crest behind
+  verac({ box, round, poly, line }, { main, trim, dark, light, side, back }) {
+    const [deep, crest] = ["#141f16", "#25230c"];
+    const spike = "#6a6a5e";
+    if (side) {
+      poly(crest, [13, 0], [12, -9], [7, -14], [2, -11], [1, -3], [4, 5], [9, 5]), line(shade(crest, 1.8), 6, -10, 5, 0);
+      poly(main, [7, 7], [9, 0], [13, -3], [19, -3], [24, 2], [26, 8], [25, 18], [20, 22], [10, 21], [7, 17]);
+      poly(dark, [7, 7], [9, 0], [11, -1], [11, 21], [10, 21], [7, 17]);
+      poly(spike, [16, -1], [20, -1], [21, -11]);
+      poly(trim, [15, 7], [25, 6], [27, 11], [26, 17], [15, 18], [13, 12]);
+      for (const x of [16, 19, 22]) box(deep, x, 8, 2, 8);
+      box(deep, 25, 9, 1, 6), line(light, 14, -1, 18, -2);
+      return;
+    }
+    poly(crest, [11, 0], [11, -8], [14, -14], [19, -14], [22, -8], [21, 0]), line(shade(crest, 1.8), 14, -10, 14, -3);
+    for (const way of [-1, 1]) poly(way < 0 ? shade(spike, 1.2) : spike, ...[[7, 2], [3, -1], [8, -11]].map(([x, y]) => [16 + way * x, y]));
+    poly(main, [7, 7], [8, 1], [12, -3], [20, -3], [24, 1], [25, 7], [25, 18], [21, 22], [11, 22], [7, 18]);
+    poly(dark, [20, -3], [24, 1], [25, 7], [25, 18], [21, 22], [22, 7]);
+    line(light, 10, 2, 13, -1);
+    if (back) return poly(crest, [13, -3], [19, -3], [18, 12], [14, 12]);
+    round(trim, 8, 6, 16, 13, 3), box(shade(trim, 1.2), 10, 6, 11, 1);
+    for (const x of [10, 13, 17, 20]) box(deep, x, 8, 2, 9);
+  },
+};
 function drawHat(tools, style, dir) {
   if (style.hat === "slayer") drawSlayerHelm(tools, style, dir);
   else drawOtherHat(tools, style, dir);
@@ -294,6 +417,8 @@ function drawOtherHat({ box, oval, round, poly, line }, { hat, hatMain: main, ha
         line(light, 5, 20, 16, 23);
       }
     }
+  } else if (hat in BARROWS_HELMS) {
+    BARROWS_HELMS[hat]({ box, round, poly, line }, { main, trim, dark, light, side, back });
   } else if (hat === "voidmelee") {
     // A black dome with silver streaks, and a silver mask round the eyes with straps down to the jaw
     const grey = shade(trim, 0.68);
@@ -612,6 +737,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     return legCloth(tone, q);
   };
   const legCloth = (tone, q) => {
+    if (gown && s.greave && q > 0.5) return shade(q < 0.78 ? s.greave.top : s.greave.main, tone);
     if (gown || (s.legs === "Shorts" && q > 0.5)) return shade(flesh, tone);
     if (s.legs === "Shorts" && q > 0.4) return shade(leg, 0.7 * tone);
     if (s.legs === "Loincloth") return shade(q > 0.12 ? skin : leg, tone);
@@ -650,6 +776,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
         round(legLight, middle[0] - 2, middle[1] - 2, 4, 4, 0);
         for (const d of [-2, 0]) box(legDark, middle[0] + d, middle[1] - 3, 1, 1), box(legDark, middle[0] + d + 1, middle[1] + 2, 1, 1);
       }
+      if (s.knee) round(shade(s.knee, tone), Math.round(middle[0]) - 3, Math.round(middle[1]) - 2, 6, 5, 2), box(shade(s.knee, 1.3 * tone), Math.round(middle[0]) - 1, Math.round(middle[1]) - 1, 2, 1);
       const [left, top] = [Math.round(ankle[0]) - 4, Math.round(ankle[1])];
       const [heel, toe] = [tilt < 0 ? tilt : 0, tilt > 0 ? -1 : 0];
       box(shade(shoeColor, 0.6), left, top + heel, 5, 4);
@@ -677,6 +804,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       box(legLight, x0 + 1 + i, 36, 4, 3);
       for (const d of [0, 2]) box(legDark, x0 + 1 + i + d, 35, 1, 1), box(legDark, x0 + 2 + i + d, 39, 1, 1);
     }
+    if (s.knee && !back) round(shade(s.knee, 0.72), x0, 36, 7, 5, 2), round(s.knee, x0, 36, 6, 4, 2), box(shade(s.knee, 1.3), x0 + 2, 37, 2, 1);
     round(shoe, x0, foot, 7, 4, 1);
     box(shade(shoe, 1.35), x0 + 1, foot, 3, 1);
     box(shade(shoe, 0.6), x0 + 1, foot + 3, 5, 1);
@@ -690,12 +818,12 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   };
 
   // ----- Arms, which swing against the legs -----
-  const armColor = (tone) => (q) => {
+  const armColor = (tone, i) => (q) => {
     if (s.gloves && q > 0.62) return shade(q < 0.77 ? s.gloves.cuff : s.gloves.main, tone);
     if (s.hands === "Gloves" && q > 0.74) return shade(s.glove ?? s.shoe, (q < 0.82 ? 1.35 : 1) * tone);
     if (s.hands === "Long gloves" && q > 0.42) return shade(s.glove ?? s.shoe, (q < 0.5 ? 1.35 : 1) * tone);
     if (s.hands === "Bracers" && q > 0.48 && q < 0.76) return shade(s.bracer ?? "#a3a3b0", (q < 0.56 ? 1.25 : q > 0.69 ? 0.66 : 1) * tone);
-    const sleeve = s.sleeve ?? { "Short sleeves": 0.4, Bare: 0 }[s.arms] ?? 0.76;
+    const sleeve = s.oneSleeve && i !== right ? 0.72 : s.sleeve ?? { "Short sleeves": 0.4, Bare: 0 }[s.arms] ?? 0.76;
     if (q >= sleeve) return shade(flesh, tone);
     if (s.cuff && q > sleeve - 0.2) return shade(s.cuff, tone);
     if (q > sleeve - 0.08) return shade(s.armMain ?? main, 0.58 * tone);
@@ -752,7 +880,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       }
     }
     if (gripped) [shoulder, elbow, hand] = gripArm(i);
-    limb([shoulder, elbow, hand], 5, armColor(tone));
+    limb([shoulder, elbow, hand], 5, armColor(tone, i));
     if (veil) {
       // The sleeve opens out wide, and is dark inside.
       const length = Math.hypot(hand[0] - elbow[0], hand[1] - elbow[1]) || 1;
@@ -782,7 +910,8 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       round(metal, x, y, 7, 6, 2);
       box(shade(metal, 1.3), x + 2, y, 3, 1);
       box(shade(metal, 0.62), x, y + 4, 7, 1);
-      if (s.spikes) for (const [a, b] of side ? [[1, -3], [4, -3]] : i ? [[4, -3], [7, 0]] : [[2, -3], [-1, 0]]) poly("#c9c2a0", [x + a, y + b], [x + 1.5, y + 3], [x + 5.5, y + 3]);
+      if (s.rim) box(shade(s.rim, tone), x, y + 5, 7, 1);
+      if (s.spikes === true || (s.spikes && (s.spikes === "right") === (i === right))) for (const [a, b] of side ? [[1, -3], [4, -3]] : i ? [[4, -3], [7, 0]] : [[2, -3], [-1, 0]]) poly(shade(s.spikeColor ?? "#c9c2a0", tone), [x + a, y + b], [x + 1.5, y + 3], [x + 5.5, y + 3]);
     }
     if (s.pauldron && i !== right) {
       const metal = shade(s.pauldron, tone);
@@ -793,6 +922,15 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       box(shade(metal, 1.3), x + 2, y, 4, 1);
       box(shade("#c3bd94", tone), x, y + 4, 8, 1);
       box(shade(metal, 0.65), x + 1, y + 7, 6, 1);
+    }
+    if (s.crest && i !== right) {
+      // Verac's one tall plate, standing up beside the head
+      const plate = shade(s.crest, tone);
+      const [x, y] = [shoulder[0], shoulder[1]];
+      const out = side ? -1 : i ? 1 : -1;
+      const at = (...points) => points.map(([a, b]) => [x + out * a, y + b]);
+      poly(plate, ...at([-3, 5], [-3, -4], [0, -10], [4, -8], [6, -1], [9, 6], [4, 6]));
+      poly(shade(plate, 1.5), ...at([-1.5, 2], [-1.5, -4], [0.5, -8], [1.5, -3], [1, 3]));
     }
     if (s.wings) {
       // White cloth that sweeps up to a point off each shoulder
@@ -889,7 +1027,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
 
   if (gown) {
     const robe = s.legs === "Robe";
-    const [top, end] = [32 + bob, veil ? 44 : robe ? 45 : 41];
+    const [top, end] = [32 + bob, veil ? 44 : (s.hem ?? (robe ? 45 : 41))];
     const share = robe ? 1 : 0.6;
     const xs = feet.map(({ x }) => x * share);
     const [from, to] = side ? [10 + Math.min(-2, Math.min(...xs) + 1), 22 + Math.max(2, Math.max(...xs) - 0.5)] : veil || s.drape ? [4, 28] : [robe ? 7 : 6, robe ? 25 : 26];
@@ -901,6 +1039,15 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     line(legLight, l + 1, top + 2, from + 2 + sway, end - 3);
     const wide = (y) => [l + ((from + sway - l) * (y - top)) / (end - top), r + ((to + sway - r) * (y - top)) / (end - top)];
     const [a, b] = wide(end - 1.5);
+    if (s.scales) {
+      // Rows of scales, from that far down
+      for (let y = top + s.scales.from, row = 0; y < end - 2; y += 3, row++) {
+        const [l1, r1] = wide(y);
+        for (let x = l1 + 1 + (row % 2 ? 2 : 0); x < r1 - 3; x += 4) poly(shade(s.scales.color, x > r1 - 6 ? 0.7 : 1), [x, y + 2], [x + 1.5, y - 1], [x + 3, y + 2]);
+      }
+    }
+    if (s.studs) for (const [x, y] of side ? [[14, 35], [18, 37]] : [[11, 35], [20, 35], [15, 37]]) poly(s.studs, [x, y], [x + 3, y], [x + 1.5, y + 2.5]);
+    if (s.slats) for (let x = a + 2; x < b - 2; x += 4) box(s.slats, x, top + 4, 2, end - top - 5);
     if (veil) {
       // A darker cloth hangs down over it.
       const [l1, r1] = side ? [17, 21] : [10, 22];
@@ -1032,6 +1179,39 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     if (front) poly(shade(trim, 0.6), [12, 18], [20, 18], [16, 21]);
     box(shade(trim, 0.72), left, 30, wide, 3);
     box(shade(trim, 1.15), left, 30, wide, 1);
+  } else if (s.torso === "Ahrim") {
+    // Scales all the way down, over the sash as well
+    for (let y = 21, row = 0; y < 34; y += 3, row++) for (let x = left + (row % 2 ? 3 : 1); x < left + wide - 3; x += 4) poly(shade(trim, x > left + wide - 6 ? 0.7 : 1), [x, y + 2], [x + 1.5, y - 1], [x + 3, y + 2]);
+    box(dark, left, 33, wide, 1);
+  } else if (["Dharok", "Guthan", "Torag"].includes(s.torso)) {
+    // A breastplate over plates that overlap
+    round(light, left + 1, 19, wide - 4, 8, 2);
+    round(main, left + 2, 20, wide - 5, 7, 2);
+    line(dark, left, 27, left + wide / 2, 25), line(dark, left + wide / 2, 25, left + wide, 27);
+    line(dark, left + 1, 31, left + wide - 1, 31);
+    if (s.torso === "Guthan") {
+      for (const x of side ? [14, 18] : back ? [] : [10, 13, 18, 21]) box(trim, x, 21, 1, 2);
+      box(trim, left, 33, wide, 2), box(shade(trim, 0.7), left + wide - 3, 33, 3, 2);
+    } else box("#4a3020", left, 33, wide, 2);
+    if (s.torso === "Dharok" && front) poly(trim, [14, 29], [16, 26], [18, 29]), poly(trim, [14, 30], [18, 30], [16, 33]);
+    if (s.torso === "Dharok" && side) poly(trim, [19, 29], [21, 26], [22, 29]);
+    if (s.torso === "Torag") for (const way of side ? [1] : [-1, 1]) poly(trim, ...[[4, 33], [4, 30], [7, 30], [10, 26], [10, 31], [8, 33]].map(([x, y]) => [16 + way * (side ? x - 3 : x), y]));
+  } else if (s.torso === "Karil") {
+    // Hard leather, with studs like thorns
+    if (front) round(shade(main, 0.8), 12, 26, 8, 8, 3);
+    for (const [x, y] of side ? [[13, 22], [18, 26], [14, 30]] : back ? [[11, 23], [20, 23], [15, 28]] : [[10, 21], [20, 21], [15, 24], [9, 27], [21, 27], [10, 31], [20, 31]]) poly(trim, [x, y], [x + 2.5, y + 0.5], [x + 0.5, y + 2.5]);
+    box(s.belt, left, 32, wide, 2);
+  } else if (s.torso === "Verac") {
+    // Bare, but for the straps that hold the plate on
+    round(skin, left, 18, wide, 14, 2);
+    box(skinDark, left + wide - 3, 20, 3, 11);
+    if (front) box(skinDark, 11, 24, 4, 1), box(skinDark, 17, 24, 4, 1), box(skinDark, 16, 25, 1, 6);
+    if (side) line(main, 12, 19, 21, 27, 2);
+    else {
+      const x = (n) => (back ? 32 - n : n);
+      line(main, x(23), 19, x(9), 24, 2), line(main, x(23), 20, x(13), 31, 2);
+    }
+    box(dark, left, 31, wide, 3);
   } else if (s.torso === "Druid") {
     // Gathered at the waist, with a flap in front and two cords
     box(dark, left, 31, wide, 2);

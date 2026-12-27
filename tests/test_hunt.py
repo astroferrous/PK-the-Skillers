@@ -105,6 +105,8 @@ def test_a_pkers_route_counts_for_nothing():
     lobby, (pker,), _ = hunting()
     do_crypt(lobby, pker, runner(lobby, pker).route[0])
     assert len(runner(lobby, pker).beaten) == 1 and lobby.task_progress()[0] == 0
+    # But for their own kill count, which nobody else hears of
+    assert "kill count is: 1" in said(pker) and not any("kill count" in said(p) for p in lobby.players.values() if p is not pker)
 
 
 # ----- The chest -----
@@ -288,7 +290,7 @@ def test_a_restless_brother_comes_for_two_people_and_counts_for_nothing():
             assert all(apart(runner(lobby, p).foe.tile, p.tile) <= 1 for p in hit)
             for p in hit:
                 win_fight(lobby, p)
-                assert runner(lobby, p).beaten == []
+                assert runner(lobby, p).beaten == [] and "kill count" not in said(p)
     assert 2 < pkers_hit < 25  # So being attacked proves nothing.
 
 

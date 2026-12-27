@@ -585,6 +585,7 @@ function drawLash(c, seconds, x, y, tx, ty, size, dir, coil = true) {
 function flying(kind, t, x, y, tx, ty, size, dir, up, sets = SHOT[kind], lands = MOVES[kind][0]) {
   const starts = { zaryte: { right: [44, 20], left: [-12, 20], up: [19, -8], down: [13, 46] }, shadow: { right: [46, 14], left: [-14, 14], up: [31, -14], down: [0, 50] }, twistedbow: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, bowfa: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, blowpipe: { right: [41, 16], left: [-9, 16], up: [15, -7], down: [16, 44] }, trident: { right: [50, 17], left: [-18, 17], up: [28, -16], down: [20, 52] }, cast: { right: [48, 10], left: [-16, 10], up: [28, -14], down: [14, 50] } };
   starts.bolt = starts.zaryte;
+  starts.hex = starts.cast;
   starts.darkbow = starts.loose = starts.nip = starts.twistedbow;
   starts.shortbow = { right: [38, 27], left: [-6, 27], up: [16, 8], down: [16, 48] };
   const [a, b] = starts[kind][dir] ?? starts[kind].down;

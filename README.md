@@ -29,7 +29,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Anti-dragon shield: get burned by Elvarg as a skiller. Dragon defender: be alive when a game ends. Elysian spirit shield: do that 3 times.
   - Granite maul: kill 2 skillers in one game. Dinh's bulwark: be alive when a game ends, 5 times.
   - Dragon warhammer and Zaryte crossbow: 1 in 10 each, from two of the group events, for everyone who fought in them.
-  - Dharok's greataxe: be alive when a Barrows game with PKers ends, or enter a secret code.
+  - The gear of the six Barrows brothers, by how many times you have beaten each one, in the race or the game with PKers: his helm for 1, his armour for 3 and his weapon for 5. Dharok's greataxe also comes from being alive when a Barrows game with PKers ends, or a secret code.
   - Ranger hat, 3rd age pickaxe, ranger boots and wizard boots: finish clue scrolls. Each is in 1 casket out of 50.
   - Toxic blowpipe and trident of the swamp: 1 in 10 each from one of the group events, for everyone who fought in it.
   - Bow of Faerdhinen: 1 in 10 from another, for everyone who fought in it and lived.
@@ -93,7 +93,7 @@ Two teams fight until only one has anyone left. The host picks who is on which, 
 - Click someone on the other team to attack them, and keep at it until you walk away. Melee reaches 1 tile, and staves, bows and the crossbow 6.
 - Everyone brings four weapons, unlocked or not, but only for the fight. In the lobby, click the hotbar at the bottom to choose them. The browser remembers them. In the fight, 1 to 4 or a click equips one.
 - A special attack (Space) makes your next attack hit as hard as it does in the lobby. Switching weapons first cancels it. It uses 50% of your special attack energy, which comes back at 2% a second. With the ancient staff it is ice barrage, which can freeze and uses only 25%. Other attacks hit much lower.
-- Some weapons do more. Osmumten's fang gets a second try whenever it would miss and never hits for very little, and its special attack uses only 25%. The granite maul's special attack hits twice, back to back. It comes at once, on top of the usual ones and even while you eat, but it uses all 100%. The dragon warhammer's weakens whoever it hits: everyone hits them 30% harder for 6 seconds. The Zaryte crossbow's never misses. Dinh's bulwark halves the damage you take while you hold it, and its special attack hits everyone around you, but it is slow to put up or away.
+- Some weapons do more. Verac's flail gets a second try whenever it would miss. So does Osmumten's fang, which never hits for very little either, and its special attack uses only 25%. The granite maul's special attack hits twice, back to back. It comes at once, on top of the usual ones and even while you eat, but it uses all 100%. The dragon warhammer's weakens whoever it hits: everyone hits them 30% harder for 6 seconds. The Zaryte crossbow's never misses. Dinh's bulwark halves the damage you take while you hold it, and its special attack hits everyone around you, but it is slow to put up or away.
 - Everyone sees the final kill in slow motion, from close up, before the end scene.
 - After 10 minutes the team with the most people standing wins, or the most health if that is even.
 - Nothing you do there counts towards the Collection Log.
@@ -116,7 +116,7 @@ Everyone is for themselves, with no PKers, tasks or meetings. One player is enou
 - Doors with a glowing sign have a puzzle: one on the way to the chest, the one into its room, and sometimes one the wrong way. Walk into the door, then pick which picture comes next (1 to 3). A wrong answer changes the pictures. In a race everyone solves their own. With PKers about, a solved door is open to all.
 - Touch the chest in the middle and the last brother comes for you. Beat him and open it first to win.
 - If you die, you go back to the mound or the start of the tunnels, and keep the brothers you have beaten. Hitpoints come back slowly between fights.
-- The list of players shows how many brothers each has beaten. Everyone can chat all the way through. Nothing done here counts towards capes or weapons.
+- The list of players shows how many brothers each has beaten. Everyone can chat all the way through. Your kill count of each brother is kept from game to game, and unlocks his gear, but nothing else done here counts towards capes or weapons.
 
 #### PKers
 

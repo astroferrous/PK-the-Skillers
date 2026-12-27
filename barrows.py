@@ -16,6 +16,7 @@ someone else does not tell you where yours is. The maze is the same for all.
 import random
 from dataclasses import dataclass, field
 
+import progress
 from doors import Puzzle
 
 FULL = 99  # Hitpoints of a player
@@ -348,8 +349,16 @@ class Race:
         elif foe.key == "Ahrim":
             runner.hardest = max(WEAKEST, runner.hardest - 4)
 
+    def count(self, player, key):
+        """One more for their kill count of this brother, which is kept from game to game and unlocks his gear"""
+        stat = f"{key.lower()}Kills"
+        self.lobby._achieve(player, stat)
+        if not player.bot:
+            player.inbox.append({"name": None, "text": f"Your {key} kill count is: {progress.count_of(player.skills, stat)}", "ghost": False})
+
     def beat(self, player, runner):
         key = runner.foe.key
+        self.count(player, key)
         runner.beaten.append(key)
         runner.foe, runner.hardest = None, HARDEST
         player.fighting = False
@@ -560,9 +569,11 @@ class Hunt(Race):
         if foe.kind == "restless":
             self.tell(player, f"{name} sinks back into the ground.")
         elif foe.kind == "guard":
+            self.count(player, foe.key)
             runner.guarded = False
             self.tell(player, f"{name} is beaten. Open the chest!")
         else:
+            self.count(player, foe.key)
             runner.beaten.append(foe.key)
             if not player.alive:  # Their route is their tasks.
                 self.lobby._achieve(player, "ghostTasks")

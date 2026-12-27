@@ -308,7 +308,12 @@ function titleProgress(key) {
 // What goes after someone's name, or "", from their part of the roster
 const titleOf = ({ gear }) => (titles[gear?.title] ? " " + titles[gear.title].name : "");
 function itemProgress(key) {
-  const { stat, needed } = items[key];
+  const { stat, needed, also } = items[key];
+  if (also) {
+    // Whichever of the two is nearer
+    const [one, other] = [items[key], also].map((way) => [Math.min(myProgress()[SKILLS.length + stats.indexOf(way.stat)] || 0, way.needed), way.needed]);
+    return other[0] / other[1] > one[0] / one[1] || !one[0] ? other : one;
+  }
   if (stat === "everyBoss") {
     const slain = stats.filter((one) => one.endsWith("Slain"));
     return [slain.reduce((sum, one) => sum + Math.min(myProgress()[SKILLS.length + stats.indexOf(one)], needed), 0), needed * slain.length];
@@ -3345,7 +3350,7 @@ function draw(now) {
     if ((kind in SHOT || kind === "whip" || kind === "flick") && attacker && !still) {
       const from = position(attacker, now);
       const spots = [from.x, from.y, x, y].map((n, i) => (i % 2 ? sy(n * TILE - 10) : sx(n * TILE)));
-      if (!roofOver(Math.round(from.x), Math.round(from.y))) ({ shadow: drawSun, twistedbow: drawTwistedArrow, bowfa: drawCrystalArrow, blowpipe: drawDart, trident: drawSwampBolt, darkbow: drawDragonArrows, shortbow: drawSnapshot, loose: (c, ...rest) => drawPlainArrow(c, kind, ...rest), nip: (c, ...rest) => drawPlainArrow(c, kind, ...rest), whip: drawLash, flick: drawLash, cast: drawIceBolt, bolt: drawBolt, zaryte: drawBolt })[kind](c, age, ...spots, scale / FINE, attacker.dir, kind === "whip" || kind === "zaryte");
+      if (!roofOver(Math.round(from.x), Math.round(from.y))) ({ shadow: drawSun, twistedbow: drawTwistedArrow, bowfa: drawCrystalArrow, blowpipe: drawDart, trident: drawSwampBolt, darkbow: drawDragonArrows, shortbow: drawSnapshot, loose: (c, ...rest) => drawPlainArrow(c, kind, ...rest), nip: (c, ...rest) => drawPlainArrow(c, kind, ...rest), whip: drawLash, flick: drawLash, cast: drawIceBolt, hex: (c, ...rest) => drawIceBolt(c, ...rest, "hex"), bolt: drawBolt, zaryte: drawBolt })[kind](c, age, ...spots, scale / FINE, attacker.dir, kind === "whip" || kind === "zaryte");
     }
     if (kind === "voidwaker" && !still) drawVoid(c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE);
     hits.forEach((hit, i) => {

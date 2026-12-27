@@ -2,12 +2,13 @@
 // The usual attack of each weapon whose own move in emotes.js is a special one,
 // or that has none there: how they stand for it, and what is drawn around it.
 
-const BASICS = { dds: "stab", claws: "rake", voidwaker: "hack", godsword: "heave", whip: "flick", scimitar: "slice", greataxe: "cleave", pickaxe: "peck", staff: "cast", maul: "pound", warhammer: "clobber", zaryte: "bolt", dinhs: "shove", dragonaxe: "hew", harpoon: "jab", darkbow: "loose", shortbow: "nip", fang: "pierce" };
-const BASIC_HITS = { stab: [0.3], rake: [0.32], hack: [0.34], heave: [0.42], flick: [0.4], slice: [0.3], cleave: [0.46], peck: [0.36], cast: [0.62], pound: [0.38], clobber: [0.38], bolt: [0.54], shove: [0.34], hew: [0.36], jab: [0.3], loose: [0.64], nip: [0.42], pierce: [0.3] };
+const BASICS = { dds: "stab", claws: "rake", voidwaker: "hack", godsword: "heave", whip: "flick", scimitar: "slice", greataxe: "cleave", pickaxe: "peck", staff: "cast", maul: "pound", warhammer: "clobber", zaryte: "bolt", dinhs: "shove", dragonaxe: "hew", harpoon: "jab", darkbow: "loose", shortbow: "nip", fang: "pierce", warspear: "lunge", hammers: "batter", flail: "thresh", ahrimstaff: "hex", karilbow: "bolt" };
+const BASIC_HITS = { stab: [0.3], rake: [0.32], hack: [0.34], heave: [0.42], flick: [0.4], slice: [0.3], cleave: [0.46], peck: [0.36], cast: [0.62], pound: [0.38], clobber: [0.38], bolt: [0.54], shove: [0.34], hew: [0.36], jab: [0.3], loose: [0.64], nip: [0.42], pierce: [0.3], lunge: [0.3], batter: [0.34], thresh: [0.4], hex: [0.62] };
 const MOVES = { ...SPEC_HITS, ...BASIC_HITS };
 // When each starts and finishes its swing, out of 1
-const SWINGS = { stab: [0.2, 0.3], rake: [0.18, 0.32], hack: [0.2, 0.36], heave: [0.26, 0.44], slice: [0.18, 0.34], cleave: [0.32, 0.48], peck: [0.24, 0.38], cast: [0.3, 0.36], clobber: [0.22, 0.39], shove: [0.2, 0.34], hew: [0.22, 0.38], jab: [0.2, 0.3], pierce: [0.2, 0.3], fang: [0.34, 0.45], warhammer: [0.38, 0.52], dinhs: [0.32, 0.46] };
+const SWINGS = { stab: [0.2, 0.3], rake: [0.18, 0.32], hack: [0.2, 0.36], heave: [0.26, 0.44], slice: [0.18, 0.34], cleave: [0.32, 0.48], peck: [0.24, 0.38], cast: [0.3, 0.36], clobber: [0.22, 0.39], shove: [0.2, 0.34], hew: [0.22, 0.38], jab: [0.2, 0.3], pierce: [0.2, 0.3], fang: [0.34, 0.45], warhammer: [0.38, 0.52], dinhs: [0.32, 0.46], lunge: [0.2, 0.3], batter: [0.2, 0.36], thresh: [0.24, 0.42], hex: [0.3, 0.36] };
 SHOT.cast = 0.36;
+SHOT.hex = 0.36;
 SHOT.bolt = 0.36;
 SHOT.loose = 0.42;
 SHOT.nip = 0.24;
@@ -98,6 +99,18 @@ Object.assign(POSES, {
   cleave: (t, dir) => swingPose("cleave", t, dir, { ...OVERHEAD, lean: { up: [125, -4], down: [-30, 196], side: [-65, 118] }, other: true, lift: 5, bob: 4 }),
   peck: (t, dir) => swingPose("peck", t, dir, { ...OVERHEAD, lean: { up: [100, 0], down: [-10, 178], side: [-40, 98] } }),
   cast: (t, dir) => swingPose("cast", t, dir, { up: [[2, 20, 5, 15], [2, 14, 6, 8]], front: [[2, 21, 5, 17], [3, 24, 10, 28]], side: [[[2, 2], [5, -4]], [[7, 0], [13, 0]]], lean: { up: [4, 10], down: [4, 165], side: [4, 70] }, lift: 2 }),
+  hex: (t, dir) => POSES.cast(t, dir),
+  // Held nearer the middle, as a spear is long
+  lunge: (t, dir) => ({ ...POSES.stab(t, dir), long: t < 0.05 || t > 0.72 ? 1 : 0.55 }),
+  thresh: (t, dir) => swingPose("thresh", t, dir, { ...OVERHEAD, lean: { up: [125, 0], down: [-30, 190], side: [-60, 100] }, bob: 3 }),
+  // Both of Torag's hammers, up and down together
+  batter(t, dir) {
+    const u = swungBy("batter", t);
+    if (t < 0.05 || t > 0.66) return { dir };
+    const arm = between([1, 13, 5, 5], dir === "up" ? [-0.5, 24, -1, 31] : [3, 25, 12, 30], u);
+    const reach = between([[2, -6], [4, -13]], [[6, 3], [12, 6]], u);
+    return { dir, arms: [arm, arm], reach: [reach, reach], bob: Math.round(3 * u), lift: u < 0.5 ? 2 : 0, over: true };
+  },
   flick: (t, dir) => POSES.whip(t, dir),
   bolt: (t, dir) => POSES.zaryte(t + SHOT.zaryte - SHOT.bolt, dir),
   // The granite maul: one wide sweep from side to side, and as its special attack
@@ -130,6 +143,8 @@ Object.assign(POSES, {
 // What the blade leaves in the air: how wide, how thick, its colours, and
 // whether it comes down from overhead or goes across
 const TRAILS = {
+  batter: { out: 36, thick: 13, colors: ["#45453f", "#a3a39b", "#f0f0ea"] },
+  thresh: { out: 38, thick: 8, colors: ["#3f3c28", "#a8a590", "#f4f2e2"] },
   clobber: { out: 36, thick: 11, colors: ["#6e0f08", "#d1301c", "#ffd9cc"] },
   warhammer: { out: 40, thick: 15, colors: ["#7d1209", "#ff5a36", "#ffe9b0"] },
   hack: { out: 37, thick: 8, colors: ["#5c1784", "#c04dff", "#ffe6ff"] },
@@ -148,6 +163,7 @@ function drawBasic(c, kind, seconds, x, y, size, dir) {
   if (kind === "stab") drawStab(c, seconds, x, y, size, dir);
   if (kind === "jab") drawStab(c, seconds, x, y, size, dir, ["#8c170b", "#f0c0b4", "#d1402a", "#ffd9cc"]);
   if (kind === "pierce") drawStab(c, seconds, x, y, size, dir, ["#3c4a42", "#c9d6cc", "#d8b23c", "#fff0b0"]);
+  if (kind === "lunge") drawStab(c, seconds, x, y, size, dir, ["#2f3a3a", "#b9c6c4", "#c2a950", "#f2ecd0"]);
   if (kind === "fang") drawFangs(c, seconds, x, y, size, dir);
   if (!TRAILS[kind]) return;
   const { poly, box } = pen(c);
@@ -182,7 +198,7 @@ function drawBasic(c, kind, seconds, x, y, size, dir) {
   });
   // Dust off the ground for the axe, and sparks off the pickaxe
   const since = (t - SWINGS[kind][1]) / 0.24;
-  if (["cleave", "peck", "clobber", "hew"].includes(kind) && since >= 0 && since < 1) {
+  if (["cleave", "peck", "clobber", "hew", "batter", "thresh"].includes(kind) && since >= 0 && since < 1) {
     const [dx, dy] = { left: [-34, 38], right: [34, 38], up: [6, -12], down: [-4, 52] }[dir] ?? [-4, 52];
     c.globalAlpha = see * (1 - since);
     for (let i = 0; i < 12; i++) {
@@ -270,13 +286,14 @@ function drawRake(c, seconds, x, y, size, dir) {
   }
   c.globalAlpha = see;
 }
-// The ancient staff's bolt of ice, which breaks over them
-function drawIceBolt(c, seconds, x, y, tx, ty, size, dir) {
+// The ancient staff's bolt of ice, which breaks over them, or the dark one from Ahrim's
+function drawIceBolt(c, seconds, x, y, tx, ty, size, dir, special, kind = "cast") {
   const { box, poly } = pen(c);
   const t = seconds / SPEC_SECONDS;
-  const { u, at, to } = flying("cast", t, x, y, tx, ty, size, dir, 4);
+  const { u, at, to } = flying(kind, t, x, y, tx, ty, size, dir, 4);
   const see = c.globalAlpha;
-  const colors = ["#e8faff", "#7fd0f5", "#3f8fd0"];
+  const dark = kind === "hex";
+  const colors = dark ? ["#e2c6ff", "#9a4fd8", "#4d1f7a"] : ["#e8faff", "#7fd0f5", "#3f8fd0"];
   if (t > 0.06 && u < 0) {
     const near = (t - 0.06) / (SHOT.cast - 0.06);
     const [hx, hy] = { left: [8, -10], right: [24, -10], up: [28, -8] }[dir] ?? [4, -8];
@@ -296,7 +313,7 @@ function drawIceBolt(c, seconds, x, y, tx, ty, size, dir) {
       box(colors[k % 3], ax + Math.sin(k * 2.2 + t * 30) * 4 * size, ay + Math.cos(k * 2.2 + t * 30) * 4 * size, 3 * size, 3 * size);
     }
     c.globalAlpha = see;
-    for (const [grow, color] of [[1.25, "#2a6fb0"], [1, "#9fe0ff"], [0.5, "#ffffff"]]) poly(color, [px + dx * 11 * grow, py + dy * 11 * grow], [px - dy * 4 * grow, py + dx * 4 * grow], [px - dx * 8 * grow, py - dy * 8 * grow], [px + dy * 4 * grow, py - dx * 4 * grow]);
+    for (const [grow, color] of [[1.25, dark ? "#35105c" : "#2a6fb0"], [1, dark ? "#a862e0" : "#9fe0ff"], [0.5, "#ffffff"]]) poly(color, [px + dx * 11 * grow, py + dy * 11 * grow], [px - dy * 4 * grow, py + dx * 4 * grow], [px - dx * 8 * grow, py - dy * 8 * grow], [px + dy * 4 * grow, py - dx * 4 * grow]);
   } else if (u >= 1) {
     const age = (t - BASIC_HITS.cast[0]) / 0.28;
     if (age < 1) {

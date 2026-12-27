@@ -21,12 +21,12 @@ SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not name
 TASKS_FOR_CAPE = 3
 # Counted after the skills. New ones go last, so that everyone keeps their old counts,
 # and "serpentine" has to stay although it no longer unlocks anything.
-STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain", "bounties", "untouched", "rightVotes", "reports", "repairs", "framed", "spoon", "ghostTasks", "goblin", "rangerboots", "wizardboots", "wildyWins", "skillerWins", "raceWins", "arenaWins", "frozen", "nightKills", "chased"]
+STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain", "bounties", "untouched", "rightVotes", "reports", "repairs", "framed", "spoon", "ghostTasks", "goblin", "rangerboots", "wizardboots", "wildyWins", "skillerWins", "raceWins", "arenaWins", "frozen", "nightKills", "chased", "ahrimKills", "dharokKills", "guthanKills", "karilKills", "toragKills", "veracKills"]
 SLAIN = [stat for stat in STATS if stat.endswith("Slain")]  # "everyBoss" is the lowest of these.
 WINS = len(SKILLS)  # Where the wins as a PKer are
 WINS_FOR_CAPE = 1
-# What can be wielded from the bank, by the count of which stat unlocks it, or of
-# which skill's tasks. The art is in static/gear.js.
+# What can be wielded from the bank, by the count of which stat unlocks it, or
+# another one in "also", or of which skill's tasks. The art is in static/gear.js.
 ITEMS = {
     "dds": {"name": "Dragon dagger", "slot": "weapon", "stat": "backstabs", "needed": 1, "how": "Kill a skiller from behind"},
     "scimitar": {"name": "Dragon scimitar", "slot": "weapon", "stat": "kills", "needed": 1, "how": "Kill a skiller"},
@@ -38,7 +38,7 @@ ITEMS = {
     "scythe": {"name": "Scythe of vitur", "slot": "weapon", "stat": "megas", "needed": 1, "how": "Enter a secret code in the Collection Log", "twoHanded": True},
     "shadow": {"name": "Tumeken's shadow", "slot": "weapon", "stat": "megas", "needed": 1, "how": "Enter a secret code in the Collection Log", "twoHanded": True},
     "twistedbow": {"name": "Twisted bow", "slot": "weapon", "stat": "megas", "needed": 1, "how": "Enter a secret code in the Collection Log", "twoHanded": True},
-    "greataxe": {"name": "Dharok's greataxe", "slot": "weapon", "stat": "barrows", "needed": 1, "how": "Survive a Barrows game with PKers", "twoHanded": True},
+    "greataxe": {"name": "Dharok's greataxe", "slot": "weapon", "stat": "barrows", "needed": 1, "also": {"stat": "dharokKills", "needed": 5}, "how": "Beat Dharok 5 times, or survive a Barrows game with PKers", "twoHanded": True},
     "pickaxe": {"name": "3rd age pickaxe", "slot": "weapon", "stat": "pickaxe", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
     "blowpipe": {"name": "Toxic blowpipe", "slot": "weapon", "stat": "blowpipe", "needed": 1, "how": "A drop from Zulrah, 1 time in 10", "twoHanded": True},
     "trident": {"name": "Trident of the swamp", "slot": "weapon", "stat": "trident", "needed": 1, "how": "A drop from Zulrah, 1 time in 10"},
@@ -51,6 +51,11 @@ ITEMS = {
     "fang": {"name": "Osmumten's fang", "slot": "weapon", "stat": "attack", "needed": 5, "how": "Finish 5 attack tasks"},
     "darkbow": {"name": "Dark bow", "slot": "weapon", "stat": "nightKills", "needed": 1, "how": "Kill a skiller in a game at night", "twoHanded": True},
     "shortbow": {"name": "Magic shortbow", "slot": "weapon", "stat": "chased", "needed": 1, "how": "Kill a skiller who is running away from you", "twoHanded": True},
+    "ahrimstaff": {"name": "Ahrim's staff", "slot": "weapon", "stat": "ahrimKills", "needed": 5, "how": "Beat Ahrim 5 times in the Barrows"},
+    "warspear": {"name": "Guthan's warspear", "slot": "weapon", "stat": "guthanKills", "needed": 5, "how": "Beat Guthan 5 times in the Barrows", "twoHanded": True},
+    "karilbow": {"name": "Karil's crossbow", "slot": "weapon", "stat": "karilKills", "needed": 5, "how": "Beat Karil 5 times in the Barrows", "twoHanded": True},
+    "hammers": {"name": "Torag's hammers", "slot": "weapon", "stat": "toragKills", "needed": 5, "how": "Beat Torag 5 times in the Barrows", "twoHanded": True},
+    "flail": {"name": "Verac's flail", "slot": "weapon", "stat": "veracKills", "needed": 5, "how": "Beat Verac 5 times in the Barrows", "twoHanded": True},
     "dinhs": {"name": "Dinh's bulwark", "slot": "weapon", "stat": "survived", "needed": 5, "how": "Survive 5 games", "twoHanded": True},
     "antidragon": {"name": "Anti-dragon shield", "slot": "shield", "stat": "burned", "needed": 1, "how": "Get burned by Elvarg as a skiller"},
     "defender": {"name": "Dragon defender", "slot": "shield", "stat": "survived", "needed": 1, "how": "Survive a game"},
@@ -69,11 +74,23 @@ ITEMS = {
     "elderrobes": {"name": "Elder chaos druid robes", "slot": "body", "stat": "wildyWins", "needed": 5, "how": "Win 5 games in the Wilderness, as a skiller or a PKer"},
     "voidrobes": {"name": "Void knight robes", "slot": "body", "stat": "arenaWins", "needed": 3, "how": "Win 3 games in the PvP arena"},
     "mystic": {"name": "Mystic robes", "slot": "body", "stat": "frozen", "needed": 10, "how": "Freeze 10 skillers with ice barrage"},
+    "ahrimbody": {"name": "Ahrim's robes", "slot": "body", "stat": "ahrimKills", "needed": 3, "how": "Beat Ahrim 3 times in the Barrows"},
+    "dharokbody": {"name": "Dharok's armour", "slot": "body", "stat": "dharokKills", "needed": 3, "how": "Beat Dharok 3 times in the Barrows"},
+    "guthanbody": {"name": "Guthan's armour", "slot": "body", "stat": "guthanKills", "needed": 3, "how": "Beat Guthan 3 times in the Barrows"},
+    "karilbody": {"name": "Karil's armour", "slot": "body", "stat": "karilKills", "needed": 3, "how": "Beat Karil 3 times in the Barrows"},
+    "toragbody": {"name": "Torag's armour", "slot": "body", "stat": "toragKills", "needed": 3, "how": "Beat Torag 3 times in the Barrows"},
+    "veracbody": {"name": "Verac's armour", "slot": "body", "stat": "veracKills", "needed": 3, "how": "Beat Verac 3 times in the Barrows"},
     "bandos": {"name": "Bandos armour", "slot": "body", "stat": "everyBoss", "needed": 5, "how": "Help to beat KBD, Jad, Zulrah and Hunllef 5 times each"},
     "elderhood": {"name": "Elder chaos hood", "slot": "hat", "stat": "wildyWins", "needed": 3, "how": "Win 3 games in the Wilderness, as a skiller or a PKer"},
     "voidmelee": {"name": "Void melee helm", "slot": "hat", "stat": "attack", "needed": 10, "how": "Finish 10 attack tasks"},
     "voidranger": {"name": "Void ranger helm", "slot": "hat", "stat": "ranged", "needed": 10, "how": "Finish 10 ranged tasks"},
     "voidmage": {"name": "Void mage helm", "slot": "hat", "stat": "magic", "needed": 10, "how": "Finish 10 magic tasks"},
+    "ahrimhelm": {"name": "Ahrim's hood", "slot": "hat", "stat": "ahrimKills", "needed": 1, "how": "Beat Ahrim once in the Barrows"},
+    "dharokhelm": {"name": "Dharok's helm", "slot": "hat", "stat": "dharokKills", "needed": 1, "how": "Beat Dharok once in the Barrows"},
+    "guthanhelm": {"name": "Guthan's helm", "slot": "hat", "stat": "guthanKills", "needed": 1, "how": "Beat Guthan once in the Barrows"},
+    "karilhelm": {"name": "Karil's coif", "slot": "hat", "stat": "karilKills", "needed": 1, "how": "Beat Karil once in the Barrows"},
+    "toraghelm": {"name": "Torag's helm", "slot": "hat", "stat": "toragKills", "needed": 1, "how": "Beat Torag once in the Barrows"},
+    "verachelm": {"name": "Verac's helm", "slot": "hat", "stat": "veracKills", "needed": 1, "how": "Beat Verac once in the Barrows"},
     "neitiznot": {"name": "Helm of Neitiznot", "slot": "hat", "stat": "repairs", "needed": 5, "how": "Help to fix 5 sabotages"},
     "goblin": {"name": "Goblin mask", "slot": "hat", "stat": "goblin", "needed": 1, "how": "Enter a secret code in the Collection Log"},
     "rangerhat": {"name": "Ranger hat", "slot": "hat", "stat": "rangerhat", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
@@ -207,7 +224,9 @@ def items_won(counts, stat):
     return [
         item["name"]
         for item in ITEMS.values()
-        if item["stat"] in adds_to(stat) and item["needed"] == count_of(counts, item["stat"]) == count_of(counts, stat)
+        for way, other in ((item, item.get("also")), (item.get("also"), item))
+        if way and way["stat"] in adds_to(stat) and way["needed"] == count_of(counts, way["stat"]) == count_of(counts, stat)
+        if not other or count_of(counts, other["stat"]) < other["needed"]  # Or they had it already.
     ]
 
 
@@ -301,7 +320,7 @@ def may_wield(counts, slot, item):
         title = TITLES.get(item) if type(item) is str else None
         return bool(title) and count_of(counts, title["stat"]) >= title["needed"]
     kind = ITEMS.get(item) if type(item) is str else None
-    return bool(kind) and kind["slot"] == slot and count_of(counts, kind["stat"]) >= kind["needed"]
+    return bool(kind) and kind["slot"] == slot and any(count_of(counts, way["stat"]) >= way["needed"] for way in (kind, kind.get("also")) if way)
 
 
 def bare():
