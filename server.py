@@ -112,7 +112,14 @@ async def unlock(client, app, message):
         raise GameError("Too many tries. Wait a moment.")
     what = await asyncio.to_thread(progress.code_unlocks, message.get("code"))
     token = None
-    if what:
+    if what == "reset":
+        if message.get("sure") is True:
+            token = progress.sign(progress.none())
+            if client.player:
+                client.player.skills = progress.none()
+                if not (client.lobby.arena and client.lobby.phase == "play"):  # Weapons are lent to everyone there.
+                    client.player.gear = progress.bare()
+    elif what:
         counts = client.player.skills if client.player else progress.read(message.get("progress"))
         progress.unlock(counts, what)
         token = progress.sign(counts)

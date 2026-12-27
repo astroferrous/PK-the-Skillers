@@ -1533,12 +1533,17 @@ select {
   font-size: 19px;
   line-height: 1.15;
 }
+#bounty,
 #weather {
   display: block;
   font-size: 17px;
   line-height: 1.15;
   color: #a9d6ee;
 }
+#bounty {
+  color: #ffd23f;
+}
+#bounty[hidden],
 #weather[hidden] {
   display: none;
 }
@@ -1724,6 +1729,10 @@ select {
   color: #fff;
   background: linear-gradient(#c0392b, #7d2219);
   border-color: #ff9a88 #4a120c #4a120c #ff9a88;
+}
+#actions #targets button.bounty {
+  color: #ffd23f;
+  box-shadow: 0 0 0 2px #ffd23f;
 }
 #repair {
   color: #fff;
@@ -2304,6 +2313,12 @@ select {
 #unlock-message {
   flex-basis: 100%;
   margin: 0;
+}
+#unlock-sure {
+  flex-basis: 100%;
+}
+#unlock-sure[hidden] {
+  display: none;
 }
 #unlock-message:empty {
   display: none;

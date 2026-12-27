@@ -53,6 +53,11 @@ function showGoal(state) {
   const text = goalText(state);
   if ($("next").textContent !== text) $("next").textContent = text;
   showWeather(state);
+  const { you, roster, settings } = state;
+  const prey = roster.find((r) => r.id === you.bounty);
+  $("bounty").hidden = !prey;
+  const reward = prey ? "Bounty: " + prey.name + " (next kill " + settings.bounty + "% sooner)" : "";
+  if ($("bounty").textContent !== reward) $("bounty").textContent = reward;
 }
 
 // ---------- The PKer's buttons ----------

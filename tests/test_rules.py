@@ -440,6 +440,10 @@ def check_no_secrets(lobby, viewer):
         assert {tuple(door) for door in state["teleblock"]["doors"]} <= sight
     if state["you"]["table"] is not None:
         assert any(apart(spot, viewer.tile) <= 1 for spot in lobby.map.tables)
+    if lobby.weather.flash and lobby.outside(viewer):
+        sight |= lobby.map.outdoors if lobby.settings["roofs"] else lobby.map.everything
+    assert all((x, y) in sight for x, y, *_ in state["tracks"])
+    assert state["you"]["bounty"] is None or viewer.imposter
     for shown in state["players"]:
         p = lobby.players[shown["id"]]
         assert p is viewer or (p.alive and p.tile in sight and set(shown["steps"]) <= sight)

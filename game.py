@@ -73,6 +73,7 @@ SETTINGS = {
     "imposterEnergy": {"label": "PKer energy", "default": 0, "choices": [0, 1]},
     "killReach": {"label": "Kill distance", "default": 1, "min": 1, "max": 3},
     "killWait": {"label": "Kill cooldown", "default": 24, "min": 6, "max": 60},
+    "bounty": {"label": "Bounty bonus", "default": 50, "min": 0, "max": 90},  # How many percent sooner they can kill again. 0 is no bounties
     "freezeTime": {"label": "Freeze time", "default": 9, "min": 0, "max": 30},  # 0 is no barrage at all
     "freezeWait": {"label": "Freeze cooldown", "default": 15, "min": 0, "max": 60},
     "freezeReach": {"label": "Freeze distance", "default": 5, "min": 1, "max": 10},
@@ -112,6 +113,7 @@ AWAY_IN_LOBBY = ticks(15)
 EMOTE_LENGTH = ticks(6)
 CAST_LENGTH = 3  # Ticks that casting ice barrage shows
 SPEC_LENGTH = 2  # Ticks that a special attack takes to act out
+TRACKS_LAST = ticks(9)  # How long footprints stay
 SPLASH_CHANCE = 0.2  # How often ice barrage misses
 BOTS_ALONE = ticks(12)  # Discussion time once only bots are left
 LAST_WORDS = 4  # Ticks a visitor stays once you have dealt with them
@@ -196,6 +198,10 @@ class GameMap:
             for x in range(b["left"], b["right"] + 1)
             if self.is_open(x, y)
         }
+        # What lightning lights up: everywhere without a roof, and above ground
+        self.outdoors = frozenset(
+            (x, y) for y in range(self.height) for x in range(self.width) if not (self.barrows and self.floor[y][x] in "tu") and not any(b["left"] <= x <= b["right"] and b["top"] <= y <= b["bottom"] for b in self.buildings)
+        )
         self.everything = frozenset((x, y) for y in range(self.height) for x in range(self.width))
         self.sight_from = lru_cache(maxsize=8192)(self._sight_from)  # Walls never move.
 
@@ -408,6 +414,7 @@ class Player:
     at_orb: bool = False  # Looking into the magic ball
     at_bank: bool = False  # Choosing their gear
     kill_wait: int = 0
+    bounty: int | None = None  # Whom a PKer is after, by id
     freeze_wait: int = 0  # Until they can cast ice barrage
     freeze_used: bool = False  # Once a round
     frozen: int = 0  # Ticks until they can move again
@@ -601,6 +608,7 @@ class Lobby:
         self.repaired = {}  # Who put it right, by place
         self.sabotage_wait = 0
         self.weather = Weather()
+        self.tracks = []  # Footprints in the rain: x, y, which way they went, and the tick
         self.teleblock = None  # The place that is shut
         self.teleblock_left = 0
         self.earned = {}  # Player's name: what they have unlocked, for when the game ends
@@ -730,6 +738,9 @@ class Lobby:
             self._to_lobby()
             return
         self.votes = {v: t for v, t in self.votes.items() if player.id not in (v, t)}
+        for p in self.players.values():
+            if p.bounty == player.id:
+                self._new_bounty(p)
         self._check_winner()
         if self.phase == "meeting":
             self._close_vote_if_done()
@@ -877,7 +888,7 @@ class Lobby:
             p.parts_done = Counter()
             p.stats = Counter()
             p.prayer, p.jad_hits = None, 0
-            p.clue = None
+            p.clue = p.bounty = None
         self.play_ticks = 0
         self.boss = None
         self.boss_kind = self.next_boss()
@@ -912,6 +923,7 @@ class Lobby:
         self.phase = "play"
         self.voting = False
         self.bodies = []
+        self.tracks = []
         self.casts = []
         self.votes = {}
         self.meeting = None
@@ -930,10 +942,18 @@ class Lobby:
         for p, seat in zip(self.players.values(), seats):
             p.seat = seat
             p.kill_wait = kill_wait
+            if p.bounty not in [q.id for q in self._living()]:
+                self._new_bounty(p)
             p.freeze_wait = ticks(self.settings["freezeWait"])
             p.freeze_used = False
             self._to_spawn(p)
             self._refresh(p)
+
+    def _new_bounty(self, player):
+        """Someone for a PKer to go after. Killing them makes the next cooldown shorter."""
+        prey = [p.id for p in self._living() if not p.imposter]
+        hunting = player.imposter and player.alive and self.settings["bounty"] and prey
+        player.bounty = random.choice(prey) if hunting else None
 
     def _refresh(self, player):
         """Full run energy, and running again if they only stopped for lack of it."""
@@ -1257,6 +1277,20 @@ class Lobby:
         if rare:
             self._achieve(player, rare)
 
+    def lit(self, player):
+        """What a flash of lightning shows someone, on top of what they can see. Only roofs hide anything."""
+        if not self.weather.flash or not self.outside(player):
+            return frozenset()
+        return self.map.outdoors if self.settings["roofs"] or self.map.barrows else self.map.everything
+
+    def _leave_tracks(self, player, start):
+        """Footprints, wherever the rain gets to. They don't say whose they are."""
+        if self.phase != "play" or self.weather.kind != "rain" or not self.weather.depth or not player.alive:
+            return
+        for (ax, ay), (bx, by) in zip([start, *player.steps], player.steps):
+            if (ax, ay) in self.map.outdoors:
+                self.tracks.append((ax, ay, bx - ax, by - ay, self.tick_count))
+
     def can_see(self, player, other):
         if other is player or self.phase in ("lobby", "over") or not player.alive:
             return True
@@ -1339,6 +1373,10 @@ class Lobby:
         if self.teleblock and self.teleblock == (self.hunt.crypt(victim) if self.hunt else self.map.room_at(*victim.tile)):
             self._achieve(player, "teleblocked")
         player.kill_wait = ticks(self.settings["killWait"])
+        if victim.id == player.bounty:
+            player.kill_wait = player.kill_wait * (100 - self.settings["bounty"]) // 100
+            self._new_bounty(player)
+            player.inbox.append({"name": None, "text": f"You claim the bounty on {victim.name}! You can kill again sooner.", "ghost": False})
         self._check_winner()
 
     def _from_behind(self, player, victim):
@@ -2052,9 +2090,11 @@ class Lobby:
             self.specs = [spec for spec in self.specs if self.tick_count - spec.at < SPEC_LENGTH]
             self.arena.chase()
         dances = self._dances()
+        self.tracks = [track for track in self.tracks if self.tick_count - track[4] < TRACKS_LAST]
         for player in self.players.values():
             before = player.tile
             self._move(player, dances.get(player.id))
+            self._leave_tracks(player, before)
             if player.visitor:
                 if player.steps:  # They keep one step behind you.
                     player.visitor_tile = tuple(player.steps[-2]) if len(player.steps) > 1 else before
@@ -2206,7 +2246,7 @@ class Lobby:
         """
         playing = self.phase not in ("lobby", "over")
         sees_all = not playing or not player.alive or self.arena is not None
-        sight = None if sees_all else self.sight(player)
+        sight = None if sees_all else self.sight(player) | self.lit(player)
         # Where people were when a meeting was called would give things away.
         closed = self.phase in ("meeting", "result")
 
@@ -2261,7 +2301,7 @@ class Lobby:
                     "swung": p.swung == self.tick_count and (self.boss or self.crypts or self.arena) is not None,
                 }
                 for p in self.players.values()
-                if p is player or (self.can_see(player, p) and not closed)
+                if p is player or ((self.can_see(player, p) or (p.alive and not sees_all and p.tile in sight)) and not closed)
             ],
             "bodies": [
                 {"id": b.id, "name": b.name, "x": b.x, "y": b.y, "boss": b.boss}
@@ -2285,6 +2325,7 @@ class Lobby:
             "race": self.crypts.view(player, sight) if self.crypts else None,
             "arena": self.arena.view(player) if self.arena else None,
             "weather": self.weather.view() if self.phase == "play" and self.outside(player) else None,
+            "tracks": sorted([x, y, dx, dy, self.tick_count - at] for x, y, dx, dy, at in self.tracks if not closed and (sees_all or (x, y) in sight)),
             "sabotage": {
                 "kind": self.sabotage,
                 "seconds": None if self.sabotage_left is None else seconds(self.sabotage_left),
@@ -2312,6 +2353,7 @@ class Lobby:
                 "imposter": player.imposter if playing else None,
                 "killWait": seconds(player.kill_wait) if player.imposter else 0,
                 "targets": [{"id": p.id, "name": p.name} for p in targets],
+                "bounty": player.bounty if player.imposter and player.alive and playing else None,
                 "barrage": {
                     "used": player.freeze_used,
                     "seconds": seconds(player.freeze_wait),

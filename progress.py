@@ -65,6 +65,8 @@ MEGAS_CODE = ("1c38a7ac9cec964337bee913944c66c8", "bece49d3a86b53a841b26679fa4eb
 AXE_CODE = ("fd6d108ebc1ac9aaf4534a2f4252d467", "8db5f98ace7bc6a82127b3046994b8b393f52b483555bd3eedf93d96022cae50")
 # And for the one that unlocks the Achievement Cape
 CAPES_CODE = ("1a651340c26fd1f999bac2d6d5b28861", "ee98b94a11be3f2a3c062b6fc7d3a048779f56655acae93861b709956820b7be")
+# And for the one that empties the Collection Log of whoever enters it, once they are sure
+RESET_CODE = ("bd3bc7ef8a4b6a35e9df081cf9d43f96", "5119e2d8dd4d0814dae424587304063dd5c392811e02ca5162472072a726aafe")
 FIRE_CAPE = MAX_CAPE + 1
 ACHIEVEMENT_CAPE = FIRE_CAPE + 1
 QUEST_CAPE = FIRE_CAPE + 2
@@ -128,12 +130,15 @@ def achieve(counts, stat):
 def code_unlocks(code):
     """What a code unlocks: "everything", "claws", "megas", "greataxe", "diaries" or None.
 
+    Or "reset", which does the opposite.
+
+
     Slow on purpose, against guessing, so call it from another thread.
     """
     if not isinstance(code, str) or len(code) > 50:
         return None
     typed = " ".join(code.lower().split()).encode("utf-8", "replace")
-    for what, secret in (("everything", ADMIN_CODE), ("claws", CLAWS_CODE), ("megas", MEGAS_CODE), ("greataxe", AXE_CODE), ("diaries", CAPES_CODE)):
+    for what, secret in (("everything", ADMIN_CODE), ("claws", CLAWS_CODE), ("megas", MEGAS_CODE), ("greataxe", AXE_CODE), ("diaries", CAPES_CODE), ("reset", RESET_CODE)):
         salt, expected = map(bytes.fromhex, secret)
         if hmac.compare_digest(hashlib.scrypt(typed, salt=salt, n=2**14, r=8, p=1, dklen=32), expected):
             return what

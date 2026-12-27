@@ -319,7 +319,17 @@ const hasCape = (cape) => capeProgress(cape)[0] >= capeProgress(cape)[1];
 // menu it takes a connection of its own.
 $("unlock-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const request = { type: "unlock", code: $("unlock-code").value, progress: saved("collectionLog") };
+  tryCode(false);
+});
+$("unlock-yes").addEventListener("click", () => tryCode(true));
+$("unlock-no").addEventListener("click", () => {
+  $("unlock-sure").hidden = true;
+  $("unlock-message").textContent = "";
+});
+$("unlock-code").addEventListener("input", () => ($("unlock-sure").hidden = true));
+function tryCode(sure) {
+  const request = { type: "unlock", code: $("unlock-code").value, progress: saved("collectionLog"), sure };
+  $("unlock-sure").hidden = true;
   if (!request.code.trim()) return;
   $("unlock-message").textContent = "Checking...";
   if (game) {
@@ -340,8 +350,18 @@ $("unlock-form").addEventListener("submit", (event) => {
   ws.addEventListener("close", () => {
     if (!answered) $("unlock-message").textContent = "Could not reach the server.";
   });
-});
+}
 function unlocked({ progress: token, what }) {
+  if (what === "reset") {
+    $("unlock-sure").hidden = Boolean(token);
+    $("unlock-message").textContent = token ? "" : "Are you sure?";
+    if (!token) return;
+    keepProgress(token, true);
+    if (!game) save("gear", { weapon: null, shield: null, hat: null, cape: 0 });
+    listSkills();
+    $("unlock-code").value = "";
+    return;
+  }
   if (token) {
     keepProgress(token);
     listSkills();
@@ -360,6 +380,7 @@ function unlocked({ progress: token, what }) {
 async function showSkills() {
   if (!Object.keys(items).length) await fetch("log").then((reply) => reply.json()).then(learnLog).catch(() => null); // Not told yet, on the menu
   $("unlock-code").value = "";
+  $("unlock-sure").hidden = true;
   $("unlock-message").textContent = "";
   $("skills-help").textContent = progressKept
     ? "Finish " + tasksForCape + " tasks of a skill to earn its cape. Practising in the lobby doesn't count. Put on what you have at the bank. Your log is saved in this browser."
@@ -831,6 +852,7 @@ function receive(state) {
     visitors.set(id, { kind: v.kind, start: now, route: near ? [[from.x, from.y], [v.x, v.y]] : [[v.x, v.y]] });
   }
   game.visitors = visitors;
+  if (state.weather?.flash && !before.weather?.flash) game.flashAt = performance.now();
   game.state = state;
   game.you = state.you;
   if (["meeting", "result"].includes(state.phase) && !$("emotes").hidden) showEmotes(false);
@@ -1123,6 +1145,7 @@ function settingText(name, value) {
   if (name === "imposters") return value ? String(value) : "Auto";
   if (["vision", "imposterVision", "killReach", "freezeReach"].includes(name)) return value + (value === 1 ? " tile" : " tiles");
   if ((name === "freezeTime" || name === "boss") && !value) return "Off";
+  if (name === "bounty") return value ? value + "%" : "Off";
   if (name === "clueSteps") return value + (value === 1 ? " step" : " steps");
   return value ? value + "s" : "None";
 }
@@ -1912,15 +1935,17 @@ function showTask({ you: { task } }) {
 }
 
 // Who a PKer has picked, or the nearest if they have not or that one got away
-const killTarget = ({ targets }) => targets.find(({ id }) => id === game.victim) ?? targets[0];
+// Your bounty comes first, unless you have picked someone else.
+const firstOf = (all) => all?.find(({ id }) => id === game.victim) ?? all?.find(({ id }) => id === game.you.bounty) ?? all?.[0];
+const killTarget = ({ targets }) => firstOf(targets);
 // The same for ice barrage, which reaches further
-const freezeTarget = ({ barrage }) => barrage?.targets.find(({ id }) => id === game.victim) ?? barrage?.targets[0];
+const freezeTarget = ({ barrage }) => firstOf(barrage?.targets);
 // Everyone they could go for: those in reach, then those ice barrage can still hit
 function anyTargets({ targets, barrage }) {
   const far = barrage && !barrage.used && game.state.phase === "play" ? barrage.targets : [];
   return [...targets, ...far.filter(({ id }) => !targets.some((t) => t.id === id))];
 }
-const pickedTarget = (you) => anyTargets(you).find(({ id }) => id === game.victim) ?? anyTargets(you)[0];
+const pickedTarget = (you) => firstOf(anyTargets(you));
 // With more than one, such as when they stand on the same tile, the PKer picks.
 // They can do that while the kill cools down.
 function showTargets(you) {
@@ -1934,12 +1959,13 @@ function showTargets(you) {
   const picked = pickedTarget(you).id;
   // By name, so that they stay put as people move
   const names = [...all].sort((a, b) => a.name.localeCompare(b.name));
-  when("targets", [names, picked], () => {
+  when("targets", [names, picked, you.bounty], () => {
     $("targets").replaceChildren(
       ...names.map(({ id, name }) => {
         const button = document.createElement("button");
         button.type = "button";
         button.setAttribute("aria-pressed", String(id === picked));
+        button.classList.toggle("bounty", id === you.bounty);
         const face = newCanvas(32, 24);
         drawPerson(face.getContext("2d"), spriteOf(game.state.roster.find((r) => r.id === id).outfit), 0, 0);
         const text = document.createElement("span");
@@ -2946,7 +2972,9 @@ function draw(now) {
 
   // Nobody is a ghost before they have finished dying, where that can be seen.
   const dies = ({ id, ghost }) => ghost && (game.state.arena || holding()) && now - (game.deaths.get(id) ?? -Infinity) < DEATH_LENGTH * 1000;
-  const people = [...game.players.values()].map((player) => ({ player, ...position(player, now) }));
+  // Lightning shows everyone for half a second, however late the next tick is.
+  const gone = game.state.weather?.flash && !flashing(real) ? ({ x, y }) => !inSight(Math.round(x), Math.round(y)) : () => false;
+  const people = [...game.players.values()].map((player) => ({ player, ...position(player, now) })).filter((p) => p.player.id === game.id || !gone(p));
   const me = people.find((p) => p.player.id === game.id);
 
   // Even zoom keeps the pixels square: about 15 tiles down the screen's
@@ -3013,6 +3041,8 @@ function draw(now) {
     if (!foeUnder) c.fillRect(sx((Math.floor(x) - wide) * TILE), sy((Math.floor(y) - wide) * TILE), (1 + 2 * wide + (pointed?.more ?? 0)) * TILE * scale, (1 + 2 * wide) * TILE * scale);
   }
 
+  drawTracks(c, game.state.tracks, { sx, sy, scale });
+
   if (game.aim && now - game.aim.at > 1500) game.aim = null;
   const goal = game.aim ? [game.aim.x, game.aim.y] : game.you.goal;
   if (goal) {
@@ -3059,7 +3089,7 @@ function draw(now) {
     ...(game.state.race?.you?.doors ?? []).map(([x, y]) => ({ x, y, locked: true })),
     ...(game.state.race?.you?.puzzles ?? []).map(([x, y]) => ({ x, y, locked: true, puzzle: true })),
     ...[...(game.race?.foes.values() ?? [])].map((foe) => ({ ...position(foe, now), foe })),
-    ...game.state.bodies.map(({ id, x, y }) => {
+    ...game.state.bodies.filter((body) => !gone(body)).map(({ id, x, y }) => {
       const age = (now - game.deaths.get(id)) / 1000;
       const outfit = age < DEATH_LENGTH && !still && game.state.roster.find((r) => r.id === id)?.outfit;
       const dying = (outfit || outfit === 0) && { sprite: spriteOf(outfit, age < 0 ? game.players.get(id)?.dir : undefined), age };
@@ -3267,7 +3297,7 @@ function draw(now) {
 
   // Darken every tile you cannot see. The server never sends who is there.
   const { sight } = game.state;
-  if (sight) {
+  if (sight && !flashing(real)) {
     const self = game.state.players.find((p) => p.id === game.id);
     const reach = (sight.length - 1) / 2;
     c.fillStyle = unseenColor(weather);
@@ -3292,6 +3322,8 @@ function draw(now) {
       }
     }
   }
+
+  if (weather && !still) drawFlash(c, width, height, real);
 
   // Names go on last so nothing covers them.
   c.font = Math.round(18 * ratio) + "px RS, sans-serif";
@@ -3362,6 +3394,7 @@ function draw(now) {
   mini.save();
   mini.translate(-miniLeft * small, -miniTop * small);
   drawMarks(mini, small, 1, { marked, broken, me, now, still });
+  if (flashing(real)) markPeople(mini, small, 1);
   mini.restore();
   if (!$("world").hidden) {
     const tile = sizeWorld() * ratio;
@@ -3375,6 +3408,7 @@ function draw(now) {
     const shows = worldArea();
     w.translate(-shows.left * tile, -shows.top * tile);
     drawMarks(w, tile, Math.max(1, Math.min(tile, 30 * ratio) / 14), { marked: plain ? [] : marked, broken, pools: plain ? [] : game.pools, me: worldSpot(me), now, still, big: 2 });
+    if (flashing(real)) markPeople(w, tile, 2);
     w.restore();
     w.drawImage(game.world.names, 0, 0);
   }

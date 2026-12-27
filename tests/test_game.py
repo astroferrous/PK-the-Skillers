@@ -380,3 +380,37 @@ def test_the_quest_cape_takes_every_weapon_that_needs_no_code():
             won += progress.achieve(counts, stat)
     assert progress.may_wear(counts, progress.QUEST_CAPE) and won[-1] == "Quest Cape"
     assert "Quest Cape" not in progress.achieve(counts, "kills")  # Only told once
+
+
+def test_one_code_empties_your_own_log_once_you_are_sure(monkeypatch):
+    salt = "33" * 16
+    monkeypatch.setattr(progress, "RESET_CODE", (salt, hashlib.scrypt(b"two words", salt=bytes.fromhex(salt), n=2**14, r=8, p=1, dklen=32).hex()))
+
+    async def play():
+        async with TestClient(TestServer(make_app())) as client:
+            ws = await client.ws_connect("/play")
+            full = progress.none()
+            progress.unlock_all(full)
+            ask = {"type": "unlock", "code": "Two words", "progress": progress.sign(full)}
+            for sure in (None, False, "yes", 1):
+                await ws.send_json({**ask, "sure": sure})
+                answer = await next_of(ws, "unlocked")
+                assert answer["what"] == "reset" and answer["progress"] is None
+            await ws.send_json({**ask, "sure": True})
+            assert progress.read((await next_of(ws, "unlocked"))["progress"]) == progress.none()
+            # In a lobby, it is theirs and nobody else's.
+            await ws.send_json({"type": "create", "name": "Host"})
+            code = (await next_of(ws, "welcome"))["code"]
+            other = await client.ws_connect("/play")
+            await other.send_json({"type": "join", "name": "Guest", "code": code})
+            await next_of(other, "welcome")
+            host, guest = client.server.app[server.LOBBIES].by_code[code].players.values()
+            for p in (host, guest):
+                progress.unlock_all(p.skills)
+                p.gear = {**progress.bare(), "weapon": "whip"}
+            await other.send_json({**ask, "sure": True})
+            await next_of(other, "unlocked")
+            assert guest.skills == progress.none() and guest.gear == progress.bare()
+            assert progress.may_wear(host.skills, progress.MAX_CAPE) and host.gear["weapon"] == "whip"
+
+    asyncio.run(play())

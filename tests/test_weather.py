@@ -126,8 +126,66 @@ def test_it_can_last_all_round_with_another_after_a_meeting():
             lobby.tick()
             assert lobby.weather.kind == kind
         assert lobby.weather.depth == KINDS[kind]
-        assert lobby.state_for(players[1])["weather"] == {"kind": kind, "depth": 1, "seconds": None}
+        assert lobby.state_for(players[1])["weather"] == {"kind": kind, "depth": 1, "seconds": None, "flash": lobby.weather.flash}
         lobby._call_meeting("x")
         assert lobby.weather.kind is None
         lobby._resume()
     assert all(a != b for a, b in zip(seen, seen[1:]))
+
+
+def test_lightning_shows_everything_without_a_roof_for_one_tick():
+    lobby, (_, a, b, c, *_) = in_weather("rain", boss=0)
+    lobby.weather.strike = 99
+    a.x, a.y = next(iter(lobby.map.outdoors & set(lobby.map._anywhere())))
+    far = [t for t in lobby.map._anywhere() if abs(t[0] - a.x) + abs(t[1] - a.y) > 25]
+    b.x, b.y = next(t for t in far if t in lobby.map.outdoors)
+    c.x, c.y = next(t for t in far if t in lobby.map.inside)
+    ids = lambda: {p["id"] for p in lobby.state_for(a)["players"]}
+    lobby.tick()
+    assert not {b.id, c.id} & ids()
+    lobby.weather.strike = 1
+    lobby.tick()
+    assert lobby.state_for(a)["weather"]["flash"] and b.id in ids() and c.id not in ids()
+    assert b.tile not in lobby.sight(a)  # Only to look at. Nothing reaches any further.
+    lobby.settings["roofs"] = 0
+    assert c.id in ids()
+    lobby.tick()
+    assert not lobby.state_for(a)["weather"]["flash"] and not {b.id, c.id} & ids()
+
+
+def test_only_rain_has_lightning_and_not_too_often():
+    random.seed(1)
+    sky, last = Weather(), None
+    for kind in KINDS:
+        sky.begin(kind, all_round=True)
+        flashes = [n for n in range(2000) if sky.tick(True) is None and sky.flash]
+        assert bool(flashes) == (kind == "rain")
+        assert all(b - a >= weather.STRIKES[0] for a, b in zip(flashes, flashes[1:]))
+
+
+def test_footprints_in_the_rain_are_nobodys_and_fade():
+    lobby, (_, a, b, *_) = in_weather("rain", boss=0)
+    lobby.weather.strike = 99
+    here, there = next((t, (t[0] + 1, t[1])) for t in sorted(lobby.map.outdoors) if all((t[0] + n, t[1]) in lobby.map.outdoors and lobby.map.is_open(t[0] + n, t[1]) for n in range(3)))
+    a.x, a.y = b.x, b.y = here
+    a.running = False
+    lobby.walk(a, *there)
+    lobby.tick()
+    assert lobby.state_for(b)["tracks"] == [[*here, 1, 0, 0]]
+    b.alive = False  # Ghosts leave none.
+    lobby.walk(b, *there)
+    for n in range(1, 15):
+        lobby.tick()
+        assert lobby.state_for(a)["tracks"] == [[*here, 1, 0, n]]
+    lobby.tick()
+    assert lobby.state_for(a)["tracks"] == []
+
+
+def test_no_footprints_indoors_or_when_it_is_dry():
+    for kind, inside in (("rain", True), ("fog", False)):
+        lobby, (_, a, *_) = in_weather(kind, boss=0)
+        spots = set(lobby.map.inside) if inside else lobby.map.outdoors
+        a.x, a.y = next(t for t in sorted(spots) if lobby.map.is_open(*t) and (t[0] + 1, t[1]) in spots and lobby.map.is_open(t[0] + 1, t[1]))
+        lobby.walk(a, a.x + 1, a.y)
+        lobby.tick()
+        assert a.steps and lobby.tracks == []

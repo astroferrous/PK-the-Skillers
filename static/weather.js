@@ -146,3 +146,56 @@ function drawWeather(c, { kind, depth }, { sx, sy, scale, width, height, me, now
   }
   c.restore();
 }
+
+// ---------- Footprints and lightning ----------
+
+// Each is where someone stepped off a tile, and which way: [x, y, dx, dy, age in ticks]
+const TRACKS_LAST = 15;
+function drawTracks(c, tracks, { sx, sy, scale }) {
+  const px = scale / 2;
+  for (const [x, y, dx, dy, age] of tracks) {
+    if (!age) continue; // They are still on their way across it.
+    const [cx, cy] = [(x + 0.5) * TILE, (y + 0.5) * TILE + 3];
+    const long = Math.hypot(dx, dy);
+    const [ax, ay] = [dx / long, dy / long];
+    c.globalAlpha = 0.85 * Math.min(1, (TRACKS_LAST - age) / 6);
+    for (const [along, side] of [[-4, -2.4], [3.5, 2.4]]) {
+      const [fx, fy] = [sx(cx + ax * along - ay * side), sy(cy + ay * along + ax * side)];
+      for (const [color, grow] of [["#7d5f3c", px], ["#1f130a", 0]]) {
+        c.fillStyle = color;
+        // A sole and a heel behind it
+        for (const [back, size] of [[0, 4], [3.4, 3]]) {
+          const half = (size / 2) * px + grow;
+          c.fillRect(Math.round(fx - ax * back * px * 1.4 - half), Math.round(fy - ay * back * px * 1.4 - half), Math.round(half * 2), Math.round(half * 2));
+        }
+      }
+    }
+  }
+  c.globalAlpha = 1;
+}
+
+const FLASH_LENGTH = 500;
+const flashing = (now) => now - (game.flashAt ?? -Infinity) < FLASH_LENGTH;
+function inSight(x, y) {
+  const { sight, players } = game.state;
+  if (!sight) return true;
+  const me = players.find((p) => p.id === game.id);
+  const reach = (sight.length - 1) / 2;
+  return sight[y - me.y + reach]?.[x - me.x + reach] === "1";
+}
+// One soft flash that only fades, as flicker is bad for some people
+function drawFlash(c, width, height, now) {
+  if (!flashing(now)) return;
+  c.fillStyle = "rgba(226,236,255," + 0.45 * (1 - (now - game.flashAt) / FLASH_LENGTH) ** 2 + ")";
+  c.fillRect(0, 0, width, height);
+}
+// Everyone it shows, on the maps
+function markPeople(c, tile, unit) {
+  for (const { id, x, y } of game.state.players) {
+    if (id === game.id) continue;
+    for (const [color, size] of [["#000", 8], ["#fff", 5]]) {
+      c.fillStyle = color;
+      c.fillRect(Math.round((x + 0.5) * tile - (size / 2) * unit), Math.round((y + 0.5) * tile - (size / 2) * unit), size * unit, size * unit);
+    }
+  }
+}

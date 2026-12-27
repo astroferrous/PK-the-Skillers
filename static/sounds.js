@@ -479,6 +479,11 @@ const SOUNDS = {
     noise("lowpass", 900, 120, 0, 0.5, 0.8, 0.01);
     noise("lowpass", 260, 60, 0.15, 2.2, 0.9, 0.15);
   },
+  strike({ noise }) {
+    noise("highpass", 1800, 700, 0, 0.18, 0.3, 0.005); // The crack, and then the roll of it
+    noise("lowpass", 1400, 90, 0.1, 1.1, 0.9, 0.01);
+    noise("lowpass", 240, 60, 0.5, 2.6, 0.8, 0.3);
+  },
   owl({ tone }) {
     for (const [at, long] of [[0, 0.22], [0.34, 0.14], [0.54, 0.5]]) tone("sine", 410, 370, at, long, 0.2, 0.05);
   },
@@ -757,6 +762,7 @@ function soundsFor(before, state, id) {
   else if (you.clue && !was.clue) heard.push("scroll");
   if (phase === before.phase && you.atPool && you.energy > was.energy + 5 && !was.visitor) heard.push("pool");
   if (state.weather && !before.weather && phase === before.phase && !state.sabotage) heard.push(WEATHER[state.weather.kind].comes);
+  if (state.weather?.flash && !before.weather?.flash) heard.push("strike");
   if (state.teleblock && !before.teleblock) from("teleblock", "teleblock", state.teleblock.doors);
   if (you.visitor && !was.visitor) heard.push("visitor");
   else if (you.visitor && you.visitor.won !== was.visitor.won) heard.push(you.visitor.won ? "done" : "wrong");

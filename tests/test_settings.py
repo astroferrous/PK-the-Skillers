@@ -76,7 +76,7 @@ def test_numbers_can_be_anything_within_their_limits():
             assert all(abs(ticks(s) * TICK_SECONDS - s) <= TICK_SECONDS / 2 + 1e-9 for s in range(least, most + 1))
     assert {name: most for name, (_, most) in limits.items()} == {
         "imposters": 3, "vision": 11, "imposterVision": 11, "killReach": 3,
-        "clueSteps": 8, "killWait": 60, "freezeTime": 30, "freezeWait": 60, "freezeReach": 10,
+        "clueSteps": 8, "bounty": 90, "killWait": 60, "freezeTime": 30, "freezeWait": 60, "freezeReach": 10,
         "boss": 300, "bellWait": 120, "discussion": 120, "voting": 180, "health": 1000, "sharks": 28, "heal": 200,
     }  # fmt: skip
 
@@ -674,3 +674,38 @@ def test_gear_goes_on_at_the_bank_before_a_game():
 def test_the_page_has_art_for_everything_to_wield():
     art = (Path(__file__).parents[1] / "static" / "gear.js").read_text(encoding="utf-8")
     assert set(re.findall(r"^  (\w+): \{", art, re.M)) == set(progress.ITEMS)
+
+
+def test_a_bounty_shortens_the_next_cooldown_and_only_its_pker_knows():
+    lobby, (imp, *skillers) = started(6)
+    lobby._resume()
+    prey = next(p for p in skillers if p.id == imp.bounty)
+    other = next(p for p in skillers if p is not prey)
+    assert lobby.state_for(imp)["you"]["bounty"] == prey.id
+    assert all(lobby.state_for(p)["you"]["bounty"] is None for p in skillers)
+    imp.x, imp.y = other.x, other.y
+    imp.kill_wait = 0
+    lobby.kill(imp, other.id)
+    assert imp.kill_wait == ticks(lobby.settings["killWait"]) and imp.bounty == prey.id
+    imp.x, imp.y = prey.x, prey.y
+    imp.kill_wait = 0
+    lobby.settings["bounty"] = 75
+    lobby.kill(imp, prey.id)
+    assert imp.kill_wait == ticks(lobby.settings["killWait"]) // 4
+    assert lobby.players[imp.bounty].alive and imp.bounty != prey.id
+
+
+def test_a_bounty_moves_on_if_they_leave_or_are_dead_by_the_next_round():
+    lobby, (imp, *_) = started(7)
+    lobby._resume()
+    first = imp.bounty
+    lobby.leave(lobby.players[first])
+    assert imp.bounty not in (None, first)
+    second = lobby.players[imp.bounty]
+    second.alive = False
+    lobby._resume()
+    assert lobby.players[imp.bounty].alive and not lobby.players[imp.bounty].imposter
+    lobby.settings["bounty"] = 0
+    imp.bounty = None
+    lobby._resume()
+    assert imp.bounty is None

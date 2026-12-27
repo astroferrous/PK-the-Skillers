@@ -89,6 +89,7 @@
         <input id="unlock-code" type="password" maxlength="50" autocomplete="off" />
         <button type="submit">Unlock</button>
         <p id="unlock-message" role="status"></p>
+        <div id="unlock-sure" hidden><button id="unlock-yes" type="button">Yes</button> <button id="unlock-no" type="button">No</button></div>
       </form>
       <button id="skills-close" type="button">Close</button>
     </dialog>
@@ -202,6 +203,7 @@
       <section id="goal" class="hud" aria-label="Your goal" hidden>
         <b id="role"></b>
         <span id="next"></span>
+        <small id="bounty" hidden></small>
         <small id="weather" hidden></small>
       </section>
       <div id="boss" class="hud" hidden>

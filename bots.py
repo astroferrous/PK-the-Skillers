@@ -351,7 +351,8 @@ class Bot(Delver):
             if target:
                 watching = len(victims) - 1
                 if random.random() < bold * (0.18 if watching == 0 or wins else 0.015 if watching == 1 else 0.001):
-                    lobby.kill(me)
+                    prize = any(p.id == me.bounty for p in lobby.kill_targets(me))
+                    lobby.kill(me, me.bounty if prize else None)
                     if lobby.phase == "play":
                         self.get_away()
                     return
