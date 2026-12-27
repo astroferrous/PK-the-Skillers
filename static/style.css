@@ -1533,6 +1533,15 @@ select {
   font-size: 19px;
   line-height: 1.15;
 }
+#weather {
+  display: block;
+  font-size: 17px;
+  line-height: 1.15;
+  color: #a9d6ee;
+}
+#weather[hidden] {
+  display: none;
+}
 /* In the middle, right above the name of the place, and as wide as fits
    between the panels at the bottom. */
 #actions {

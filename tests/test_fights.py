@@ -38,7 +38,7 @@ def test_a_special_weapon_hits_no_harder_in_a_real_fight(weapon):
     a.gear = {"weapon": weapon, "shield": None, "cape": 0}
     here = lobby.map.barrows["brothers"]["Torag"]
     blows, gaps, last = [], set(), None
-    for _ in range(12):
+    for _ in range(40):  # Enough to see the hardest blow there is
         a.x, a.y = here["land"]
         lobby.race.wake(a, "Torag", (a.x + 1, a.y))
         runner = lobby.race.runners[a.id]

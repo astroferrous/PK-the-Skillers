@@ -467,6 +467,27 @@ const SOUNDS = {
     tone("sine", 1200, 240, 0.16, 0.5, 0.16);
     noise("bandpass", 3000, 600, 0.12, 0.4, 0.12, 0.05);
   },
+  // The weather, as it comes, and then while it is here
+  fogRolls({ tone, noise }) {
+    for (const at of [0, 1.3]) {
+      tone("sawtooth", 98, 92, at, 1, 0.07, 0.2); // A horn, far away
+      tone("sine", 196, 184, at, 1, 0.12, 0.2);
+    }
+    noise("lowpass", 300, 500, 0, 2.4, 0.2, 0.8);
+  },
+  thunder({ noise }) {
+    noise("lowpass", 900, 120, 0, 0.5, 0.8, 0.01);
+    noise("lowpass", 260, 60, 0.15, 2.2, 0.9, 0.15);
+  },
+  owl({ tone }) {
+    for (const [at, long] of [[0, 0.22], [0.34, 0.14], [0.54, 0.5]]) tone("sine", 410, 370, at, long, 0.2, 0.05);
+  },
+  rain: ({ noise }) => noise("bandpass", 2800, 2600, 0, 2.2, 0.16, 0.7),
+  rainOnRoof: ({ noise }) => noise("lowpass", 520, 480, 0, 2.2, 0.22, 0.7),
+  wind: ({ noise }) => noise("bandpass", 260 + Math.random() * 120, 420, 0, 3, 0.22, 1.2),
+  crickets({ tone }) {
+    for (let i = 0; i < 6; i++) tone("sine", 4300, 4200, i * 0.07 + (i > 2 ? 0.3 : 0), 0.05, 0.03);
+  },
   alarm: ({ tone }) => tune(tone, "square", [620, 465], 0.18, 0.05),
   safe: ({ tone }) => tune(tone, "sine", [440, 554, 659], 0.12, 0.2),
   // Scenes, timed to match the drawings
@@ -735,6 +756,7 @@ function soundsFor(before, state, id) {
   if (phase === "play" && was.clue && (you.clue ? you.clue.step > was.clue.step : phase === before.phase)) heard.push(you.clue ? "done" : "casket");
   else if (you.clue && !was.clue) heard.push("scroll");
   if (phase === before.phase && you.atPool && you.energy > was.energy + 5 && !was.visitor) heard.push("pool");
+  if (state.weather && !before.weather && phase === before.phase && !state.sabotage) heard.push(WEATHER[state.weather.kind].comes);
   if (state.teleblock && !before.teleblock) from("teleblock", "teleblock", state.teleblock.doors);
   if (you.visitor && !was.visitor) heard.push("visitor");
   else if (you.visitor && you.visitor.won !== was.visitor.won) heard.push(you.visitor.won ? "done" : "wrong");
@@ -757,10 +779,17 @@ function playSounds(before, state) {
       setTimeout(() => sound.play(name, volume), 300 * i);
     });
   if (me) walk(me, state.you.alive ? 1 : 0.4);
+  const { weather } = state;
+  if (weather && me) {
+    const indoors = game.buildings.some((b) => within(b, me.x, me.y));
+    const { stays, inside = stays, every } = WEATHER[weather.kind];
+    if (state.tick % every === 0) sound.play(indoors ? inside : stays, weather.depth * (indoors ? 0.5 : 0.9));
+  }
+  const muffled = weather?.kind === "rain" ? 1 - 0.7 * weather.depth : 1; // It drowns them out.
   // The nearest few of everyone else you can see, and quieter than your own
   state.players
     .filter((p) => p !== me && !p.ghost && p.steps.length)
-    .map((p) => [p, 0.6 * nearness("step", [p.x, p.y], me)])
+    .map((p) => [p, 0.6 * muffled * nearness("step", [p.x, p.y], me)])
     .filter(([, volume]) => volume > 0)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4)

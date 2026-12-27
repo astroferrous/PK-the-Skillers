@@ -675,6 +675,7 @@ function readMap({ map, buildings, doors }) {
     width: map.floor[0].length,
     height: map.floor.length,
     area: null, // The part of it you are in, from partOf
+    lights: null, // What glows at night, found the first time it falls
     ground: drawGround(map),
     minimap: drawMinimap(map, MINI),
     world: null, // The world map's picture, drawn when it is opened
@@ -1113,7 +1114,7 @@ function settingText(name, value) {
   if (name === "map") return ["Town", "Wilderness", "Barrows", "Prifddinas", "PvP Arena"][value];
   if (name === "firstBoss") return ["KBD", "Jad", "Zulrah", "Hunllef"][value]; // Then the others, in this order
   if (["health", "sharks", "heal"].includes(name)) return String(value);
-  if (name === "roofs") return value ? "On" : "Off";
+  if (name === "roofs" || name === "weather") return value ? "On" : "Off";
   if (name === "energy" || name === "imposterEnergy") return value ? "Infinite" : "Normal";
   if (name === "imposters") return value ? String(value) : "Auto";
   if (["vision", "imposterVision", "killReach", "freezeReach"].includes(name)) return value + (value === 1 ? " tile" : " tiles");
@@ -3234,6 +3235,9 @@ function draw(now) {
     for (const edge of [a, a + w - scale]) c.fillRect(edge, b, scale, h);
   }
 
+  const { weather } = game.state;
+  if (weather) drawWeather(c, weather, { sx, sy, scale, width, height, me, now: still ? 0 : now });
+
   // Yellow arrows over the places you still have tasks, and red ones over
   // whatever needs putting right.
   const left = activitiesLeft();
@@ -3259,7 +3263,7 @@ function draw(now) {
   if (sight) {
     const self = game.state.players.find((p) => p.id === game.id);
     const reach = (sight.length - 1) / 2;
-    c.fillStyle = "#0a0806b8";
+    c.fillStyle = unseenColor(weather);
     const firstX = Math.floor(camera.x / TILE);
     const firstY = Math.floor(camera.y / TILE);
     const seen = (x, y) => sight[y - self.y + reach]?.[x - self.x + reach] === "1";

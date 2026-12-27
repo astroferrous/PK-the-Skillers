@@ -39,6 +39,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of. Two people who follow each other dance round and round, as in the real thing.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
 - Buildings have roofs, and the one you are in loses its roof. The host can turn roofs off for the whole lobby, which makes it easier for everyone. The front wall and doorways always stay in view.
+- Weather: fog, rain and nightfall come and go, one at a time. Each lasts about 40 seconds and shortens everyone's vision, whatever their role: fog by 4 tiles, night by 3 and rain by 2, but never to less than 3. You still see all of the building you are in. Rain drowns out other people's footsteps too. A meeting clears the sky, and there is none underground, in the Barrows race or in the arena. The times are in `weather.py`.
 - The host picks the map: the town, the Wilderness around Ferox Enclave, the elven city of Prifddinas, or the Barrows, which has two games of its own (see below). The choice is at the top of the screen in the lobby.
 - The table in the map room, on the corner of the bank (the watch room in the Wilderness, the Grand Library in Prifddinas), tells how many people are in each room (T). It cannot tell who they are, and counts bodies too.
 - Every player gets a different task list: one simple task, such as picking a lock in the market, and two in two parts, such as building a raft and then sailing it. The parts go in order. There is an activity for each of the 24 skills, each in a place of its own, and six or more players cover them all between them. The yellow arrows show where to go next (E). So do the blue exclamation points on the minimap. Walking away or a meeting cancels the task.
@@ -127,6 +128,7 @@ Roles, kills, ice barrage, bodies, meetings and voting work as on the other maps
 | PKers | Auto | Empty for Auto, or 1, 2 (needs 6 players), 3 (needs 8) |
 | Skiller vision | 7 tiles | 3 to 11 |
 | PKer vision | 7 tiles | 3 to 11 |
+| Weather and night | On | On, Off |
 | Skiller energy | Normal | Normal, or Infinite so that they can always run |
 | PKer energy | Normal | Normal, or Infinite |
 | Kill distance | 1 tile | 1 to 3 |
@@ -156,6 +158,7 @@ The server limits messages, chat, joining and connections. It tells visitors apa
 - `events.py`: the random events
 - `barrows.py`: the Barrows, both the race and the game with PKers
 - `arena.py`: the PvP arena
+- `weather.py`: fog, rain and nightfall, drawn by `static/weather.js`
 - `doors.py`: the puzzles on doors in its tunnels
 - `delve.py`: how bots play there
 - `progress.py`: what the Collection Log counts: skill progress and other achievements, and what they unlock

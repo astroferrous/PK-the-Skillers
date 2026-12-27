@@ -52,6 +52,7 @@ function showGoal(state) {
   if (state.phase !== "play") return;
   const text = goalText(state);
   if ($("next").textContent !== text) $("next").textContent = text;
+  showWeather(state);
 }
 
 // ---------- The PKer's buttons ----------

@@ -20,6 +20,7 @@ from boss import Boss, Hunllef, Jad, Zulrah
 from bots import NAMES, Bot, Crew
 from events import EVENTS
 from tasks import ACTIVITIES, PARTS_EACH, TASK_OF, TASKS, deal_lists
+from weather import Weather
 
 TICK_SECONDS = 0.6
 MAX_PLAYERS = 10
@@ -66,6 +67,7 @@ SETTINGS = {
     "imposters": {"label": "PKers", "default": 0, "min": 0, "max": 3},  # 0 goes by the player count
     "vision": {"label": "Skiller vision", "default": 7, "min": 3, "max": 11},
     "imposterVision": {"label": "PKer vision", "default": 7, "min": 3, "max": 11},
+    "weather": {"label": "Weather and night", "default": 1, "choices": [1, 0]},  # They shorten everyone's vision now and then
     "energy": {"label": "Skiller energy", "default": 0, "choices": [0, 1]},  # 1 never runs out
     "imposterEnergy": {"label": "PKer energy", "default": 0, "choices": [0, 1]},
     "killReach": {"label": "Kill distance", "default": 1, "min": 1, "max": 3},
@@ -597,6 +599,7 @@ class Lobby:
         self.sabotage_left = None  # Ticks until it is too late, if it can be
         self.repaired = {}  # Who put it right, by place
         self.sabotage_wait = 0
+        self.weather = Weather()
         self.teleblock = None  # The place that is shut
         self.teleblock_left = 0
         self.earned = {}  # Player's name: what they have unlocked, for when the game ends
@@ -914,6 +917,7 @@ class Lobby:
         self.result = None
         self.scene = None
         self.bell_wait = ticks(self.settings["bellWait"])
+        self.weather.clear()
         self._end_sabotage()
         self._end_teleblock()
         if self.boss:
@@ -1261,9 +1265,14 @@ class Lobby:
 
     def vision(self, player):
         """How many tiles a living player can see, which depends on their role."""
-        if player.imposter:
-            return self.settings["imposterVision"]
-        return DARK_VISION if self.in_the_dark(player) else self.settings["vision"]
+        if self.in_the_dark(player):
+            return DARK_VISION
+        reach = self.settings["imposterVision" if player.imposter else "vision"]
+        return self.weather.dims(reach) if self.outside(player) else reach
+
+    def outside(self, player):
+        """Whether the weather can get to them, which it can't underground"""
+        return not self.hunt or not self.hunt.below(player)
 
     def in_the_dark(self, player):
         """In the Barrows, it is only underground that the candles matter."""
@@ -1915,6 +1924,7 @@ class Lobby:
 
     def _call_meeting(self, reason):
         self.phase = "meeting"
+        self.weather.clear()
         self._end_sabotage()
         self._end_teleblock()
         self.meeting = reason
@@ -2068,6 +2078,10 @@ class Lobby:
             self._tick_boss()
         if self.phase == "play":
             self.play_ticks += 1
+            if self.settings["weather"] and not self.race and not self.arena:
+                news = self.weather.tick()
+                if news:
+                    self._announce(news)
             (self.arena or self.crypts).tick() if self.arena or self.crypts else self._tick_boss()
             if self.phase != "play":
                 return
@@ -2267,6 +2281,7 @@ class Lobby:
             "boss": self._boss_view(player, set() if closed else sight),
             "race": self.crypts.view(player, sight) if self.crypts else None,
             "arena": self.arena.view(player) if self.arena else None,
+            "weather": self.weather.view() if self.phase == "play" and self.outside(player) else None,
             "sabotage": {
                 "kind": self.sabotage,
                 "seconds": None if self.sabotage_left is None else seconds(self.sabotage_left),
