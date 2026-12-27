@@ -35,7 +35,7 @@ def test_the_host_chooses_the_map():
     assert len(game.SETTINGS["map"]["choices"]) == len(MAPS)
 
 
-@pytest.mark.parametrize("m", [m for m in MAPS if not m.barrows], ids=["town", "wilderness", "prifddinas"])  # The other has test_barrows.py.
+@pytest.mark.parametrize("m", [m for m in MAPS if not (m.barrows or m.arena)], ids=["town", "wilderness", "prifddinas"])  # The others have test_barrows.py and test_arena.py.
 class TestEveryMap:
     def test_its_rows_are_even_and_nobody_can_leave_or_get_stuck(self, m):
         assert {len(row) for row in m.floor + m.objects} == {m.width} and len(m.floor) == len(m.objects)

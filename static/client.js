@@ -767,8 +767,8 @@ function receive(state) {
     player.frozenAt = data.frozen ? (player.frozenAt ?? now) : null;
     startEmote(player, data.emote, now);
     if (data.facing) player.dir = data.facing[0] ? (data.facing[0] > 0 ? "right" : "left") : data.facing[1] < 0 ? "up" : "down";
-    if (data.steps.length) player.strike = null; // Off before it was done
-    if (data.swung) strikeWith(player, state, now);
+    if (data.steps.length && !state.arena) player.strike = null; // Off before it was done
+    if (data.swung && !state.arena) strikeWith(player, state, now);
     // Walk on from wherever the player is drawn right now, so an early or
     // late tick never makes anyone jump.
     const here = position(player, now);
@@ -791,11 +791,12 @@ function receive(state) {
   }
   game.splashes = game.splashes.filter(({ at }) => now - at < SPLASH_SHOWS * 1000);
   for (const { id, by, target, kind, hits, best } of state.specs) {
-    if (!before.specs.some((s) => s.id === id)) game.specs.push({ by, target, kind, hits, best, at: now });
+    if (!state.arena && !before.specs.some((s) => s.id === id)) game.specs.push({ by, target, kind, hits, best, at: now });
   }
   game.specs = game.specs.filter(({ at }) => now - at < 2600);
   followBoss(state, before, now);
   followRace(state, before, now);
+  followArena(state, before, now);
   if (state.progress) {
     keepProgress(state.progress);
     if ($("skills").open) listSkills();
@@ -828,6 +829,7 @@ function receive(state) {
   showSettings(state);
   showTaskList(state);
   showActions(state);
+  showArena(state);
   showBossBar(state);
   showTask(state);
   showVisitor(state);
@@ -996,14 +998,13 @@ function nameTag(entry) {
 
 function showLobby(state) {
   const { phase, host, needed } = state;
-  const people = state.roster.map(({ id, name, outfit, out, imposter, away, watching, bot }) => ({ id, name, outfit, out: out && !watching, imposter, away, watching, bot }));
+  const people = state.roster.map(({ id, name, outfit, out, imposter, away, watching, bot, team }) => ({ id, name, outfit, out: out && !watching, imposter, away, watching, bot, team }));
   const racing = Boolean(state.race) && !state.race.hunt;
   const practising = (phase === "lobby" && state.boss?.kind) || null;
   const beaten = phase === "lobby" ? {} : Object.fromEntries((state.race?.standings ?? []).map((s) => [s.id, s.inside && s.beaten < 6 ? "tunnels" : s.beaten + "/6"]));
-  when("lobby", { phase, host, needed, people, racing, beaten, practising, crypts: Boolean(state.race) }, () => {
+  when("lobby", { phase, host, needed, people, racing, beaten, practising, crypts: Boolean(state.race), arena: Boolean(state.arena) }, () => {
     $("count").textContent = people.length + (people.length === 1 ? " player" : " players");
-    $("players").replaceChildren(
-      ...people.map((entry) => {
+    const rowOf = (entry) => {
         const row = document.createElement("li");
         row.append(...nameTag(entry));
         if (entry.out) row.className = "out";
@@ -1014,13 +1015,14 @@ function showLobby(state) {
           row.append(far);
         }
         return row;
-      }),
-    );
+    };
     const waiting = phase === "lobby";
     const hosting = host === game.id;
+    $("players").replaceChildren(...(state.arena ? teamRows(people, rowOf, waiting && hosting) : people.map(rowOf)));
+    const empty = state.arena && [1, 2].find((team) => !people.some((p) => p.team === team && !p.away));
     $("start").hidden = !waiting || !hosting;
     $("bots").hidden = !waiting || !hosting || racing; // They can't play there.
-    $("practice").hidden = !waiting || !hosting || Boolean(state.race); // The Barrows has no group events.
+    $("practice").hidden = !waiting || !hosting || Boolean(state.race || state.arena); // The Barrows has no group events.
     for (const button of $("practice-list").children) {
       if (button.dataset.boss) button.setAttribute("aria-pressed", String(button.dataset.boss === practising));
       else button.disabled = !practising;
@@ -1032,12 +1034,12 @@ function showLobby(state) {
       button.setAttribute("aria-pressed", String(here));
       button.disabled = !here && $("add-bot").disabled;
     });
-    $("start").disabled = needed > 0;
+    $("start").disabled = needed > 0 || Boolean(empty);
     $("waiting").hidden = !waiting;
     $("waiting").textContent = needed
       ? "Need " + needed + " more to start" + (hosting && !racing ? ", or add bots" : "")
       : hosting
-        ? ""
+        ? empty ? "Nobody is on Team " + empty : ""
         : "Waiting for the host to start";
   });
 }
@@ -1086,7 +1088,7 @@ function showWardrobe({ phase, roster }) {
 }
 
 function settingText(name, value) {
-  if (name === "map") return ["Town", "Wilderness", "Barrows", "Prifddinas"][value];
+  if (name === "map") return ["Town", "Wilderness", "Barrows", "Prifddinas", "PvP Arena"][value];
   if (name === "firstBoss") return ["KBD", "Jad", "Zulrah", "Hunllef"][value]; // Then the others, in this order
   if (name === "roofs") return value ? "On" : "Off";
   if (name === "energy" || name === "imposterEnergy") return value ? "Infinite" : "Normal";
@@ -1120,6 +1122,7 @@ function fillBox(box, name, value) {
 
 // The only ones that matter in a race, and what they are called there
 const RACE_SETTINGS = { vision: "Vision", energy: "Run energy" };
+const ARENA_SETTINGS = { energy: "Run energy" };
 
 // And the ones that don't when there are PKers there
 const NOT_IN_HUNT = ["roofs", "boss", "firstBoss"];
@@ -1131,6 +1134,7 @@ const PICKS = [
   { label: "Prifddinas", settings: { map: 3 }, note: "The same game, in the crystal city of the elves." },
   { label: "Barrows race", settings: { map: 2, barrows: 0 }, note: "Everyone for themselves: first to open the chest wins." },
   { label: "Barrows PKers", settings: { map: 2, barrows: 1 }, note: "Follow your route of brothers, with PKers about." },
+  { label: "PvP Arena", settings: { map: 4 }, note: "Two teams fight with the weapons they have unlocked." },
 ];
 $("map-list").append(
   ...PICKS.map(({ label, settings }) => {
@@ -1159,18 +1163,18 @@ function showMapPick({ phase, host, settings }) {
 new ResizeObserver(() => $("game").style.setProperty("--picker", $("map-pick").offsetHeight + "px")).observe($("map-pick"));
 
 // The host gets boxes and menus to change, and everyone else sees the values.
-function showSettings({ phase, host, settings, race }) {
+function showSettings({ phase, host, settings, race, arena }) {
   $("settings").hidden = phase !== "lobby";
   const hosting = host === game.id;
   const hunt = Boolean(race?.hunt);
-  const racing = Boolean(race) && !hunt;
-  const shown = (name) => !["map", "barrows"].includes(name) && (racing ? name in RACE_SETTINGS : !hunt || !NOT_IN_HUNT.includes(name));
-  when("setting-list", { hosting, racing, hunt }, () => {
+  const few = arena ? ARENA_SETTINGS : race && !hunt ? RACE_SETTINGS : null;
+  const shown = (name) => !["map", "barrows"].includes(name) && (few ? name in few : !hunt || !NOT_IN_HUNT.includes(name));
+  when("setting-list", { hosting, few, hunt }, () => {
     delete game.shown.settings; // Fresh rows need filling in
     $("setting-list").replaceChildren(
       ...Object.entries(game.settings).filter(([name]) => shown(name)).map(([name, setting]) => {
         const { choices } = setting;
-        const label = racing ? RACE_SETTINGS[name] : setting.label;
+        const label = few ? few[name] : setting.label;
         const row = document.createElement("label");
         const value = !hosting ? document.createElement("output") : choices ? document.createElement("select") : numberBox(name, setting);
         value.dataset.name = name;
@@ -1966,7 +1970,7 @@ function showBossBar({ phase, boss, you, race }) {
 const PRAYERS = ["magic", "ranged", "melee"];
 function showActions({ phase, you, sabotage, teleblock }) {
   const playing = phase === "play";
-  const role = !playing ? "" : you.watching ? "Watching until the next game" : !you.alive ? "You are a ghost" : game.state.race && !game.state.race.hunt ? "Race to the chest" : you.imposter ? "You are a PKer" : "You are a skiller";
+  const role = !playing ? "" : you.watching ? "Watching until the next game" : !you.alive ? game.state.arena ? "You are out" : "You are a ghost" : game.state.arena ? "You are on Team " + teamOf(game.id) : game.state.race && !game.state.race.hunt ? "Race to the chest" : you.imposter ? "You are a PKer" : "You are a skiller";
   $("role").textContent = role;
   $("role").classList.toggle("imposter", Boolean(you.imposter));
   $("kill").hidden = !(playing && you.alive && you.imposter);
@@ -2162,7 +2166,7 @@ function showBanner(state, before) {
       const first = roster.find((r) => r.id === winner);
       const imposters = roster.filter((r) => r.imposter).map((r) => r.name);
       banner(
-        typeof winner === "number" ? (winner === game.id ? "You win the race!" : (first?.name ?? "Someone") + " wins the race!") : winner === "imposters" ? "The PKers win!" : "The skillers win!",
+        /^(team|draw)/.test(winner) ? (winner === "draw" ? "It's a draw!" : "Team " + winner.at(-1) + " wins!") : typeof winner === "number" ? (winner === game.id ? "You win the race!" : (first?.name ?? "Someone") + " wins the race!") : winner === "imposters" ? "The PKers win!" : "The skillers win!",
         winReason + (imposters.length ? " PKers: " + imposters.join(", ") + "." : ""),
       );
       showSummary(summary, roster);
@@ -2177,7 +2181,10 @@ function showBanner(state, before) {
     }
     if (phase === "play" && before.phase === "lobby") {
       const allies = roster.filter((r) => r.imposter && r.id !== game.id).map((r) => r.name);
-      if (state.race?.hunt) {
+      if (state.arena) {
+        const mine = roster.filter((r) => r.team === teamOf(game.id) && r.id !== game.id).map((r) => r.name);
+        banner("You are on Team " + teamOf(game.id), "Click someone on the other team to attack them. The last team standing wins." + (mine.length ? " With you: " + mine.join(", ") + "." : ""), 6);
+      } else if (state.race?.hunt) {
         banner(
           you.imposter ? "You are a PKer" : "You are a skiller",
           you.imposter
@@ -2195,7 +2202,7 @@ function showBanner(state, before) {
         );
       } else banner("You are a skiller", "Finish your tasks at the yellow arrows, or find the PKer and vote them out.", 6);
     } else if (phase === "play" && before.you.alive && !you.alive) {
-      banner("Oh dear, you are dead!", you.imposter ? "You are a ghost now." : "You are a ghost now, but your " + (state.race ? "route still counts" : "tasks still count") + ", so keep going.", 6);
+      banner("Oh dear, you are dead!", state.arena ? "Your team fights on without you." : you.imposter ? "You are a ghost now." : "You are a ghost now, but your " + (state.race ? "route still counts" : "tasks still count") + ", so keep going.", 6);
     } else if (phase !== before.phase || performance.now() > game.bannerEnds) $("banner").hidden = true;
   }
 }
@@ -2207,7 +2214,14 @@ function showSummary({ seconds, players, boss, hunt }, roster) {
   const role = new Map(roster.map((r) => [r.id, r]));
   // Title, what to show, and the number to compare
   const race = players.some((p) => p.beaten !== undefined);
-  const columns = race ? [
+  const arena = players.some((p) => p.dealt !== undefined);
+  const columns = arena ? [
+    ["Team", (p) => role.get(p.id).team, () => 0],
+    ["Damage", (p) => p.dealt ?? 0, (p) => p.dealt ?? 0],
+    ["Kills", (p) => p.felled ?? 0, (p) => p.felled ?? 0],
+    ["Sharks eaten", (p) => p.sharks ?? 0, () => 0],
+    ["Tiles walked", (p) => p.tiles, (p) => p.tiles],
+  ] : race ? [
     ["Brothers beaten", (p) => (p.beaten ?? 0) + "/6", (p) => p.beaten ?? 0],
     ["Deaths", (p) => p.deaths ?? 0, (p) => p.deaths ?? 0],
     ["Tiles walked", (p) => p.tiles, (p) => p.tiles],
@@ -2254,8 +2268,9 @@ const UNSKIPPABLE = 5000; // How much of it everyone has to watch
 const canSkip = () => Boolean(game?.victory) && performance.now() - game.victory.start >= UNSKIPPABLE;
 function showScene({ scene, phase, winner, winReason, roster }, before) {
   const now = performance.now();
-  if (phase === "over" && before.phase !== "over") {
-    const outfits = (imposter) => roster.filter((r) => !r.watching && Boolean(r.imposter) === imposter).map((r) => r.outfit);
+  if (phase === "over" && before.phase !== "over" && winner !== "draw") {
+    const team = String(winner).startsWith("team") && Number(winner.at(-1));
+    const outfits = (imposter) => roster.filter((r) => !r.watching && (team ? !imposter && r.team === team : Boolean(r.imposter) === imposter)).map((r) => r.outfit);
     const pk = winner === "imposters";
     const first = roster.find((r) => r.id === winner);
     game.victory = {
@@ -2266,9 +2281,9 @@ function showScene({ scene, phase, winner, winReason, roster }, before) {
       burning: pk && winReason.includes("dragon"),
       skillers: outfits(false),
       pkers: outfits(true),
-      text: (typeof winner === "number" ? "" : pk ? "The PKers win! " : "The skillers win! ") + winReason,
+      text: (team ? "Team " + team + " wins! " : typeof winner === "number" ? "" : pk ? "The PKers win! " : "The skillers win! ") + winReason,
     };
-  } else if (phase !== "over" || now - game.victory?.start > VICTORY_LENGTH) game.victory = null;
+  } else if (phase !== "over" || winner === "draw" || now - game.victory?.start > VICTORY_LENGTH) game.victory = null;
   const open = Boolean(scene || game.victory);
   $("scene-hint").hidden = !canSkip();
   if (open !== $("scene").hidden) return;
@@ -2315,7 +2330,7 @@ function showChat({ phase, you }) {
   $("chat").hidden = !you.canChat;
   // A hidden box cannot scroll, so catch up to the newest message on opening.
   when("chat", you.canChat, () => ($("chat-log").scrollTop = $("chat-log").scrollHeight));
-  $("chat-text").placeholder = !you.alive && phase !== "over" ? "Only ghosts can hear you" : "Say something";
+  $("chat-text").placeholder = !you.alive && phase !== "over" && !game.state.arena ? "Only ghosts can hear you" : "Say something";
 }
 
 function addChat({ name, text, ghost }) {
@@ -2876,12 +2891,13 @@ function draw(now) {
 
   // The tile under the mouse, which is where a click will go
   const hover = mouse && $("options").hidden ? tileAt(mouse) : null;
-  const pointed = hover && thingAt(hover);
+  const foeUnder = hover && foeAt(hover);
+  const pointed = foeUnder ? { verb: "Attack", name: foeUnder.name, ...position(foeUnder, now) } : hover && thingAt(hover);
   if (hover) {
     const { x, y } = pointed ?? hover;
     const wide = pointed?.wide ?? 0; // Tiles more each way
     c.fillStyle = pointed ? "#00ffff30" : "#ffffff26";
-    c.fillRect(sx((Math.floor(x) - wide) * TILE), sy((Math.floor(y) - wide) * TILE), (1 + 2 * wide + (pointed?.more ?? 0)) * TILE * scale, (1 + 2 * wide) * TILE * scale);
+    if (!foeUnder) c.fillRect(sx((Math.floor(x) - wide) * TILE), sy((Math.floor(y) - wide) * TILE), (1 + 2 * wide + (pointed?.more ?? 0)) * TILE * scale, (1 + 2 * wide) * TILE * scale);
   }
 
   if (game.aim && now - game.aim.at > 1500) game.aim = null;
@@ -2989,7 +3005,7 @@ function draw(now) {
       c.drawImage(roof.roof, sx(roof.left * TILE - ROOF_EDGE / FINE_ROOF), sy(roof.top * TILE), (w / FINE_ROOF) * scale, (h / FINE_ROOF) * scale);
       continue;
     }
-    const enemy = boss ?? (player && game.race?.foes.get(player.id));
+    const enemy = boss ?? (player && (game.race?.foes.get(player.id) ?? (game.state.arena && player.lungeAt ? (spotOf(player.lungeAt, now) ?? undefined) : undefined)));
     const swing = player && enemy && !still && !striking(player, now) ? Math.sin(Math.PI * Math.min(1, (now - (player.swungAt ?? -Infinity)) / 380)) * 4 : 0;
     const toward = swing > 0.1 ? Math.hypot(enemy.x - x, enemy.y - y) || 1 : 1; // A lunge at him with each blow
     const left = sx(x * TILE + (swing * (enemy ? enemy.x - x : 0)) / toward);
@@ -3009,6 +3025,7 @@ function draw(now) {
       c.fillRect(left + 2.5 * scale, top + 22 * scale, 11 * scale, 2.5 * scale);
       c.fillRect(left + 3.5 * scale, top + 21.5 * scale, 9 * scale, 3.5 * scale);
     }
+    if (player && game.state.arena && !player.ghost) drawTeamRing(c, player, left, top, scale);
     if (player && !sprite) {
       const { kind, start } = striking(player, now) ?? player.emote;
       const seconds = still ? 0.3 : Math.max(0, now - start) / 1000;
@@ -3067,7 +3084,7 @@ function draw(now) {
   // Special attacks, and the hits over whoever got them
   const strikes = [...game.players.values()].flatMap((player) => {
     const strike = striking(player, now);
-    return strike ? [{ by: player.id, kind: strike.kind, hits: [], at: strike.start, enemy: (!boss && game.race?.foes.get(player.id)) || strike }] : [];
+    return strike ? [{ by: player.id, kind: strike.kind, hits: [], at: strike.start, enemy: (!boss && game.race?.foes.get(player.id)) || game.players.get(strike.target) || strike }] : [];
   });
   for (const { by, target, kind, hits, best, at, enemy } of [...game.specs, ...strikes]) {
     const attacker = game.players.get(by);
@@ -3095,6 +3112,8 @@ function draw(now) {
     });
   }
   c.globalAlpha = 1;
+
+  if (fighting()) drawArena(c, people, { sx, sy, unit: scale / FINE, now });
 
   // Doors that a PKer has teleblocked
   for (const [x, y] of game.state.teleblock?.doors ?? []) {
@@ -3326,6 +3345,15 @@ function drawMarks(c, tile, unit, { marked, broken, pools = game.pools, me, now,
     c.fillStyle = "#ff4a3a";
     for (const { x, y } of broken) box((x + 0.5) * tile - 4 * unit, (y + 0.5) * tile - 4 * unit, 8 * unit, 8 * unit);
   }
+  if (game.state.arena) {
+    for (const { id, x, y, ghost } of game.state.players) {
+      if (ghost || id === game.id) continue;
+      for (const [color, size] of [["#000", 6], [TEAM_COLORS[teamOf(id)], 4]]) {
+        c.fillStyle = color;
+        box((x + 0.5) * tile - (size / 2) * unit, (y + 0.5) * tile - (size / 2) * unit, size * unit, size * unit);
+      }
+    }
+  }
   if (!me) return;
   for (const [color, size] of [["#000", 6 * big + 2], ["#ff3030", 6 * big]]) {
     c.fillStyle = color;
@@ -3416,8 +3444,10 @@ function goAndDo({ action, x, y }, { screen }) {
 function clickMap(event) {
   if (!game) return;
   const spot = tileAt(event);
+  const foe = foeAt(spot);
   const thing = thingAt(spot);
-  if (thing) goAndDo(thing, spot);
+  if (foe) attackPlayer(foe, spot);
+  else if (thing) goAndDo(thing, spot);
   else walkTo(spot);
 }
 
@@ -3464,12 +3494,7 @@ $("game").addEventListener("contextmenu", (event) => {
   // This menu opens under the mouse, so clicking again often lands on it.
   if (event.target !== view && !$("options").contains(event.target)) return;
   const spot = tileAt(event);
-  const now = performance.now();
-  const people = [...game.players.values()].filter((player) => {
-    const { x, y } = position(player, now);
-    // Characters are a tile and a half tall.
-    return player.id !== game.id && !roofOver(Math.round(x), Math.round(y)) && spot.x >= x && spot.x < x + 1 && spot.y >= y - 0.65 && spot.y < y + 0.9;
-  });
+  const people = peopleAt(spot);
   const thing = thingAt(spot) ?? moundAt(spot);
   const title = document.createElement("div");
   title.textContent = "Choose Option";
@@ -3489,6 +3514,7 @@ $("game").addEventListener("contextmenu", (event) => {
   const menu = $("options");
   menu.replaceChildren(
     title,
+    ...people.filter(canFight).map((player) => option("Attack", player.name, () => attackPlayer(player))),
     ...(thing ? [option(thing.verb, thing.name, () => goAndDo(thing, spot))] : []),
     ...(game.you.killWait ? [] : people.filter((p) => game.you.targets.some(({ id }) => id === p.id))).map(({ id, name }) => option("Attack", name, () => send({ type: "kill", id }))),
     ...(!game.you.barrage || game.you.barrage.used || game.you.barrage.seconds ? [] : people.filter((p) => game.you.barrage.targets.some(({ id }) => id === p.id))).map(({ id, name }) => option("Ice barrage", name, () => send({ type: "freeze", id }))),
@@ -3599,6 +3625,18 @@ for (const [id, key, type = id] of [
     if (!game || document.querySelector("dialog[open]") || event.key.toLowerCase() !== (typeof key === "function" ? key() : key) || event.ctrlKey || event.metaKey || event.altKey) return;
     if (["INPUT", "SELECT"].includes(event.target.tagName) || $(id).hidden || $(id).disabled || $(id).parentElement.hidden) return;
     act();
+  });
+}
+show($("eat").firstElementChild, sharkPicture());
+for (const [id, key, act] of [
+  ["eat", "e", () => send({ type: "eat" })],
+  ["special", "q", () => send({ type: "special", on: $("special").getAttribute("aria-pressed") !== "true" })],
+  ...STYLES.map(([style, , key]) => [null, key, () => swapStyle(style)]),
+]) {
+  if (id) $(id).addEventListener("click", act);
+  addEventListener("keydown", (event) => {
+    if (!game || event.repeat || $("fight").hidden || (id && $(id).disabled) || document.querySelector("dialog[open]") || event.key.toLowerCase() !== key || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!["INPUT", "SELECT"].includes(event.target.tagName)) act();
   });
 }
 function raceAct() {

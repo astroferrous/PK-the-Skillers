@@ -715,7 +715,7 @@ class Crew:
             for bot in random.sample(bots, len(bots)):
                 if lobby.phase != "play":
                     break  # One of them just found a body.
-                bot.play()
+                lobby.arena.think(bot.me) if lobby.arena else bot.play()
         elif lobby.phase == "lobby":
             for bot in bots:
                 bot.fight()  # If the host has brought something in for practice

@@ -425,7 +425,7 @@ footer {
 }
 #map-list {
   display: grid;
-  grid-template-columns: 0.7fr 1fr 1fr 1.1fr 1.2fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   margin-top: 6px;
 }
@@ -484,7 +484,9 @@ button.fold {
   padding: 0;
   font: 20px/1 Bold, sans-serif;
 }
-#banner .head,
+#banner .head {
+  justify-content: center;
+}
 #game > .folded > :not(.head),
 #settings.folded > :not(.head) {
   display: none !important;
@@ -2127,4 +2129,131 @@ select {
 }
 #skill-list .earned .bar i {
   background: #5fd13a;
+}
+
+/* ---------- The PvP arena ---------- */
+
+#players .team {
+  margin-top: 6px;
+}
+#players .move {
+  margin-left: auto;
+  min-height: 28px;
+  min-width: 0;
+  padding: 0 8px;
+  font-size: 16px;
+}
+#fight {
+  position: static;
+  pointer-events: auto;
+  width: 100%;
+  max-width: 560px;
+  padding: 6px 8px;
+}
+#fight[hidden] {
+  display: none;
+}
+#fight-top,
+#fight-acts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#fight-health {
+  position: relative;
+  flex: 1;
+  height: 22px;
+  background: #7d1410;
+}
+#fight-health i {
+  background: #2f9e2a;
+}
+#fight-health.low i {
+  background: #d98c1f;
+}
+#fight-health b {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  line-height: 20px;
+  color: #fff;
+  text-shadow: 1px 1px #000;
+}
+#fight-weapons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 5px 0;
+}
+#fight-weapons > div > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+#actions #fight-weapons button {
+  min-width: 0;
+  min-height: 0;
+  width: 40px;
+  height: 40px;
+  padding: 2px;
+}
+#fight-weapons canvas {
+  width: 32px;
+  height: 32px;
+}
+#fight-weapons button[aria-pressed="true"] {
+  background: #5a6b2e;
+  border-color: #b8d060;
+}
+#actions #fight-acts button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 2px 6px;
+  font-size: 20px;
+}
+#eat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+#special {
+  background: linear-gradient(90deg, #3f7f8f var(--full, 0%), #3a3025 var(--full, 0%));
+}
+#special[aria-pressed="true"] {
+  color: #1c1610;
+  text-shadow: none;
+  background: linear-gradient(#fff0b0, #e8c04a);
+  border-color: #fff;
+}
+@media (max-width: 560px) {
+  /* The host picks teams from this list. */
+  #game.arena-lobby #players {
+    display: block;
+  }
+  #players .move {
+    padding: 0 4px;
+  }
+  #game.in-fight :is(#place, #role) {
+    display: none;
+  }
+  #game.in-fight:has(> #chat.folded) > #actions {
+    bottom: 58px;
+  }
+  #fight {
+    padding: 4px 6px;
+  }
+  #actions #fight-weapons button {
+    width: 32px;
+    height: 38px;
+    padding: 0;
+  }
+  #fight-weapons canvas {
+    width: 28px;
+    height: 28px;
+  }
+  #actions #fight-acts button {
+    font-size: 18px;
+  }
 }

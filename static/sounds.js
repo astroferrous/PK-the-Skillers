@@ -631,7 +631,7 @@ function soundsFor(before, state, id) {
     const winds = (boss?.storms ?? []).filter(({ id: storm }) => !before.boss?.storms.some((o) => o.id === storm));
     if (winds.length) from("tornado", "breath", winds.map(({ x, y }) => [x, y]));
     if (stung.length) from("jadHit", "breath", stung.map((p) => [p.x, p.y]));
-    const swung = state.players.filter((p) => p.swung);
+    const swung = state.arena ? [] : state.players.filter((p) => p.swung); // Those come with the hits.
     // Weapons with moves of their own sound like them too.
     const soundOf = ({ id: who }) => {
       const weapon = state.roster.find((r) => r.id === who)?.gear?.weapon;
@@ -660,7 +660,10 @@ function soundsFor(before, state, id) {
       if (!before.casts.some((c) => c.id === cast)) from(splash ? "splash" : "barrage", "barrage", [[x, y]]);
     }
   }
-  for (const { id: spec, target, kind } of state.specs) {
+  if (state.arena?.you && before.arena?.you && state.arena.you.sharks < before.arena.you.sharks) heard.push("pool");
+  for (const { id: spec, target, kind: weapon, special } of state.specs) {
+    if (weapon === "staff" && special) continue; // The ice is heard instead.
+    const kind = weapon === "staff" ? "trident" : weapon in SPEC_HITS && (special || SAME_MOVE.includes(weapon)) ? weapon : "attack";
     const at = state.players.find((p) => p.id === target);
     if (at && !before.specs.some((s) => s.id === spec)) from(kind, "blow", [[at.x, at.y]]);
   }

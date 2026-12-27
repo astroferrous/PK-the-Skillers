@@ -14,6 +14,7 @@
     <script defer src="/static/visitors.js"></script>
     <script defer src="/static/boss.js"></script>
     <script defer src="/static/barrows.js"></script>
+    <script defer src="/static/arena.js"></script>
     <script defer src="/static/mapart.js"></script>
     <script defer src="/static/scenes.js"></script>
     <script defer src="/static/sounds.js"></script>
@@ -209,6 +210,17 @@
           <button id="pray-ranged" type="button" aria-pressed="false" aria-label="Protect from Missiles (D)"><canvas width="32" height="32" aria-hidden="true"></canvas>Missiles (D)</button>
           <button id="pray-melee" type="button" aria-pressed="false" aria-label="Protect from Melee (F)" hidden><canvas width="32" height="32" aria-hidden="true"></canvas>Melee (F)</button>
         </div>
+        <section id="fight" class="panel" aria-label="Your fight" hidden>
+          <div id="fight-top">
+            <span id="fight-health" class="bar"><i></i><b></b></span>
+            <span id="fight-time"></span>
+          </div>
+          <div id="fight-weapons"></div>
+          <div id="fight-acts">
+            <button id="eat" type="button"><canvas width="32" height="32" aria-hidden="true"></canvas>Eat shark</button>
+            <button id="special" type="button" aria-pressed="false"></button>
+          </div>
+        </section>
         <button id="use" type="button" hidden></button>
         <button id="race-act" type="button" hidden></button>
         <button id="dig" type="button" hidden>Dig (H)</button>

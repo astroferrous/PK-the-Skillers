@@ -50,7 +50,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Teleblock (3): pick a place, and nobody alive can walk through its doors for 9 seconds. Trapdoors still work.
   - Random events (4): a visitor turns up for every living player, PKers too, picked at random for each. It interrupts whatever they are doing. Deal with yours within 18 seconds and you can run without tiring for a while. Get it wrong, or ignore them, and you end up somewhere else with no energy.
   - Anyone alive can put the first two right (F). The bell cannot be rung meanwhile, but reporting a body ends a sabotage.
-- Once a game, 90 seconds in, there is a group event that is worth turning up for. The host can change when it comes, turn it off with 0, or choose which comes first. The others follow in later games, with no repeats until every one has come. In the lobby, the host can bring any of them in for practice, where nobody dies, nothing drops, and bots join in.
+- Once a game, 90 seconds in, there is a group event that is worth turning up for. Staves and bows reach it from 3 tiles away, and everything else from 2. The host can change when it comes, turn it off with 0, or choose which comes first. The others follow in later games, with no repeats until every one has come. In the lobby, the host can bring any of them in for practice, where nobody dies, nothing drops, and bots join in.
 - Report a body within 2 tiles (R), or ring the bell south of the bank once per game (B).
 - In a meeting you only see the voting board, its chat and the world map (W), and the server sends nobody's place, as what people were doing when it was called would give them away.
 - Meetings start with a discussion, when nobody can vote. Then voting opens, and closes early once everyone has voted. Ties and skips throw nobody out. Otherwise everyone watches the player being thrown to a dragon, and learns their role once the fire is out.
@@ -65,6 +65,19 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - Sound can be muted (M) or turned down with the slider. The browser remembers both. Footsteps, emotes, kills, repairs and teleblocks get quieter with distance, and cannot be heard from far away. You only hear people you can see, so that sounds give nothing away. Alarms, the bell and the dragon reach everyone.
 
 In the lobby, everyone can pick an outfit that nobody else is wearing or design their own, do any of the tasks for fun, use the trapdoors and, with the ancient staff, cast ice barrage on each other (Z for the nearest, or right-click someone), which only looks real there. With the dragon claws, dragon dagger, voidwaker or Armadyl godsword, right-click someone and choose Spec to run up and use its special attack on them, also only for show. The scythe of vitur, Tumeken's shadow and twisted bow have Attack there instead, and the last two shoot from a distance. Those do not count towards the game.
+
+### The PvP arena
+
+Two teams fight until only one has anyone left. The host picks who is on which, in the lobby's list of players. Two players are enough, and bots can play.
+
+- Everyone has 200 health and 20 sharks, which heal 50 each (E). Eating holds up your next attack.
+- Click someone on the other team to attack them, and keep at it until you walk away. Melee reaches 1 tile, and staves and bows 6.
+- Swap between any weapons you have unlocked by clicking them, or with 1 for melee, 2 for magic and 3 for ranged. Press again for the next of the same kind. With nothing unlocked you still have your fists. Bots are lent weapons.
+- A special attack (Q) makes your next attack hit as hard as it does in the lobby. It uses 50% of your special attack energy, which comes back at 2% a second. With the ancient staff it is ice barrage, which can freeze. Other attacks hit much lower.
+- After 10 minutes the team with the most people standing wins, or the most health if that is even.
+- Nothing you do there counts towards the Collection Log.
+
+`arena.py` has the rules and `static/arena.js` what is drawn.
 
 ### The Barrows
 
@@ -137,12 +150,13 @@ The server limits messages, chat, joining and connections. It tells visitors apa
 - `static/sounds.js`: every sound, made in code, and when each one plays
 - `events.py`: the random events
 - `barrows.py`: the Barrows, both the race and the game with PKers
+- `arena.py`: the PvP arena
 - `doors.py`: the puzzles on doors in its tunnels
 - `delve.py`: how bots play there
 - `progress.py`: what the Collection Log counts: skill progress and other achievements, and what they unlock
 - `tasks.py`: the 24 activities, the tasks made from them, and the lists dealt to players
 - `server.py`: the web server and connections
-- `map.json`, `wilderness.json`, `prifddinas.json` and `barrows.json`: the maps, as rows of floor and object letters. Any object blocks its tile. `static/mapart.js` shows what each letter draws.
+- `map.json`, `wilderness.json`, `prifddinas.json`, `arena.json` and `barrows.json`: the maps, as rows of floor and object letters. Any object blocks its tile. `static/mapart.js` shows what each letter draws.
 - `static/`: the page. All the art is drawn in code, 32 pixels to a tile: `pixels.js` has the tools, `characters.js` the people, `pictures.js` the task windows, `emotes.js` the skill capes and emotes, `gear.js` the weapons and shields, `visitors.js` the random events, `mapart.js` the map and `scenes.js` the title screen and cut scenes.
 
 The home page lists the commit messages under Changes. Run `python log_changes.py "The message"` before each commit to add its message.

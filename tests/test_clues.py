@@ -10,7 +10,7 @@ import clues
 import game
 import progress
 
-MAPS = [m for m in game.MAPS if not m.barrows]
+MAPS = [m for m in game.MAPS if not (m.barrows or m.arena)]
 
 
 def solve(lobby, p):

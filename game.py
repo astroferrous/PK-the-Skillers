@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+import arena
 import barrows
 import boss
 import clues
@@ -59,7 +60,7 @@ def imposters_for(players):
 # What the host can change in the lobby. Times are in seconds, and are
 # rounded to whole ticks.
 SETTINGS = {
-    "map": {"label": "Map", "default": 0, "choices": [0, 1, 3, 2]},  # Numbers in MAPS
+    "map": {"label": "Map", "default": 0, "choices": [0, 1, 3, 2, 4]},  # Numbers in MAPS
     "barrows": {"label": "Barrows game", "default": 0, "choices": [0, 1]},  # A race, or with PKers
     "roofs": {"label": "Roofs", "default": 1, "choices": [1, 0]},  # They hide who is in a building you are not in
     "imposters": {"label": "PKers", "default": 0, "min": 0, "max": 3},  # 0 goes by the player count
@@ -131,6 +132,7 @@ class GameMap:
         self.width = len(self.floor[0])
         self.spawns = [tuple(spot) for spot in data["spawns"]]
         self.barrows = data.get("barrows")  # Where everything is for the race in barrows.py, if this is its map
+        self.arena = [[tuple(spot) for spot in side] for side in data.get("arena", [])]  # Where each team starts, if this is the PvP arena
         self.lairs = [tuple(spot) for spot in data.get("lairs", [])]  # Where the King Black Dragon can land
         self.bell = next(
             ((x, y) for y, row in enumerate(self.objects) for x, kind in enumerate(row) if kind == "G"),
@@ -188,6 +190,7 @@ class GameMap:
             for x in range(b["left"], b["right"] + 1)
             if self.is_open(x, y)
         }
+        self.everything = frozenset((x, y) for y in range(self.height) for x in range(self.width))
         self.sight_from = lru_cache(maxsize=8192)(self._sight_from)  # Walls never move.
 
     @classmethod
@@ -331,7 +334,7 @@ class GameMap:
         return path[::-1]
 
 
-MAPS = [GameMap.load(), *(GameMap.load(Path(__file__).with_name(name)) for name in ("wilderness.json", "barrows.json", "prifddinas.json"))]
+MAPS = [GameMap.load(), *(GameMap.load(Path(__file__).with_name(name)) for name in ("wilderness.json", "barrows.json", "prifddinas.json", "arena.json"))]
 
 
 @dataclass
@@ -351,6 +354,7 @@ class Player:
     running: bool = True
     energy: float = MAX_ENERGY
     imposter: bool = False
+    team: int = 1  # For the arena, picked by the host
     alive: bool = True
     known_dead: bool = False  # Everyone has been told, at a meeting
     watching: bool = False  # Came too late for this game, so only looks on
@@ -412,7 +416,7 @@ class Cast:
 
 @dataclass
 class Spec:
-    """A special attack, which is only for show."""
+    """A special attack, which is only for show, or any attack in the arena."""
 
     id: str
     by: int
@@ -420,6 +424,7 @@ class Spec:
     kind: str  # The weapon
     hits: list
     at: int  # The tick
+    special: bool = True
 
 
 def claw_hits():
@@ -530,6 +535,9 @@ class Lobby:
         """What goes on under the Barrows, by which of its two games it is"""
         return (Hunt if self.settings["barrows"] else Race)(self) if self.map.barrows else None
 
+    def _new_arena(self):
+        return arena.Arena(self) if self.map.arena else None
+
     @property
     def race(self):
         """That, if it is the race, which has no roles or meetings"""
@@ -542,6 +550,7 @@ class Lobby:
 
     def _to_lobby(self):
         self.phase = "lobby"
+        self.arena = self._new_arena()
         self.crypts = self._new_crypts()
         self.timer = 0
         self.voting = False  # Meetings begin with a discussion
@@ -603,6 +612,8 @@ class Lobby:
         late = self.phase != "lobby"
         player = Player(self._next_id, name, outfit, seat, x, y, alive=not late, known_dead=late, watching=late, skills=skills)
         player.gear = progress.allowed_gear(skills, gear)
+        teams = [p.team for p in self.players.values()]
+        player.team = min(arena.TEAMS, key=teams.count)
         self._next_id += 1
         self.players[player.id] = player
         self._announce(f"{name} is watching, and will play in the next game." if late else f"{name} has joined.")
@@ -665,7 +676,7 @@ class Lobby:
     def leave(self, player):
         if self.players.pop(player.id, None) is None:
             return
-        if self.phase in ("lobby", "over") or player.watching or self.race:
+        if self.phase in ("lobby", "over") or player.watching or self.race or self.arena:
             self._announce(f"{player.name} has left.")
         else:
             # The task bar shrinks when an adventurer goes, which would give it away.
@@ -732,6 +743,7 @@ class Lobby:
                 self.map = MAPS[value]
                 self._end_practice()
                 self.crypts = self._new_crypts()
+                self.arena = self._new_arena()
                 self._dismiss_bots()
                 for p in self.players.values():
                     p.emote = None
@@ -743,6 +755,16 @@ class Lobby:
             if name == "barrows" and changed:
                 self.crypts = self._new_crypts()
                 self._dismiss_bots()
+
+    def pick_team(self, player, who, team):
+        """The host puts someone on a team in the arena."""
+        if self.phase != "lobby" or not self.arena:
+            return
+        if player.id != self.host:
+            raise GameError("Only the host can pick the teams.")
+        chosen = self.players.get(who) if type(who) is int else None
+        if chosen and type(team) is int and team in arena.TEAMS:
+            chosen.team = team
 
     def _dismiss_bots(self):
         """They don't race in the Barrows, so they go when the host picks that."""
@@ -758,7 +780,7 @@ class Lobby:
             return
         if player.id != self.host:
             raise GameError("Only the host can bring in a group event.")
-        if self.crypts or not (kind is None or (type(kind) is str and kind in boss.NAMES)):
+        if self.crypts or self.arena or not (kind is None or (type(kind) is str and kind in boss.NAMES)):
             return
         self._end_practice()
         if kind:
@@ -780,6 +802,8 @@ class Lobby:
         """Enough that one kill can never win the game. Anyone can race alone, against the clock."""
         if self.race:
             return 1
+        if self.arena:
+            return 2
         return max(MIN_PLAYERS, 2 * self.settings["imposters"] + 2)
 
     def start(self, player):
@@ -789,13 +813,16 @@ class Lobby:
             raise GameError("Only the host can start the game.")
         if len(self._here()) < self.players_needed():
             raise GameError(f"You need at least {self.players_needed()} players.")
+        empty = self.arena and self.arena.empty_team()
+        if empty:
+            raise GameError(f"Nobody is on Team {empty}.")
         for p in [p for p in self.players.values() if p.away is not None]:
             self.leave(p)
         everyone = list(self.players.values())
-        chosen = [] if self.race else random.sample(everyone, self.settings["imposters"] or imposters_for(len(everyone)))
+        chosen = [] if self.race or self.arena else random.sample(everyone, self.settings["imposters"] or imposters_for(len(everyone)))
         # Imposters get a list of their own too, to pretend with.
         for p, tasks in zip(everyone, deal_lists(len(everyone))):
-            p.tasks = [] if self.crypts else tasks
+            p.tasks = [] if self.crypts or self.arena else tasks
             p.imposter = p in chosen
             p.trapdoor_wait = 0
             p.alive = True
@@ -815,6 +842,8 @@ class Lobby:
         if self.crypts:
             self.crypts.start(everyone)
         self._resume(min(FIRST_WAIT, ticks(self.settings["killWait"])))
+        if self.arena:
+            self.arena.start(everyone)
 
     def play_again(self, player):
         if self.phase != "over":
@@ -903,6 +932,9 @@ class Lobby:
     def _check_winner(self):
         if self.phase not in ("play", "meeting", "result") or self.race:
             return
+        if self.arena:
+            self.arena.check()
+            return
         imposters = sum(p.imposter for p in self._living())
         if imposters == 0:
             self._finish("adventurers", "No PKers are left.")
@@ -920,19 +952,21 @@ class Lobby:
         self._finish("adventurers", f"{player.name} opened the chest.")
 
     def _finish(self, winner, reason, burned=False):
-        """winner: "adventurers", "imposters", or in a race, someone's id"""
+        """winner: "adventurers", "imposters", in a race someone's id, or in the arena "team1", "team2" or "draw"."""
         self.winner, self.win_reason = winner, reason
         self.phase = "over"
         self.boss = None
         self._end_sabotage()
         self._end_teleblock()
+        if self.arena:
+            self.arena.finish()
         for p in self.players.values():
             p.visitor = p.clue = p.prayer = None
             self._stand_still(p)
             if winner == "imposters" and p.imposter:
                 self._achieve(p, "wins")
                 p.inbox.append({"name": None, "text": f"PKer wins: {p.skills[progress.WINS]}", "ghost": False})
-            if p.alive and not self.race:
+            if p.alive and not self.race and not self.arena:
                 self._achieve(p, "burned" if burned and not p.imposter else "survived")
                 if self.hunt:
                     self._achieve(p, "barrows")
@@ -998,6 +1032,8 @@ class Lobby:
             player.goal = (x, y)
             player.errand = None
             player.following = player.specing = None
+            if self.arena:
+                self.arena.stop(player)
             player.task = None  # Walking away gives up on it.
             player.at_table = player.at_orb = player.at_bank = False
 
@@ -1049,6 +1085,8 @@ class Lobby:
             return
         player.following = target.id
         player.specing = None
+        if self.arena:
+            self.arena.stop(player)
         player.goal = None
         player.errand = None
         player.task = None
@@ -1068,6 +1106,25 @@ class Lobby:
     def _in_spec_reach(self, player, target):
         reach = SPEC_REACH.get(player.gear["weapon"])
         return bool(reach) and target.tile in self.map.sight_from(*player.tile, reach)
+
+    def special_hits(self, weapon):
+        return SPECS[weapon]()
+
+    def show_hits(self, player, target, kind, hits, special):
+        self.specs.append(Spec(f"{self.tick_count}-{player.id}", player.id, target.id, kind, hits, self.tick_count, special))
+
+    def show_barrage(self, player, target, splash):
+        player.emote, player.emote_at = "barrage", self.tick_count
+        number = self.casts[-1].id + 1 if self.casts else self.tick_count
+        self.casts.append(Cast(number, player.id, target.id, target.x, target.y, splash, self.tick_count))
+
+    def fall(self, player):
+        """Someone is beaten in the arena, where there is nothing to find out about it."""
+        player.alive = False
+        player.known_dead = True
+        self._stand_still(player)
+        player.frozen = 0
+        self.bodies.append(Body(player.id, player.name, player.x, player.y, boss=True))
 
     def _tick_specs(self):
         self.specs = [spec for spec in self.specs if self.tick_count - spec.at < SPEC_LENGTH]
@@ -1174,6 +1231,8 @@ class Lobby:
 
         Only the dark stops skillers from seeing right across a building.
         """
+        if self.arena:
+            return self.map.everything  # There is nowhere to hide.
         return self.map.sight_from(*player.tile, self.vision(player), not self.in_the_dark(player))
 
     def _can_act(self, player):
@@ -1636,7 +1695,12 @@ class Lobby:
     def boss_in_reach(self, player):
         if self.crypts:
             return self.foe(player) is not None
-        return bool(self._can_fight(player) and self.boss and not self.boss.ending and not self.boss.under and self.boss.apart(player.tile) <= boss.REACH)
+        return bool(self._can_fight(player) and self.boss and not self.boss.ending and not self.boss.under and self.boss.apart(player.tile) <= self.boss_reach(player))
+
+    def boss_reach(self, player):
+        """Staves and bows reach a little farther than blades do."""
+        weapon = arena.WEAPONS.get(player.gear["weapon"], arena.FISTS)
+        return boss.REACH if weapon.style == "melee" else boss.FAR_REACH
 
     def attack(self, player):
         """Keep hitting it, for as long as they stay near. Stepping aside is no reason to stop."""
@@ -1663,7 +1727,7 @@ class Lobby:
             for p in fighters:
                 if it.apart(p.tile) > boss.GIVE_UP:
                     p.fighting = False
-                if p.steps or p.swing_wait or p.task or p.visitor or it.under or not p.fighting or it.apart(p.tile) > boss.REACH:
+                if p.steps or p.swing_wait or p.task or p.visitor or it.under or not p.fighting or it.apart(p.tile) > self.boss_reach(p):
                     continue
                 blow = min(it.health, random.randint(0, boss.HARDEST))
                 it.health -= blow
@@ -1877,7 +1941,7 @@ class Lobby:
     # ----- Chat -----
 
     def can_chat(self, player):
-        return self.phase != "play" or not player.alive or self.race is not None  # A race has nothing to give away.
+        return self.phase != "play" or not player.alive or self.race is not None or self.arena is not None  # Those have nothing to give away.
 
     def chat(self, player, text):
         if not isinstance(text, str) or not self.can_chat(player):
@@ -1886,7 +1950,7 @@ class Lobby:
         if not text:
             return
         # The dead can only talk to each other until the game is over.
-        ghost = not player.alive and self.phase != "over"
+        ghost = not player.alive and self.phase != "over" and not self.arena
         for p in self.players.values():
             if not ghost or not p.alive:
                 p.inbox.append({"id": player.id, "name": player.name, "text": text, "ghost": ghost})
@@ -1926,6 +1990,9 @@ class Lobby:
                         self._resume()
             return
         self.casts = [cast for cast in self.casts if self.tick_count - cast.at < CAST_LENGTH]
+        if self.arena and self.phase == "play":
+            self.specs = [spec for spec in self.specs if self.tick_count - spec.at < SPEC_LENGTH]
+            self.arena.chase()
         dances = self._dances()
         for player in self.players.values():
             before = player.tile
@@ -1956,7 +2023,7 @@ class Lobby:
             self._tick_boss()
         if self.phase == "play":
             self.play_ticks += 1
-            self.crypts.tick() if self.crypts else self._tick_boss()
+            (self.arena or self.crypts).tick() if self.arena or self.crypts else self._tick_boss()
             if self.phase != "play":
                 return
             for player in self.players.values():
@@ -2026,7 +2093,7 @@ class Lobby:
             if player.errand and self.foe(player) and player.errand[0] == "boss":
                 path = self.map.path_where(player.tile, lambda t: apart(t, self.foe(player).tile) <= 1, self.in_the_way(player))
             elif player.errand and player.errand[0] == "boss" and self.boss:
-                path = self.map.path_where(player.tile, lambda t: self.boss.apart(t) <= boss.REACH, self.lair())
+                path = self.map.path_where(player.tile, lambda t: self.boss.apart(t) <= self.boss_reach(player), self.lair())
             if path is None:
                 find = self.map.path_beside if player.errand and player.errand[0] != "dig" else self.map.find_path
                 path = find(player.tile, player.goal, self.in_the_way(player))
@@ -2076,7 +2143,7 @@ class Lobby:
         players out of sight must never be sent to someone who should not know.
         """
         playing = self.phase not in ("lobby", "over")
-        sees_all = not playing or not player.alive
+        sees_all = not playing or not player.alive or self.arena is not None
         sight = None if sees_all else self.sight(player)
         # Where people were when a meeting was called would give things away.
         closed = self.phase in ("meeting", "result")
@@ -2113,6 +2180,7 @@ class Lobby:
                     "away": p.away is not None,
                     "bot": p.bot is not None,
                     "watching": p.watching,
+                    "team": p.team if self.arena else None,
                 }
                 for p in self.players.values()
             ],
@@ -2128,7 +2196,7 @@ class Lobby:
                     "prayer": p.prayer,
                     "facing": p.facing if p.emote in SPECS else None,
                     "frozen": p.frozen > 0 or p.iced > 0,
-                    "swung": p.swung == self.tick_count and (self.boss or self.crypts) is not None,
+                    "swung": p.swung == self.tick_count and (self.boss or self.crypts or self.arena) is not None,
                 }
                 for p in self.players.values()
                 if p is player or (self.can_see(player, p) and not closed)
@@ -2143,7 +2211,7 @@ class Lobby:
                 for cast in self.casts
                 if not closed and (sees_all or (cast.x, cast.y) in sight)
             ],
-            "specs": [{"id": spec.id, "by": spec.by, "target": spec.target, "kind": spec.kind, "hits": spec.hits, "best": best_hits(spec.kind, spec.hits)} for spec in self.specs] if self.phase == "lobby" else [],
+            "specs": [{"id": spec.id, "by": spec.by, "target": spec.target, "kind": spec.kind, "hits": spec.hits, "best": best_hits(spec.kind, spec.hits) if spec.special and spec.kind in SPECS else [False] * len(spec.hits), "special": spec.special} for spec in self.specs] if self.phase == "lobby" or self.arena else [],
             "visitors": [
                 {"id": p.id, "kind": p.visitor.view()["kind"], "x": p.visitor_tile[0], "y": p.visitor_tile[1]}
                 for p in self.players.values()
@@ -2151,6 +2219,7 @@ class Lobby:
             ],
             "boss": self._boss_view(player, set() if closed else sight),
             "race": self.crypts.view(player, sight) if self.crypts else None,
+            "arena": self.arena.view(player) if self.arena else None,
             "sabotage": {
                 "kind": self.sabotage,
                 "seconds": None if self.sabotage_left is None else seconds(self.sabotage_left),
@@ -2169,7 +2238,7 @@ class Lobby:
             "winner": self.winner,
             "winReason": self.win_reason,
             "summary": self._summary() if self.phase == "over" else None,
-            "taskBar": {"done": done, "total": total} if self.phase != "lobby" and not self.race else None,
+            "taskBar": {"done": done, "total": total} if self.phase != "lobby" and not self.race and not self.arena else None,
             "you": {
                 "running": player.running,
                 "energy": int(player.energy),
@@ -2266,7 +2335,7 @@ class Lobby:
 
     def _summary(self):
         """How everyone's game went. Only for when it is over, as it gives roles away."""
-        race = self.crypts.summary() if self.crypts else {}
+        race = (self.arena or self.crypts).summary() if self.arena or self.crypts else {}
         names = ("tiles", "wasted", "kills", "repairs", "reports", "votes", "rightVotes", "events", "boss", "clues")
         return {
             "seconds": round(self.play_ticks * TICK_SECONDS),

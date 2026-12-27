@@ -1,0 +1,213 @@
+"use strict";
+
+// The PvP arena: teams, health, sharks, special attacks and swapping weapons.
+// The rules are in arena.py.
+
+const TEAM_COLORS = { 1: "#5fa8ff", 2: "#ff5a48" };
+const FULL_HEALTH = 200;
+const STYLES = [["melee", "Melee", "1"], ["magic", "Magic", "2"], ["ranged", "Ranged", "3"]];
+// Those that act out the same move whether it is a special attack or not
+const SAME_MOVE = [...JUST_ATTACKS, "whip", "scimitar"];
+const LUNGE_LANDS = 200; // Milliseconds
+
+const fighting = () => Boolean(game?.state.arena && game.state.phase === "play");
+const teamOf = (id) => game.state.roster.find((r) => r.id === id)?.team;
+
+// The people drawn at a spot on the map, with whoever is in front first
+function peopleAt(spot) {
+  const now = performance.now();
+  return [...game.players.values()]
+    .map((player) => ({ player, ...position(player, now) }))
+    // Characters are a tile and a half tall.
+    .filter(({ player, x, y }) => player.id !== game.id && !roofOver(Math.round(x), Math.round(y)) && spot.x >= x && spot.x < x + 1 && spot.y >= y - 0.65 && spot.y < y + 0.9)
+    .sort((a, b) => b.y - a.y)
+    .map(({ player }) => player);
+}
+const canFight = (player) => Boolean(fighting() && game.state.arena.you && player.id in game.state.arena.health && teamOf(player.id) !== teamOf(game.id));
+// Whoever a click would attack
+const foeAt = (spot) => (fighting() && game.state.arena.you ? peopleAt(spot).find(canFight) : undefined);
+
+function attackPlayer(player, spot) {
+  if (spot) game.mark = { ...spot.screen, at: performance.now(), color: "#ff3030" };
+  game.aim = null;
+  send({ type: "fight", id: player.id });
+}
+
+// New blows, to act out, and to show the hits once they land
+function followArena({ arena, phase, specs }, before, now) {
+  if (!arena || phase !== "play") {
+    game.blows = [];
+    return;
+  }
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  game.blows = (game.blows ?? []).filter(({ at }) => now - at < 1200);
+  for (const { id, by, target, kind, hits, best, special } of specs) {
+    if (before.specs.some((s) => s.id === id)) continue;
+    const [attacker, other] = [game.players.get(by), game.players.get(target)];
+    const acts = !still && attacker && kind in SPEC_HITS && (special || SAME_MOVE.includes(kind));
+    if (attacker && other) {
+      const [from, to] = [attacker.route.at(-1), other.route.at(-1)];
+      const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+      if (dx || dy) attacker.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+      attacker.strike = acts ? { kind, start: now, x: to[0], y: to[1], target } : null;
+      attacker.swungAt = acts ? -Infinity : now;
+      attacker.lungeAt = kind === "staff" ? null : target;
+    }
+    hits.forEach((amount, i) => {
+      const wait = acts ? (SPEC_HITS[kind][i] ?? 0) * SPEC_SECONDS * 1000 : kind === "staff" ? SHOT_FLIES * 1000 : LUNGE_LANDS;
+      game.blows.push({ by, target, amount, best: best[i], at: now + (still ? 0 : wait), from: now, spell: kind === "staff" && !special && !still, i, of: hits.length });
+    });
+  }
+}
+
+// Health over everyone, the spells in the air and the hits
+function drawArena(c, people, { sx, sy, unit, now }) {
+  const { health } = game.state.arena;
+  for (const { x, y, player } of people) {
+    if (!(player.id in health)) continue;
+    // What has yet to land does not count yet.
+    const coming = game.blows.filter((b) => b.target === player.id && b.at > now).reduce((sum, b) => sum + b.amount, 0);
+    drawHealthBar(c, (100 * Math.min(FULL_HEALTH, health[player.id] + coming)) / FULL_HEALTH, sx((x + 0.5) * TILE), sy(y * TILE - 12), unit);
+  }
+  for (const { by, target, amount, best, at, from, spell, i, of } of game.blows) {
+    const to = spotOf(target, now);
+    if (!to) continue;
+    const start = spell && now < at && spotOf(by, now);
+    if (start) drawBrotherShot(c, "Ahrim", sx((start.x + 0.5) * TILE), sy(start.y * TILE + 2), sx((to.x + 0.5) * TILE), sy(to.y * TILE + 2), unit, (now - from) / 1000);
+    const age = (now - at) / 1000;
+    if (age < 0 || age >= 1.2) continue;
+    const [a, b] = of === 1 ? [0, 0] : of === 2 ? [[-5, -3], [5, 3]][i] : of === 3 ? [[0, -6], [-7, 3], [7, 3]][i] : [[0, -7], [-7, 0], [7, 0], [0, 7]][i];
+    drawHit(c, amount, sx(to.x * TILE + 8 + a), sy(to.y * TILE + 3 + b), unit * 0.75, age, best);
+  }
+}
+
+// A ring in their team's colour, on the ground under someone
+function drawTeamRing(c, player, left, top, scale) {
+  const team = teamOf(player.id);
+  if (!team) return;
+  c.lineWidth = 1.2 * scale;
+  c.strokeStyle = game.state.arena.you?.target === player.id && Math.floor(performance.now() / 250) % 2 ? "#ffffff" : TEAM_COLORS[team];
+  c.beginPath();
+  c.ellipse(left + 8 * scale, top + 22.5 * scale, 7 * scale, 3.2 * scale, 0, 0, Math.PI * 2);
+  c.stroke();
+}
+
+const lastOf = {}; // The weapon last used of each style
+function swapStyle(style) {
+  const { weapons } = game.state.arena.you;
+  const mine = weapons.filter((w) => w.style === style).map((w) => w.item);
+  if (style === "melee") mine.push(null); // Bare hands
+  if (!mine.length) return;
+  const { weapon } = myGear();
+  const at = mine.indexOf(weapon);
+  // From another style, back to the last one. Again goes on to the next.
+  const next = at < 0 ? (mine.includes(lastOf[style]) ? lastOf[style] : mine[0]) : mine[(at + 1) % mine.length];
+  send({ type: "swap", item: next });
+}
+
+function showArena({ arena, phase, you, roster }) {
+  const mine = phase === "play" && you.alive ? arena?.you : null;
+  $("fight").hidden = !mine;
+  $("game").classList.toggle("arena-lobby", Boolean(arena) && phase === "lobby");
+  // A phone has no room for the other panels as well, so they fold away for the fight.
+  const small = innerWidth <= 560;
+  if (Boolean(mine) !== $("game").classList.contains("in-fight")) {
+    $("game").classList.toggle("in-fight", Boolean(mine));
+    if (small) for (const id of ["lobby", "corner", "chat"]) setFold($(id), Boolean(mine || folds[id]));
+  }
+  if (!mine) {
+    delete game.shown.weapons;
+    return;
+  }
+  const { weapon } = roster.find((r) => r.id === game.id).gear;
+  const style = mine.weapons.find((w) => w.item === weapon)?.style ?? "melee";
+  lastOf[style] = weapon;
+  $("fight-health").firstElementChild.style.width = (100 * mine.health) / FULL_HEALTH + "%";
+  $("fight-health").lastElementChild.textContent = mine.health + " / " + FULL_HEALTH;
+  $("fight-health").classList.toggle("low", mine.health <= 60);
+  $("eat").disabled = !mine.sharks || mine.eating || mine.health >= FULL_HEALTH;
+  $("eat").lastChild.textContent = mine.sharks ? "Eat shark: " + mine.sharks + " (E)" : "No sharks left";
+  $("special").disabled = !mine.canSpecial || mine.special < 50;
+  $("special").setAttribute("aria-pressed", String(mine.armed));
+  $("special").style.setProperty("--full", mine.special + "%");
+  $("special").textContent = !mine.canSpecial ? "No special attack" : "Special: " + mine.special + "% (Q)";
+  $("fight-time").textContent = Math.floor(arena.seconds / 60) + ":" + String(arena.seconds % 60).padStart(2, "0") + " left";
+  when("weapons", [mine.weapons, weapon], () => {
+    $("fight-weapons").replaceChildren(
+      ...STYLES.map(([kind, label, key]) => {
+        const group = document.createElement("div");
+        group.setAttribute("role", "group");
+        group.setAttribute("aria-label", label + " weapons");
+        const title = document.createElement("small");
+        title.textContent = label + " (" + key + ")";
+        const row = document.createElement("div");
+        const all = mine.weapons.filter((w) => w.style === kind).map((w) => w.item);
+        if (kind === "melee") all.push(null);
+        for (const item of all) {
+          const name = item ? items[item].name : "Bare hands";
+          const button = slotButton(name, item ? gearPicture(item) : fistPicture(), false, name);
+          button.setAttribute("aria-pressed", String(weapon === item));
+          button.addEventListener("click", () => send({ type: "swap", item }));
+          row.append(button);
+        }
+        if (!all.length) row.append("None yet");
+        group.append(title, row);
+        return group;
+      }),
+    );
+  });
+}
+
+let fist = null;
+function fistPicture() {
+  if (fist) return fist;
+  fist = newCanvas(32, 32);
+  const { slab, box } = pen(fist.getContext("2d"));
+  slab("#d9a077", 8, 9, 17, 14);
+  for (const x of [12, 16, 20]) box("#9c6a48", x, 10, 1, 7);
+  slab("#e8b48c", 6, 15, 9, 6);
+  slab("#8a5f3c", 11, 23, 12, 6);
+  return fist;
+}
+
+let sharkCanvas = null;
+function sharkPicture() {
+  if (sharkCanvas) return sharkCanvas;
+  sharkCanvas = newCanvas(32, 32);
+  const { poly, line, box } = pen(sharkCanvas.getContext("2d"));
+  poly("#8a5a34", [2, 18], [8, 11], [18, 9], [25, 14], [30, 8], [29, 17], [31, 25], [24, 20], [15, 24], [6, 23]);
+  poly("#b98050", [3, 17], [9, 12], [18, 10], [24, 14], [16, 17], [8, 18]);
+  poly("#8a5a34", [13, 10], [19, 3], [20, 10]);
+  poly("#e6cfa8", [5, 21], [14, 20], [22, 19], [15, 23], [8, 23]);
+  for (const x of [11, 14, 17]) line("#5f3a1e", x, 13, x - 1, 19);
+  box("#1c1610", 6, 15, 2, 2);
+  outline(sharkCanvas);
+  return sharkCanvas;
+}
+
+// Everyone by team in the lobby's list, where the host can move them across
+function teamRows(people, rowOf, hosting) {
+  return [1, 2].flatMap((team) => {
+    const title = document.createElement("li");
+    title.className = "team";
+    title.style.color = TEAM_COLORS[team];
+    const members = people.filter((p) => p.team === team);
+    title.textContent = "Team " + team + " (" + members.length + ")";
+    return [
+      title,
+      ...members.map((entry) => {
+        const row = rowOf(entry);
+        if (hosting) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "move";
+          button.textContent = "To Team " + (3 - team);
+          button.setAttribute("aria-label", "Move " + entry.name + " to Team " + (3 - team));
+          button.addEventListener("click", () => send({ type: "team", id: entry.id, team: 3 - team }));
+          row.append(button);
+        }
+        return row;
+      }),
+    ];
+  });
+}

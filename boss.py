@@ -13,6 +13,7 @@ HEALTH_OFF = 75  # So that a small group has a chance too
 STAY = 100  # Ticks it stays for, without meetings
 LEAVES = 5  # Ticks it takes to die or to fly off
 REACH = 2  # Tiles from it that you can fight from
+FAR_REACH = 3  # With a staff or a bow
 GIVE_UP = 6  # Tiles from it at which you have stopped fighting
 SWING = 4  # Ticks between two blows
 HARDEST = 10  # The most one can do

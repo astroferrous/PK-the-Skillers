@@ -214,6 +214,18 @@ async def handle(client, app, message):
         lobby.open_bank(player, message.get("on") is True)
     elif kind == "wield":
         lobby.wield(player, message.get("slot"), message.get("item"))
+    elif kind == "team":
+        lobby.pick_team(player, message.get("id"), message.get("team"))
+    elif kind in ("fight", "swap", "special", "eat"):
+        if lobby.arena and lobby.phase == "play":
+            if kind == "fight":
+                lobby.arena.attack(player, message.get("id"))
+            elif kind == "swap":
+                lobby.arena.swap(player, message.get("item"))
+            elif kind == "special":
+                lobby.arena.ready_special(player, message.get("on"))
+            else:
+                lobby.arena.eat(player)
     elif kind == "leave":
         client.lobby = client.player = None
         client.ready = False

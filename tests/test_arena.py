@@ -1,0 +1,343 @@
+"""The PvP arena: teams, health, sharks, special attacks and who wins."""
+
+import random
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parents[1]))
+import arena
+import boss
+import game
+from game import GameError, Lobby
+
+NUMBER = next(i for i, m in enumerate(game.MAPS) if m.arena)
+MAP = game.MAPS[NUMBER]
+
+
+def everything(player):
+    for i in range(game.progress.WINS, len(player.skills)):
+        player.skills[i] = 9
+
+
+def lobby_of(count, start=True):
+    lobby = Lobby("TEST", game.MAPS[0])
+    people = [lobby.join(f"P{i}") for i in range(count)]
+    lobby.change_setting(people[0], "map", NUMBER)
+    for p in people:
+        everything(p)
+    if start:
+        lobby.start(people[0])
+        assert lobby.phase == "play"
+    return lobby, people
+
+
+def face(a, b, apart=1):
+    """Stand them that many tiles from each other, in the open"""
+    (a.x, a.y), (b.x, b.y) = (10, 11), (10 + apart, 11)
+
+
+def fighter(lobby, player):
+    return lobby.arena.fighters[player.id]
+
+
+def test_the_map_is_fair_and_nobody_can_get_stuck():
+    tiles = {(x, y) for y in range(MAP.height) for x in range(MAP.width) if MAP.is_open(x, y)}
+    assert set(MAP._anywhere()) == tiles and MAP.banks
+    assert all(row == row[::-1] for row in MAP.floor + MAP.objects)
+    left, right = MAP.arena
+    assert len(set(left)) == len(set(MAP.spawns)) == 10 and {*left, *right, *MAP.spawns} <= tiles
+    assert [(MAP.width - 1 - x, y) for x, y in left] == right
+
+
+def test_the_host_picks_the_teams():
+    lobby, (a, b, c) = lobby_of(3, start=False)
+    assert [p.team for p in (a, b, c)] == [1, 2, 1]
+    with pytest.raises(GameError, match="host"):
+        lobby.pick_team(b, a.id, 2)
+    for who, team in ((c.id, 3), (c.id, "2"), (99, 2), (None, 2), (c.id, True), ([], 1)):
+        lobby.pick_team(a, who, team)
+    assert c.team == 1
+    lobby.pick_team(a, b.id, 1)
+    with pytest.raises(GameError, match="Team 2"):
+        lobby.start(a)
+    lobby.pick_team(a, c.id, 2)
+    assert [r["team"] for r in lobby.state_for(b)["roster"]] == [1, 1, 2]
+    lobby.start(a)
+    assert a.tile in MAP.arena[0] and c.tile in MAP.arena[1]
+    lobby.pick_team(a, c.id, 1)
+    assert c.team == 2  # Too late
+    assert not any(p.imposter or p.tasks for p in (a, b, c))
+
+
+def test_teams_mean_nothing_on_the_other_maps():
+    lobby = Lobby("TEST", game.MAPS[0])
+    a, b = lobby.join("A"), lobby.join("B")
+    lobby.pick_team(a, b.id, 1)
+    assert b.team == 2 and lobby.state_for(a)["arena"] is None and lobby.state_for(a)["roster"][0]["team"] is None
+
+
+def test_everyone_has_200_health_and_20_sharks_for_50_each():
+    lobby, (a, b) = lobby_of(2)
+    me = fighter(lobby, a)
+    assert (me.health, me.sharks, me.special) == (200, 20, 100)
+    lobby.arena.eat(a)
+    assert me.sharks == 20  # Not hungry
+    me.health = 100
+    lobby.arena.eat(a)
+    lobby.arena.eat(a)  # Mouth full
+    assert (me.health, me.sharks) == (150, 19) and a.swing_wait == arena.EAT_WAIT
+    for _ in range(arena.EAT_WAIT):
+        lobby.tick()
+    me.health = 170
+    lobby.arena.eat(a)
+    assert (me.health, me.sharks) == (200, 18)
+    me.sharks, me.health, me.eat_wait = 0, 50, 0
+    lobby.arena.eat(a)
+    assert me.health == 50
+
+
+def test_a_special_attack_costs_half_and_comes_back_2_a_second():
+    lobby, (a, b) = lobby_of(2)
+    me = fighter(lobby, a)
+    face(a, b)
+    lobby.arena.swap(a, "voidwaker")
+    lobby.arena.ready_special(a, True)
+    lobby.arena.attack(a, b.id)
+    lobby.tick()
+    assert me.special == 50 and not me.armed and lobby.specs[0].special
+    assert 35 <= 200 - fighter(lobby, b).health <= 105
+    lobby.arena.stop(a)
+    lobby.arena.stop(b)
+    for _ in range(10):  # 6 seconds
+        lobby.tick()
+    assert me.special == pytest.approx(62)
+    me.special = 49
+    lobby.arena.ready_special(a, True)
+    assert not me.armed
+    me.special = 100
+    lobby.arena.swap(a, "greataxe")
+    lobby.arena.ready_special(a, True)
+    assert not me.armed  # It has none.
+
+
+@pytest.mark.parametrize("item", [None, *arena.WEAPONS])
+def test_usual_attacks_hit_much_lower_than_special_ones(item):
+    lobby, (a, b) = lobby_of(2)
+    me, other = fighter(lobby, a), fighter(lobby, b)
+    lobby.arena.swap(a, item)
+    assert a.gear["weapon"] == item
+    usual = [lobby.arena.strike(a, me, b) for _ in range(300)]
+    most = arena.WEAPONS.get(item, arena.FISTS).most
+    assert 0 <= min(usual) and max(usual) <= most
+    if item in arena.NO_SPECIAL:
+        return
+    special = []
+    for _ in range(300):
+        me.special, me.armed = 100, True
+        special.append(lobby.arena.strike(a, me, b))
+        assert me.special == 50
+    assert max(special) > max(usual)
+    if item != "staff":  # Whose special attack is ice barrage
+        assert sum(special) > 1.8 * sum(usual)
+
+
+def test_every_weapon_is_in_the_arena():
+    weapons = {name for name, item in game.progress.ITEMS.items() if item["slot"] == "weapon"}
+    assert set(arena.WEAPONS) == weapons and set(game.SPECS) == weapons - arena.NO_SPECIAL - {"staff"}
+
+
+@pytest.mark.parametrize("item, reach", [("whip", 1), ("staff", 6), ("shadow", 6), ("twistedbow", 6), ("blowpipe", 6)])
+def test_staves_and_bows_reach_6_tiles_and_melee_1(item, reach):
+    lobby, (a, b) = lobby_of(2)
+    lobby.arena.swap(a, item)
+    face(a, b, reach)
+    assert lobby.arena.in_reach(a, b)
+    face(a, b, reach + 1)
+    assert not lobby.arena.in_reach(a, b)
+    lobby.arena.attack(a, b.id)
+    b.away = 99  # So that they do not hit back
+    lobby.tick()
+    lobby.tick()
+    assert a.x > 10 and lobby.arena.in_reach(a, b)  # They walked up.
+
+
+def test_only_bows_and_staves_reach_farther_against_group_content():
+    lobby = Lobby("TEST", game.MAPS[0])
+    a = lobby.join("A")
+    lobby.practise(a, "kbd")
+    x, y = lobby.boss.tile
+    for item, far in ((None, 2), ("whip", 2), ("staff", 3), ("trident", 3), ("twistedbow", 3), ("bowfa", 3), ("blowpipe", 3)):
+        a.gear = {**a.gear, "weapon": item}
+        assert lobby.boss_reach(a) == far
+        for apart in (far, far + 1):
+            a.x, a.y = x + 1 + apart, y
+            assert lobby.boss_in_reach(a) == (apart == far)
+    assert boss.FAR_REACH == 3
+
+
+def test_walls_stop_shots():
+    lobby, (a, b) = lobby_of(2)
+    lobby.arena.swap(a, "twistedbow")
+    a.x, a.y, b.x, b.y = 7, 6, 10, 6  # With a pillar between them
+    assert not MAP.is_open(8, 6) and not lobby.arena.in_reach(a, b)
+
+
+def test_you_can_only_attack_the_other_team():
+    lobby, (a, b, c) = lobby_of(3)
+    face(a, c)
+    for bad in (c.id, a.id, 99, None, "2", [], True):
+        lobby.arena.attack(a, bad)
+        assert fighter(lobby, a).target is None
+    lobby.arena.attack(a, b.id)
+    assert fighter(lobby, a).target == b.id
+    lobby.walk(a, 12, 11)
+    assert fighter(lobby, a).target is None
+
+
+def test_you_can_only_swap_to_what_you_have_unlocked():
+    lobby, (a, b) = lobby_of(2, start=False)
+    a.skills = game.progress.none()
+    a.skills[game.progress.WINS + game.progress.STATS.index("kills")] = 1  # The whip and scimitar
+    a.gear["shield"] = "defender"
+    lobby.start(a)
+    assert fighter(lobby, a).weapons == ["scimitar", "whip"]
+    for bad in ("scythe", "defender", 3, [], {}):
+        lobby.arena.swap(a, bad)
+        assert a.gear["weapon"] is None
+    lobby.arena.swap(a, "whip")
+    assert a.gear["weapon"] == "whip" and a.gear["shield"] == "defender"
+    assert [w["style"] for w in lobby.state_for(a)["arena"]["you"]["weapons"]] == ["melee", "melee"]
+
+
+def test_a_shield_goes_away_for_two_hands_and_gear_comes_back_after():
+    lobby, (a, b) = lobby_of(2, start=False)
+    a.gear = {"weapon": "whip", "shield": "elysian", "hat": "rangerhat", "cape": 0}
+    lobby.start(a)
+    lobby.arena.swap(a, "scythe")
+    assert a.gear["shield"] is None
+    lobby.arena.swap(a, "trident")
+    assert a.gear["shield"] == "elysian"
+    lobby.arena.swap(a, "scythe")
+    lobby.leave(b)
+    assert lobby.winner == "team1" and a.gear == {"weapon": "whip", "shield": "elysian", "hat": "rangerhat", "cape": 0}
+
+
+def test_the_staff_freezes_as_its_special_attack():
+    lobby, (a, b) = lobby_of(2)
+    random.seed(1)
+    face(a, b, 4)
+    lobby.arena.swap(a, "staff")
+    for _ in range(20):
+        fighter(lobby, a).special, fighter(lobby, a).armed, a.swing_wait = 100, True, 0
+        fighter(lobby, b).health = 200
+        lobby.arena.attack(a, b.id)
+        lobby.tick()
+        if b.frozen:
+            break
+    assert b.frozen and lobby.casts and lobby.state_for(b)["casts"]
+    was = b.tile
+    lobby.walk(b, 20, 11)
+    lobby.tick()
+    assert b.tile == was
+
+
+def test_the_last_team_standing_wins():
+    lobby, (a, b, c, d) = lobby_of(4)
+    before = [list(p.skills) for p in (a, b, c, d)]
+    lobby.arena.swap(a, "voidwaker")
+    for foe in (b, d):
+        assert lobby.phase == "play"
+        face(a, foe)
+        fighter(lobby, foe).health = 1
+        a.swing_wait = 0
+        fighter(lobby, a).special, fighter(lobby, a).armed = 100, True
+        lobby.arena.attack(a, foe.id)
+        lobby.tick()
+        assert not foe.alive
+    assert lobby.phase == "over" and lobby.winner == "team1"
+    state = lobby.state_for(b)
+    best = {p["id"]: p for p in state["summary"]["players"]}
+    assert best[a.id]["felled"] == 2 and best[a.id]["dealt"] == 2
+    assert [p.skills for p in (a, b, c, d)] == before  # Nothing is unlocked by it.
+    lobby.play_again(a)
+    assert lobby.phase == "lobby" and all(p.alive for p in (a, b, c, d))
+
+
+def test_someone_who_falls_can_be_seen_but_not_reported_and_can_still_chat():
+    lobby, (a, b, c) = lobby_of(3)
+    lobby.fall(c)
+    c.x, c.y = a.x, a.y
+    state = lobby.state_for(a)
+    assert [body["id"] for body in state["bodies"]] == [c.id] and state["you"]["body"] is None
+    assert not any(p["id"] == c.id for p in state["players"])
+    lobby.report(a)
+    assert lobby.phase == "play"
+    a.inbox.clear()
+    lobby.chat(c, "get them")
+    assert a.inbox[-1]["text"] == "get them"
+    lobby.arena.attack(c, b.id)
+    lobby.arena.eat(c)
+    assert lobby.state_for(c)["arena"]["you"] is None
+
+
+def test_both_falling_at_once_is_a_draw():
+    lobby, (a, b) = lobby_of(2)
+    face(a, b)
+    for p, foe in ((a, b), (b, a)):
+        lobby.arena.swap(p, "voidwaker")
+        fighter(lobby, p).health, fighter(lobby, p).armed = 5, True
+        lobby.arena.attack(p, foe.id)
+    lobby.tick()
+    assert lobby.phase == "over" and lobby.winner == "draw"
+
+
+def test_time_runs_out():
+    lobby, (a, b, c) = lobby_of(3)
+    fighter(lobby, a).health = 1
+    lobby.arena.left = 1
+    lobby.tick()
+    assert lobby.winner == "team1"  # Two against one
+    lobby, (a, b) = lobby_of(2)
+    lobby.arena.left = 1
+    lobby.tick()
+    assert lobby.winner == "draw"
+
+
+def test_leaving_gives_up():
+    lobby, (a, b) = lobby_of(2)
+    lobby.leave(a)
+    assert lobby.winner == "team2"
+
+
+def test_there_is_no_group_content_or_practice_in_it():
+    lobby, (a, b) = lobby_of(2, start=False)
+    lobby.practise(a, "jad")
+    assert lobby.boss is None
+    lobby.change_setting(a, "boss", 1)
+    lobby.start(a)
+    for _ in range(30):
+        lobby.tick()
+    assert lobby.boss is None and lobby.phase == "play"
+
+
+@pytest.mark.parametrize("count", [1, 4, 9])
+def test_games_with_bots_finish(count):
+    random.seed(count)
+    lobby = Lobby("TEST", game.MAPS[0])
+    me = lobby.join("Me")
+    lobby.change_setting(me, "map", NUMBER)
+    for _ in range(count):
+        lobby.add_bot(me)
+    lobby.start(me)
+    bots = [p for p in lobby.players.values() if p.bot]
+    assert all(p.gear["weapon"] for p in bots)
+    for _ in range(arena.GAME_LENGTH + 5):
+        lobby.tick()
+        for p in lobby.players.values():
+            lobby.state_for(p)
+        if lobby.phase == "over":
+            break
+    assert lobby.phase == "over"
+    assert all(p.gear == game.progress.bare() for p in bots)
