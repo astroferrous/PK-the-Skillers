@@ -22,11 +22,11 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - The magic ball in the bank (T) shows who is alive, as it happens, but not where they are. Anyone who died this round is in red, and those everyone already knows about are grey. You can't move while you look, or you stop looking.
 - The plate at the top (above the place name on a phone) says who you are and what to do next. Your tasks and clue scroll are on the left, and a PKer's buttons are together at the bottom. `arrange()` in `static/hud.js` measures every panel and places them so that none cover each other.
 - Emotes (G) play out for everyone who can see you, until you move. Each skill cape has an emote of its own.
-- Finishing 3 tasks of a skill earns its cape, and all 24 earn the Max Cape. Winning a game as a PKer earns the Fire Cape. The Achievement Cape and Quest Cape take a secret code.
+- Finishing 3 tasks of a skill earns its cape, and all 24 earn the Max Cape. Winning a game as a PKer earns the Fire Cape. The Achievement Cape takes a secret code. The Quest Cape takes every weapon but the four that only come from a code.
 - Weapons and shields are unlocked too. They are only for looks:
   - Dragon dagger: kill a skiller from behind. Dragon scimitar and abyssal whip: kill a skiller. Armadyl godsword: kill 5.
   - Ancient staff: kill a skiller in a teleblocked place. Voidwaker: report your own kill.
-  - Anti-dragon shield: get burned by the dragon as a skiller. Dragon defender: be alive when a game ends. Elysian spirit shield: do that 3 times.
+  - Anti-dragon shield: get burned by Elvarg as a skiller. Dragon defender: be alive when a game ends. Elysian spirit shield: do that 3 times.
   - Granite maul: kill 2 skillers in one game. Dinh's bulwark: be alive when a game ends, 5 times.
   - Dragon warhammer and Zaryte crossbow: 1 in 10 each, from two of the group events, for everyone who fought in them.
   - Dharok's greataxe: be alive when a Barrows game with PKers ends, or enter a secret code.
@@ -39,18 +39,18 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of. Two people who follow each other dance round and round, as in the real thing.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
 - Buildings have roofs, and the one you are in loses its roof. The host can turn roofs off for the whole lobby, which makes it easier for everyone. The front wall and doorways always stay in view.
-- Weather: fog, rain and nightfall come and go, one at a time. Each lasts about 40 seconds and shortens everyone's vision, whatever their role: fog by 4 tiles, night by 3 and rain by 2, but never to less than 3. You still see all of the building you are in. Rain drowns out other people's footsteps too. A meeting clears the sky, and there is none underground, in the Barrows race or in the arena. The times are in `weather.py`.
+- Weather: fog, rain and nightfall come and go, one at a time. Each lasts about 40 seconds and shortens everyone's vision, whatever their role: fog by 4 tiles, night by 3 and rain by 2, but never to less than 3. You still see all of the building you are in. Rain drowns out other people's footsteps too. A meeting clears the sky, and there is none underground, in the Barrows race or in the arena. The host can also have one of them stay all round, until the next meeting, with another after it. The times are in `weather.py`.
 - The host picks the map: the town, the Wilderness around Ferox Enclave, the elven city of Prifddinas, or the Barrows, which has two games of its own (see below). The choice is at the top of the screen in the lobby.
 - The table in the map room, on the corner of the bank (the watch room in the Wilderness, the Grand Library in Prifddinas), tells how many people are in each room (T). It cannot tell who they are, and counts bodies too.
 - Every player gets a different task list: one simple task, such as picking a lock in the market, and two in two parts, such as building a raft and then sailing it. The parts go in order. There is an activity for each of the 24 skills, each in a place of its own, and six or more players cover them all between them. The yellow arrows show where to go next (E). So do the blue exclamation points on the minimap. Walking away or a meeting cancels the task.
 - PKers get a list of their own to pretend with, but cannot do tasks.
-- Clue scrolls: one in three finished tasks (or one in three kills, for a PKer) comes with a scroll, which only its owner knows about. It has three steps: emotes to do somewhere, anagrams of places, maps with an X, or directions from the bell, digging (H) for all but the emotes. The casket at the end holds full run energy, something silly and now and then something rare. There are none in the Barrows.
+- Clue scrolls: one in three finished tasks (or one in three kills, for a PKer) comes with a scroll, which only its owner knows about. It has three steps, or as many as the host chooses: emotes to do somewhere, anagrams of places, maps with an X, or directions from the bell, digging (H) for all but the emotes. The casket at the end holds full run energy, something silly and now and then something rare. You lose yours if you die. There are none in the Barrows.
 - PKers kill the nearest skiller in reach (Q), then have to wait. Distance is counted in steps, so walls and counters get in the way. The wait starts again after every meeting.
 - Once a round, from one meeting to the next, each PKer can cast ice barrage (Z, or right-click someone) on a skiller they can see. It holds them where they stand, though they can still do whatever is in reach. One in five splashes and does nothing, and that still uses it up. It has a cooldown of its own, so a PKer can freeze someone and then kill them. Everyone who can see it gets to see who cast it.
 - PKers can also use the trapdoors (V), which join the kitchen and herb garden, the mine and fishing dock, the chapel and agility course, the rune tower and workshop, the slayer cave and archery range, and the warriors' guild and infirmary. Then they have to wait 6 seconds.
 - PKers can sabotage everyone, once every 30 seconds between them:
   - Lights out (1): skillers see only 2 tiles until both lighthouse braziers are relit.
-  - Dragon attack (2): the PKers win unless two different players each fire a ballista within 45 seconds. They stand at the top of the two towers, on either side of the bank.
+  - Elvarg (2), the green dragon: the PKers win unless two different players each fire a ballista within 45 seconds. They stand at the top of the two towers, on either side of the bank.
   - Teleblock (3): pick a place, and nobody alive can walk through its doors for 9 seconds. Trapdoors still work.
   - Random events (4): a visitor turns up for every living player, PKers too, picked at random for each. It interrupts whatever they are doing. Deal with yours within 18 seconds and you can run without tiring for a while. Get it wrong, or ignore them, and you end up somewhere else with no energy.
   - Anyone alive can put the first two right (F). The bell cannot be rung meanwhile, but reporting a body ends a sabotage.
@@ -128,7 +128,8 @@ Roles, kills, ice barrage, bodies, meetings and voting work as on the other maps
 | PKers | Auto | Empty for Auto, or 1, 2 (needs 6 players), 3 (needs 8) |
 | Skiller vision | 7 tiles | 3 to 11 |
 | PKer vision | 7 tiles | 3 to 11 |
-| Weather and night | On | On, Off |
+| Weather and night | Now and then | Now and then, All round, Off |
+| Clue scroll | 3 steps | 1 to 8 |
 | Skiller energy | Normal | Normal, or Infinite so that they can always run |
 | PKer energy | Normal | Normal, or Infinite |
 | Kill distance | 1 tile | 1 to 3 |
@@ -165,7 +166,7 @@ The server limits messages, chat, joining and connections. It tells visitors apa
 - `tasks.py`: the 24 activities, the tasks made from them, and the lists dealt to players
 - `server.py`: the web server and connections
 - `map.json`, `wilderness.json`, `prifddinas.json`, `arena.json` and `barrows.json`: the maps, as rows of floor and object letters. Any object blocks its tile. `static/mapart.js` shows what each letter draws.
-- `static/`: the page. All the art is drawn in code, 32 pixels to a tile: `pixels.js` has the tools, `characters.js` the people, `pictures.js` the task windows, `emotes.js` the skill capes and emotes, `gear.js` the weapons and shields, `attacks.js` their usual attacks, `visitors.js` the random events, `mapart.js` the map and `scenes.js` the title screen and cut scenes.
+- `static/`: the page. All the art is drawn in code, 32 pixels to a tile: `pixels.js` has the tools, `characters.js` the people, `pictures.js` the task windows, `emotes.js` the skill capes and emotes, `gear.js` the weapons and shields, `attacks.js` their usual attacks, `visitors.js` the random events, `mapart.js` the map, `cuts.js` the quick changes of scene, such as into a meeting, and `scenes.js` the title screen and cut scenes.
 
 The home page lists the commit messages under Changes. Run `python log_changes.py "The message"` before each commit to add its message.
 

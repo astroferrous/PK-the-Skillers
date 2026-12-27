@@ -10,7 +10,9 @@ import random
 import re
 
 FOUND = 1 / 3  # How often there is one
-STEPS = 3
+STEPS = 3  # Unless the host changes it
+MOST_STEPS = 8
+KINDS = ["emote", "anagram", "map", "bearings"]
 RARE = 1 / 50  # How often each of these is in a casket
 RARES = {"rangerhat": "Ranger hat", "pickaxe": "3rd age pickaxe"}
 DIG_LENGTH = 3  # Ticks
@@ -49,13 +51,14 @@ def steps_between(start, end):
 
 
 class Clue:
-    def __init__(self, game_map):
+    def __init__(self, game_map, count=STEPS):
         self.map = game_map
         self.at = 0  # Which step they are on
         ground = [t for t in game_map._anywhere() if game_map.objects[t[1]][t[0]] == " "]
         self.places = sorted({name for t in ground if (name := game_map.room_at(*t))})
-        kinds = random.sample(["emote", "anagram", "map", "bearings"], STEPS)
-        rooms = random.sample(self.places, STEPS)
+        # All four kinds in some order, and then the same again
+        kinds = (random.sample(KINDS, len(KINDS)) * count)[:count]
+        rooms = random.sample(self.places, count)
         self.steps = []
         for kind, room in zip(kinds, rooms):
             step = {"kind": kind, "room": room if kind in ("emote", "anagram") else None, "spot": random.choice(ground)}
@@ -82,7 +85,7 @@ class Clue:
 
     @property
     def finished(self):
-        return self.at >= STEPS
+        return self.at >= len(self.steps)
 
     def _right(self, tile):
         """Whether this is the place for the step they are on"""
@@ -104,7 +107,7 @@ class Clue:
 
     def view(self):
         step = self.step
-        view = {"step": self.at + 1, "of": STEPS, "text": step["text"], "dig": step["kind"] != "emote"}
+        view = {"step": self.at + 1, "of": len(self.steps), "text": step["text"], "dig": step["kind"] != "emote"}
         if step["kind"] == "map":
             view["map"] = {"left": step["left"], "top": step["top"], "wide": WIDE, "tall": TALL, "x": step["spot"][0], "y": step["spot"][1]}
         return view

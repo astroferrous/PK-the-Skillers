@@ -20,6 +20,7 @@
     <script defer src="/static/scenes.js"></script>
     <script defer src="/static/sounds.js"></script>
     <script defer src="/static/weather.js"></script>
+    <script defer src="/static/cuts.js"></script>
     <script defer src="/static/client.js"></script>
     <script defer src="/static/hud.js"></script>
   </head>
@@ -33,7 +34,7 @@
       <section class="panel side">
         <h2>Skillers</h2>
         <p>Finish every task between you. There is one for all 24 skills, all over the map.</p>
-        <p>Find a body? Report it, talk it out and vote. Whoever loses the vote is fed to the dragon.</p>
+        <p>Find a body? Report it, talk it out and vote. Whoever loses the vote is fed to Elvarg.</p>
       </section>
       <form id="join-form" class="panel" autocomplete="off">
         <div id="me">
@@ -57,7 +58,7 @@
       <section class="panel side pker">
         <h2>PKers</h2>
         <p>Blend in, pretend to skill, and pick them off when nobody is looking.</p>
-        <p>Slip through trapdoors, put the lights out, call in a dragon or freeze someone with ice barrage. Just don't get caught.</p>
+        <p>Slip through trapdoors, put the lights out, call in Elvarg or freeze someone with ice barrage. Just don't get caught.</p>
       </section>
       <details id="changes" class="panel">
         <summary>Changes</summary>
@@ -353,6 +354,15 @@
       <div id="kill-cam" role="status" hidden>
         <p>Final Kill</p>
         <p><span id="kill-who"></span><small id="kill-how"></small></p>
+      </div>
+
+      <div id="cut" hidden>
+        <i></i><i></i>
+        <div id="cut-card" role="status">
+          <canvas id="cut-art" width="32" height="32" aria-hidden="true"></canvas>
+          <b id="cut-title"></b>
+          <span id="cut-text"></span>
+        </div>
       </div>
 
       <section id="scene" aria-label="Scene" hidden>

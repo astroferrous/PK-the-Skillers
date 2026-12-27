@@ -45,12 +45,14 @@ ITEMS = {
     "warhammer": {"name": "Dragon warhammer", "slot": "weapon", "stat": "warhammer", "needed": 1, "how": "A drop from one of the group events, 1 time in 10"},
     "zaryte": {"name": "Zaryte crossbow", "slot": "weapon", "stat": "zaryte", "needed": 1, "how": "A drop from one of the group events, 1 time in 10"},
     "dinhs": {"name": "Dinh's bulwark", "slot": "weapon", "stat": "survived", "needed": 5, "how": "Survive 5 games", "twoHanded": True},
-    "antidragon": {"name": "Anti-dragon shield", "slot": "shield", "stat": "burned", "needed": 1, "how": "Get burned by the dragon as a skiller"},
+    "antidragon": {"name": "Anti-dragon shield", "slot": "shield", "stat": "burned", "needed": 1, "how": "Get burned by Elvarg as a skiller"},
     "defender": {"name": "Dragon defender", "slot": "shield", "stat": "survived", "needed": 1, "how": "Survive a game"},
     "elysian": {"name": "Elysian spirit shield", "slot": "shield", "stat": "survived", "needed": 3, "how": "Survive 3 games"},
     "serpentine": {"name": "Serpentine helm", "slot": "hat", "stat": "serpentine", "needed": 1, "how": "A drop from one of the group events, 1 time in 10"},
     "rangerhat": {"name": "Ranger hat", "slot": "hat", "stat": "rangerhat", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
 }  # fmt: skip
+# Every weapon but those that only come from a code. All of them earn the Quest Cape.
+QUEST_WEAPONS = [key for key, item in ITEMS.items() if item["slot"] == "weapon" and item["stat"] not in ("secret", "megas")]
 MAX_CAPE = len(SKILLS) + 1
 # A salt and hash of the admin code, which unlocks everything. The code itself is
 # not written down anywhere here, as anyone can read this. Capitals don't matter.
@@ -61,7 +63,7 @@ CLAWS_CODE = ("fedfc2220c34835ec14c4b8cb79f037d", "21bfb5622b641e51b6f5d11d96810
 MEGAS_CODE = ("1c38a7ac9cec964337bee913944c66c8", "bece49d3a86b53a841b26679fa4eb495ac03b64bd0253ff13113ec58477ab7c0")
 # And for the one that unlocks Dharok's greataxe
 AXE_CODE = ("fd6d108ebc1ac9aaf4534a2f4252d467", "8db5f98ace7bc6a82127b3046994b8b393f52b483555bd3eedf93d96022cae50")
-# And for the one that unlocks the Achievement Cape and the Quest Cape
+# And for the one that unlocks the Achievement Cape
 CAPES_CODE = ("1a651340c26fd1f999bac2d6d5b28861", "ee98b94a11be3f2a3c062b6fc7d3a048779f56655acae93861b709956820b7be")
 FIRE_CAPE = MAX_CAPE + 1
 ACHIEVEMENT_CAPE = FIRE_CAPE + 1
@@ -116,9 +118,11 @@ def add(counts, activity):
 def achieve(counts, stat):
     """Counts one more of a stat. Gives the names of what that unlocked."""
     at = WINS + STATS.index(stat)
+    had = may_wear(counts, QUEST_CAPE)
     counts[at] += 1
     capes = ["Fire Cape"] if stat == "wins" and counts[at] == WINS_FOR_CAPE else []
-    return capes + [item["name"] for item in ITEMS.values() if item["stat"] == stat and item["needed"] == counts[at]]
+    won = [item["name"] for item in ITEMS.values() if item["stat"] == stat and item["needed"] == counts[at]]
+    return capes + won + (["Quest Cape"] if may_wear(counts, QUEST_CAPE) and not had else [])
 
 
 def code_unlocks(code):
@@ -159,7 +163,9 @@ def may_wear(counts, cape):
         return min(counts[:WINS]) >= TASKS_FOR_CAPE
     if cape == FIRE_CAPE:
         return counts[WINS] >= WINS_FOR_CAPE
-    if cape in (ACHIEVEMENT_CAPE, QUEST_CAPE):
+    if cape == QUEST_CAPE:
+        return all(may_wield(counts, "weapon", key) for key in QUEST_WEAPONS)
+    if cape == ACHIEVEMENT_CAPE:
         return counts[WINS + STATS.index("diaries")] > 0
     return cape == 0 or counts[cape - 1] >= TASKS_FOR_CAPE
 

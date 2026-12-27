@@ -14,7 +14,7 @@ function showWeather({ weather, you, settings, sabotage }) {
   const { name } = WEATHER[weather.kind];
   const dark = sabotage?.kind === "lights" && !you.imposter;
   const usual = settings[you.imposter ? "imposterVision" : "vision"];
-  const text = name + (you.alive && !dark && usual > 3 ? ": you can't see as far" : "") + " (" + weather.seconds + "s)";
+  const text = name + (you.alive && !dark && usual > 3 ? ": you can't see as far" : "") + (weather.seconds === null ? "" : " (" + weather.seconds + "s)");
   if ($("weather").textContent !== text) $("weather").textContent = text;
 }
 

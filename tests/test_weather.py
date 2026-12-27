@@ -112,3 +112,22 @@ def test_none_underground():
         host.y += 1
     assert lobby.hunt.below(host) and lobby.vision(host) == full
     assert lobby.state_for(host)["weather"] is None
+
+
+def test_it_can_last_all_round_with_another_after_a_meeting():
+    lobby, players = started()
+    lobby.settings.update(weather=2, boss=0)
+    seen = []
+    for _ in range(6):
+        lobby.tick()
+        kind = lobby.weather.kind
+        seen.append(kind)
+        for _ in range(200):
+            lobby.tick()
+            assert lobby.weather.kind == kind
+        assert lobby.weather.depth == KINDS[kind]
+        assert lobby.state_for(players[1])["weather"] == {"kind": kind, "depth": 1, "seconds": None}
+        lobby._call_meeting("x")
+        assert lobby.weather.kind is None
+        lobby._resume()
+    assert all(a != b for a, b in zip(seen, seen[1:]))

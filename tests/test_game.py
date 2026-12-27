@@ -311,14 +311,13 @@ def test_the_admin_code_unlocks_every_cape(monkeypatch):
     asyncio.run(play())
 
 
-def test_the_achievement_and_quest_capes_have_a_code(monkeypatch):
+def test_the_achievement_cape_has_a_code(monkeypatch):
     salt = "22" * 16
     monkeypatch.setattr(progress, "CAPES_CODE", (salt, hashlib.scrypt(b"two words", salt=bytes.fromhex(salt), n=2**14, r=8, p=1, dklen=32).hex()))
     counts = progress.none()
-    both = (progress.ACHIEVEMENT_CAPE, progress.QUEST_CAPE)
-    assert not any(progress.may_wield(counts, "cape", cape) for cape in both)
+    assert not progress.may_wield(counts, "cape", progress.ACHIEVEMENT_CAPE)
     progress.unlock(counts, progress.code_unlocks("Two words"))
-    assert [cape for cape in range(1, 40) if progress.may_wield(counts, "cape", cape)] == list(both)
+    assert [cape for cape in range(1, 40) if progress.may_wield(counts, "cape", cape)] == [progress.ACHIEVEMENT_CAPE]
     assert not any(progress.may_wield(counts, item["slot"], key) for key, item in progress.ITEMS.items())
 
 
@@ -366,3 +365,18 @@ def test_every_panel_that_gets_placed_is_on_the_page():
     watched = re.search(r"for \(const id of (\[[^\]]*\])\) watchPanels", hud).group(1)
     for panel in re.findall(r'"([a-z-]+)"', watched):
         assert page.count(f'id="{panel}"') == 1
+
+
+def test_the_quest_cape_takes_every_weapon_that_needs_no_code():
+    assert set(progress.QUEST_WEAPONS) == {k for k, i in progress.ITEMS.items() if i["slot"] == "weapon"} - {"claws", "scythe", "shadow", "twistedbow"}
+    counts, won = progress.none(), []
+    needed = {}
+    for key in progress.QUEST_WEAPONS:
+        item = progress.ITEMS[key]
+        needed[item["stat"]] = max(needed.get(item["stat"], 0), item["needed"])
+    for stat, times in needed.items():
+        for _ in range(times):
+            assert not progress.may_wear(counts, progress.QUEST_CAPE) and "Quest Cape" not in won
+            won += progress.achieve(counts, stat)
+    assert progress.may_wear(counts, progress.QUEST_CAPE) and won[-1] == "Quest Cape"
+    assert "Quest Cape" not in progress.achieve(counts, "kills")  # Only told once

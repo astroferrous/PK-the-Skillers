@@ -112,7 +112,7 @@ function drawCave({ box, poly, oval, specks, line }, width, height, ground, lit)
   }
 }
 
-// The ejection scene: a dragon breathes fire on whoever was voted out, and
+// The ejection scene: Elvarg breathes fire on whoever was voted out, and
 // leaves a pile of ash. t is in seconds.
 const FIRE_FROM = 1.2;
 const FIRE_UNTIL = 3;
@@ -126,7 +126,7 @@ function drawScene(canvas, sprite, t) {
   const victim = Math.min(width - 28, left + 244);
   backdrop(c, fire ? "lit cave" : "cave", width, height, (p) => drawCave(p, width, height, ground, fire));
 
-  // The dragon rears back, then lunges as it breathes.
+  // She rears back, then lunges as it breathes.
   const lean = t < 0.5 ? 0 : t < FIRE_FROM ? -6 : fire ? 6 : 0;
   const breath = Math.floor(t * 2) % 2;
   const [darkest, dark, green, light, belly] = ["#143d1b", "#1f5a27", "#2f8a3a", "#5cbf5f", "#c9c46a"];
@@ -191,6 +191,18 @@ function drawScene(canvas, sprite, t) {
   blob(glow ? "#ff3030" : "#ffd23f", 112 + x, -114, 7, 5);
   box(OUTLINE, left + 115 + x, ground - 114, 2, 5);
   blob(OUTLINE, 138 + x, -109, 3, 3);
+
+  // Her name at her feet, clear of the words at the top
+  c.font = "16px RS, sans-serif";
+  c.textAlign = "left";
+  const [name, level] = ["Elvarg", " (level-83)"];
+  const from = Math.max(4, left + 66 - c.measureText(name + level).width / 2);
+  for (const [text, dx, color] of [[name, 0, "#ffff00"], [level, c.measureText(name).width, "#ff3030"]]) {
+    c.fillStyle = "#000";
+    c.fillText(text, from + dx + 1, ground + 25);
+    c.fillStyle = color;
+    c.fillText(text, from + dx, ground + 24);
+  }
 
   // Whoever was voted out, shaking, then scorched, then ash
   if (t < FIRE_UNTIL) {
@@ -412,7 +424,7 @@ function drawCoins({ oval, box }, x, y, count, seed) {
 
 // The PKers have won: they dance among stacks of gold outside the bank, while the
 // skillers' graves come up in front and their ghosts drift off. The bank is on
-// fire if it was the dragon that did it.
+// fire if it was Elvarg who did it.
 function drawPkVictory(canvas, skillers, pkers, t, burning) {
   const { c, width, height, box, oval, poly } = stage(canvas, 340);
   const ground = Math.round(height * 0.56);

@@ -1,6 +1,7 @@
 """Fog, rain and nightfall, which come and go during a game.
 
-Each makes everyone see less far for a while, whatever their role. It thickens
+Each makes everyone see less far for a while, or until the next meeting if the
+host wants, whatever their role. It thickens
 and clears one tile at a time. You can still see all of the building you are in.
 """
 
@@ -34,28 +35,32 @@ class Weather:
         self.last = self.kind or self.last
         self.kind = None
         self.depth = 0  # Tiles
-        self.left = 0
+        self.age = 0
+        self.left = 0  # None if it stays all round
         self.wait = random.randint(*FIRST)
 
-    def begin(self, kind):
+    def begin(self, kind, all_round=False):
         self.kind = kind
-        self.left = self.lasts = random.randint(*LASTS)
+        self.age = 0
+        self.left = None if all_round else random.randint(*LASTS)
 
-    def tick(self):
+    def tick(self, all_round=False):
         """One tick of play. Returns what to tell everyone, if anything."""
         if not self.kind:
-            self.wait -= 1
+            self.wait = 0 if all_round else self.wait - 1
             if self.wait > 0:
                 return None
-            self.begin(random.choice([kind for kind in KINDS if kind != self.last]))
+            self.begin(random.choice([kind for kind in KINDS if kind != self.last]), all_round)
             return COMING[self.kind]
-        self.left -= 1
-        if self.left <= 0:
+        self.age += 1
+        if self.left is not None:
+            self.left -= 1
+        if self.left == 0:
             gone = self.kind
             self.clear()
             self.wait = random.randint(*BETWEEN)
             return GOING[gone]
-        self.depth = min(KINDS[self.kind], (self.lasts - self.left) // STEP, self.left // STEP)
+        self.depth = min(KINDS[self.kind], self.age // STEP, KINDS[self.kind] if self.left is None else self.left // STEP)
         return None
 
     def dims(self, reach):
@@ -63,4 +68,4 @@ class Weather:
         return max(min(reach, NEAREST), reach - self.depth)
 
     def view(self):
-        return self.kind and {"kind": self.kind, "depth": self.depth / KINDS[self.kind], "seconds": -(-self.left * 6 // 10)}
+        return self.kind and {"kind": self.kind, "depth": self.depth / KINDS[self.kind], "seconds": self.left and -(-self.left * 6 // 10)}

@@ -151,3 +151,45 @@ def test_a_rare_is_unlocked_and_told_to_all_only_at_the_end(monkeypatch, key, sl
     assert told(b)
     gear = progress.wield(progress.bare(), slot, key)
     assert progress.allowed_gear(a.skills, gear) == gear
+
+
+@pytest.mark.parametrize("count", range(1, clues.MOST_STEPS + 1))
+def test_the_host_chooses_how_many_steps(monkeypatch, count):
+    random.seed(count)
+    for m in MAPS:
+        steps = clues.Clue(m, count).steps
+        assert len(steps) == count and all(a["kind"] != b["kind"] for a, b in zip(steps, steps[1:]))
+    lobby = game.Lobby("TEST", MAPS[0])
+    host, *_ = [lobby.join(f"P{i}") for i in range(4)]
+    lobby.change_setting(host, "clueSteps", count)
+    lobby.settings.update(boss=0, weather=0)
+    lobby.start(host)
+    monkeypatch.setattr(clues, "FOUND", 1)
+    lobby._find_clue(host, "here")
+    assert lobby.state_for(host)["you"]["clue"]["of"] == count
+    for n in range(count):
+        assert host.clue.at == n
+        solve(lobby, host)
+    assert host.clue is None and host.stats["clues"] == 1
+
+
+def test_the_dead_cannot_dig_or_do_clues(monkeypatch):
+    random.seed(2)
+    monkeypatch.setattr(clues, "FOUND", 1)
+    lobby, (pker, a, *_) = started()
+    while not a.clue or a.clue.step["kind"] == "emote":
+        a.clue = clues.Clue(lobby.map)
+    put(a, *(a.clue.step["spot"] if not a.clue.step["room"] else next(t for t in lobby.map._anywhere() if lobby.map.room_at(*t) == a.clue.step["room"])))
+    lobby.dig(a)
+    assert a.emote == "dig"
+    a.alive = False  # Halfway through
+    for _ in range(clues.DIG_LENGTH + 1):
+        lobby.tick()
+    assert a.clue.at == 0
+    you = lobby.state_for(a)["you"]
+    assert you["clue"] is None and not you["canDig"]
+    lobby.dig(a)
+    assert a.emote is None
+    a.clue = None
+    lobby._find_clue(a, "here")
+    assert a.clue is None

@@ -477,7 +477,7 @@ button.fold {
 }
 /* Nothing but the vote and the world map can be seen in a meeting. What people
    were doing when it was called would give them away. */
-#game:has(> #meeting:not([hidden])) > :not(#meeting, #world, #scene, #lost) {
+#game:has(> #meeting:not([hidden])) > :not(#meeting, #world, #scene, #lost, #cut) {
   visibility: hidden;
 }
 #game > #banner.folded {
@@ -2597,5 +2597,137 @@ select {
   #lobby h2 {
     font-size: 19px;
     white-space: nowrap;
+  }
+}
+/* Changes of scene, in cuts.js */
+#cut {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  overflow: hidden;
+}
+#cut[hidden],
+#cut-card[hidden] {
+  display: none;
+}
+#game.closing > :is(#meeting, #world) {
+  visibility: hidden;
+}
+#cut.plain {
+  background: #0b0908;
+  pointer-events: none;
+  animation: cut-clear 0.45s ease-in both;
+}
+#cut.plain > i {
+  display: none;
+}
+#cut > i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50.5%;
+  background: repeating-linear-gradient(90deg, #0003 0 4px, #0000 4px 84px), linear-gradient(var(--door), var(--shade));
+  animation: cut-top 1.5s both;
+}
+#cut > i:first-child {
+  top: 0;
+  border-bottom: 6px solid var(--edge);
+}
+#cut > i:nth-child(2) {
+  bottom: 0;
+  border-bottom: 6px solid var(--edge); /* Which is at the top, as it is upside down */
+  transform: scaleY(-1);
+  animation-name: cut-bottom;
+}
+#cut.body {
+  --door: #1d0706;
+  --shade: #6d1710;
+  --edge: #ff6a55;
+}
+#cut.bell {
+  --door: #1f1505;
+  --shade: #6b4a12;
+  --edge: #ffd23f;
+}
+#cut-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  text-align: center;
+  color: #fff;
+  text-shadow: 2px 2px 0 #000;
+  animation: cut-card 1.5s both;
+}
+#cut-art {
+  width: 128px;
+  height: 128px;
+  image-rendering: pixelated;
+}
+#cut-title {
+  font: clamp(38px, 9vw, 64px) / 1 Bold, sans-serif;
+  color: var(--edge);
+  text-shadow: 3px 3px 0 #000;
+}
+#cut-text {
+  font-size: 26px;
+}
+@keyframes cut-clear {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes cut-top {
+  0% {
+    transform: translateY(-101%);
+    animation-timing-function: ease-in;
+  }
+  12%,
+  78% {
+    transform: none;
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: translateY(-101%);
+  }
+}
+@keyframes cut-bottom {
+  0% {
+    transform: translateY(101%) scaleY(-1);
+    animation-timing-function: ease-in;
+  }
+  12%,
+  78% {
+    transform: scaleY(-1);
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: translateY(101%) scaleY(-1);
+  }
+}
+@keyframes cut-card {
+  0%,
+  9% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+  17%,
+  76% {
+    opacity: 1;
+    transform: none;
+  }
+  84%,
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #cut > i,
+  #cut-card {
+    animation: none;
   }
 }

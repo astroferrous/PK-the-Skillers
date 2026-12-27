@@ -67,7 +67,8 @@ SETTINGS = {
     "imposters": {"label": "PKers", "default": 0, "min": 0, "max": 3},  # 0 goes by the player count
     "vision": {"label": "Skiller vision", "default": 7, "min": 3, "max": 11},
     "imposterVision": {"label": "PKer vision", "default": 7, "min": 3, "max": 11},
-    "weather": {"label": "Weather and night", "default": 1, "choices": [1, 0]},  # They shorten everyone's vision now and then
+    "weather": {"label": "Weather and night", "default": 1, "choices": [1, 2, 0]},  # They shorten everyone's vision: now and then, or 2 all round
+    "clueSteps": {"label": "Clue scroll", "default": clues.STEPS, "min": 1, "max": clues.MOST_STEPS},
     "energy": {"label": "Skiller energy", "default": 0, "choices": [0, 1]},  # 1 never runs out
     "imposterEnergy": {"label": "PKer energy", "default": 0, "choices": [0, 1]},
     "killReach": {"label": "Kill distance", "default": 1, "min": 1, "max": 3},
@@ -98,7 +99,7 @@ TRAPDOOR_WAIT = ticks(6)
 # map objects.
 SABOTAGES = {
     "lights": {"object": "Z", "time": None},  # Skillers see less until the braziers are relit
-    "dragon": {"object": "Q", "time": ticks(45)},  # PKers win unless two people fire the ballistae
+    "dragon": {"object": "Q", "time": ticks(45)},  # Elvarg. PKers win unless two people fire the ballistae
 }
 SABOTAGE_WAIT = ticks(30)
 CAVE_IN_LENGTH = ticks(12)  # How long nobody can dig into a mound, or climb out
@@ -1211,20 +1212,20 @@ class Lobby:
         self._stand_still(player)
         player.emote = kind
         player.emote_at = self.tick_count
-        if player.clue and self.phase == "play" and player.clue.act(kind, player.tile):
+        if player.clue and self._can_act(player) and player.clue.act(kind, player.tile):
             self._next_clue(player)
 
     # ----- Clue scrolls -----
 
     def _find_clue(self, player, where):
         """Now and then there is a clue scroll. Not in the Barrows, where everyone has a route to follow."""
-        if player.bot or player.clue or self.crypts or self.phase != "play" or random.random() >= clues.FOUND:
+        if player.bot or not player.alive or player.clue or self.crypts or self.phase != "play" or random.random() >= clues.FOUND:
             return
-        player.clue = clues.Clue(self.map)
+        player.clue = clues.Clue(self.map, self.settings["clueSteps"])
         player.inbox.append({"name": None, "text": f"You find a clue scroll {where}! Read it under your tasks.", "ghost": False})
 
     def can_dig(self, player):
-        return bool(self.phase == "play" and player.clue and player.clue.view()["dig"] and not player.task and not player.visitor)
+        return bool(self._can_act(player) and player.clue and player.clue.view()["dig"] and not player.task and not player.visitor)
 
     def dig(self, player):
         """Dig for the next step of a clue scroll, which takes a moment. Moving cuts it short."""
@@ -1233,6 +1234,8 @@ class Lobby:
             player.emote, player.emote_at = "dig", self.tick_count
 
     def _dug(self, player):
+        if not self._can_act(player):
+            return  # Killed with the spade in their hands
         if player.clue and player.clue.dig(player.tile):
             self._next_clue(player)
         else:
@@ -2079,7 +2082,7 @@ class Lobby:
         if self.phase == "play":
             self.play_ticks += 1
             if self.settings["weather"] and not self.race and not self.arena:
-                news = self.weather.tick()
+                news = self.weather.tick(self.settings["weather"] == 2)
                 if news:
                     self._announce(news)
             (self.arena or self.crypts).tick() if self.arena or self.crypts else self._tick_boss()
@@ -2100,7 +2103,7 @@ class Lobby:
             elif self.sabotage_left is not None:
                 self.sabotage_left -= 1
                 if self.sabotage_left <= 0:
-                    self._finish("imposters", "The dragon burned the bank down.", burned=True)
+                    self._finish("imposters", "Elvarg burned the bank down.", burned=True)
             for player in self.players.values():
                 player.kill_wait = max(0, player.kill_wait - 1)
                 player.pool_wait = max(0, player.pool_wait - 1)
@@ -2337,7 +2340,7 @@ class Lobby:
                 if playing
                 else [],
                 "station": station,
-                "clue": player.clue.view() if player.clue else None,
+                "clue": player.clue.view() if player.clue and player.alive else None,
                 "canDig": self.can_dig(player),
                 "task": player.task.view() if player.task else None,
                 "visitor": {**player.visitor.view(), "won": player.visitor.won, "seconds": seconds(player.visitor.left)}

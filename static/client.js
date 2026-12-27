@@ -283,10 +283,11 @@ const SKILLS = CAPE_NAMES.slice(1, -4); // After them come the Max, Fire, Achiev
 let tasksForCape = 3; // As in progress.py, until the server says
 let winsForCape = 1;
 let progressKept = true;
+let questWeapons = []; // The keys of those that earn the Quest Cape
 let items = {}; // What can be wielded, from progress.py
 let stats = ["wins"]; // What else is counted, in the order that comes after the skills
 function learnLog(log) {
-  ({ tasksForCape, winsForCape, items, stats, progressKept } = log);
+  ({ tasksForCape, winsForCape, questWeapons, items, stats, progressKept } = log);
 }
 function myProgress() {
   const counts = String(saved("collectionLog") ?? "").split(":")[0].split(".").map(Number);
@@ -306,6 +307,7 @@ function keepProgress(token, always) {
 function capeProgress(cape) {
   const counts = myProgress().slice(0, SKILLS.length);
   const wins = myProgress()[SKILLS.length];
+  if (cape === SKILLS.length + 4) return [questWeapons.filter((key) => itemProgress(key)[0] >= itemProgress(key)[1]).length, questWeapons.length];
   if (cape > SKILLS.length + 2) return [Math.min(1, myProgress()[SKILLS.length + stats.indexOf("diaries")] || 0), 1];
   if (cape === SKILLS.length + 2) return [Math.min(wins, winsForCape), winsForCape];
   if (cape === SKILLS.length + 1) return [counts.filter((n) => n >= tasksForCape).length, SKILLS.length];
@@ -349,7 +351,7 @@ function unlocked({ progress: token, what }) {
     claws: "You have unlocked the Dragon claws! Put them on at the bank.",
     megas: "You have unlocked the Scythe of vitur, Tumeken's shadow and Twisted bow! Put one on at the bank.",
     greataxe: "You have unlocked Dharok's greataxe! Put it on at the bank.",
-    diaries: "You have unlocked the Achievement Cape and the Quest Cape! Put one on at the bank.",
+    diaries: "You have unlocked the Achievement Cape! Put it on at the bank.",
     everything: "Everything is unlocked! Put it on at the bank.",
   };
   $("unlock-message").textContent = token ? won[what] : "That is not the code.";
@@ -859,6 +861,7 @@ function receive(state) {
   showVault(state);
   showMeeting(state);
   showBanner(state, before);
+  showCut(state, before);
   showScene(state);
   showChat(state);
   playSounds(before, state);
@@ -1114,11 +1117,13 @@ function settingText(name, value) {
   if (name === "map") return ["Town", "Wilderness", "Barrows", "Prifddinas", "PvP Arena"][value];
   if (name === "firstBoss") return ["KBD", "Jad", "Zulrah", "Hunllef"][value]; // Then the others, in this order
   if (["health", "sharks", "heal"].includes(name)) return String(value);
-  if (name === "roofs" || name === "weather") return value ? "On" : "Off";
+  if (name === "roofs") return value ? "On" : "Off";
+  if (name === "weather") return ["Off", "Now and then", "All round"][value];
   if (name === "energy" || name === "imposterEnergy") return value ? "Infinite" : "Normal";
   if (name === "imposters") return value ? String(value) : "Auto";
   if (["vision", "imposterVision", "killReach", "freezeReach"].includes(name)) return value + (value === 1 ? " tile" : " tiles");
   if ((name === "freezeTime" || name === "boss") && !value) return "Off";
+  if (name === "clueSteps") return value + (value === 1 ? " step" : " steps");
   return value ? value + "s" : "None";
 }
 
@@ -1149,7 +1154,7 @@ const RACE_SETTINGS = { vision: "Vision", energy: "Run energy" };
 const ARENA_SETTINGS = { health: "Player HP", sharks: "Sharks", heal: "Shark heals", energy: "Run energy" };
 
 // And the ones that don't when there are PKers there
-const NOT_IN_HUNT = ["roofs", "boss", "firstBoss"];
+const NOT_IN_HUNT = ["roofs", "clueSteps", "boss", "firstBoss"];
 
 // The map comes first, so it is at the top of the screen, not in the list.
 const PICKS = [
@@ -2059,7 +2064,7 @@ function showActions({ phase, you, sabotage, teleblock }) {
   $("dragon").hidden = Boolean(race?.hunt);
   const sabotages = race?.hunt
     ? [["lights", "Snuff candles", "out"], ["teleblock", "Cave-in", "rock"], ["events", "Restless brother", "melee"]]
-    : [["lights", "Lights out", "out"], ["dragon", "Dragon", "dragonHead"], ["teleblock", "Teleblock", "teleblocked"], ["events", "Random events", "lamp"]];
+    : [["lights", "Lights out", "out"], ["dragon", "Elvarg", "dragonHead"], ["teleblock", "Teleblock", "teleblocked"], ["events", "Random events", "lamp"]];
   $("sabotage-title").textContent = sabotage ? "A sabotage is under way" : you.sabotageWait > 0 ? "Sabotage in " + you.sabotageWait + "s" : "Sabotage: ready!";
   $("sabotage-title").classList.toggle("ready", !sabotage && !you.sabotageWait);
   sabotages.forEach(([id, label, art], i) => {
@@ -2103,7 +2108,7 @@ function showActions({ phase, you, sabotage, teleblock }) {
         ? "The candles are out! Relight the braziers at the camp. " + left + " to go"
         : sabotage.kind === "lights"
         ? "Lights out! Relight the lighthouse braziers. " + left + " to go"
-        : "Dragon attack! " +
+        : "Elvarg is attacking the bank! " +
           (sabotage.helped
             ? "Someone else must fire the other tower's ballista."
             : left === 1
@@ -2370,7 +2375,7 @@ function showScene({ scene, phase, winner, winReason, roster }) {
       racer: first?.outfit,
       others: roster.filter((r) => !r.watching && r !== first).map((r) => r.outfit),
       pk,
-      burning: pk && winReason.includes("dragon"),
+      burning: pk && winReason.includes("Elvarg"),
       skillers: outfits(false),
       pkers: outfits(true),
       text: (team ? "Team " + team + " wins! " : typeof winner === "number" ? "" : pk ? "The PKers win! " : "The skillers win! ") + winReason,
@@ -2380,6 +2385,7 @@ function showScene({ scene, phase, winner, winReason, roster }) {
   $("scene-hint").hidden = !canSkip();
   if (open !== $("scene").hidden) return;
   $("scene").hidden = !open;
+  if (open) cutTo(null);
   if (open) sound.scene(scene ? "fire" : game.victory.racer !== undefined ? "raceWon" : game.victory.pk ? "pkVictory" : "victory");
   $("scene-text").textContent = "";
   game.sceneStart = performance.now();
@@ -2414,7 +2420,7 @@ function playScene(now) {
   const t = still ? FIRE_UNTIL + 2 : (now - game.sceneStart) / 1000;
   drawScene(canvas, spriteOf(dress(scene.outfit, scene.gear), "left"), t);
   // The verdict comes only once the fire is out.
-  const text = t < FIRE_UNTIL + 0.6 ? scene.name + " was thrown to the dragon..." : scene.verdict;
+  const text = t < FIRE_UNTIL + 0.6 ? scene.name + " was thrown to Elvarg..." : scene.verdict;
   if ($("scene-text").textContent !== text) $("scene-text").textContent = text;
 }
 
@@ -2734,7 +2740,8 @@ const vaultItems = () => [
     const [done, needed] = capeProgress(i + 1);
     const how =
       name === "Fire Cape" ? "Win " + (needed === 1 ? "a game" : needed + " games") + " as a PKer"
-      : i > SKILLS.length + 1 ? "Enter a secret code in the Collection Log"
+      : name === "Quest Cape" ? "Unlock every weapon that doesn't need a code (" + done + " of " + needed + ")"
+      : name === "Achievement Cape" ? "Enter a secret code in the Collection Log"
       : name === "Max Cape" ? "Earn all " + needed + " skill capes (" + done + " of " + needed + ")"
       : "Finish " + needed + " " + name.toLowerCase() + " tasks (" + done + " of " + needed + ")";
     return { slot: "cape", item: i + 1, name: i < SKILLS.length ? name + " cape" : name, picture: capeIcon(i + 1), locked: done < needed, how };

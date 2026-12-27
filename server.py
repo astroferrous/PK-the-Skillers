@@ -326,6 +326,7 @@ LOG = {
     "progressKept": progress.KEPT,
     "tasksForCape": progress.TASKS_FOR_CAPE,
     "winsForCape": progress.WINS_FOR_CAPE,
+    "questWeapons": progress.QUEST_WEAPONS,
     "items": progress.ITEMS,
     "stats": progress.STATS,
 }

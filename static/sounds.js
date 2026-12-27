@@ -753,7 +753,7 @@ function soundsFor(before, state, id) {
     const name = taskSound(was.task, you.task);
     if (name) heard.push(name);
   }
-  if (phase === "play" && was.clue && (you.clue ? you.clue.step > was.clue.step : phase === before.phase)) heard.push(you.clue ? "done" : "casket");
+  if (phase === "play" && you.alive && was.clue && (you.clue ? you.clue.step > was.clue.step : phase === before.phase)) heard.push(you.clue ? "done" : "casket");
   else if (you.clue && !was.clue) heard.push("scroll");
   if (phase === before.phase && you.atPool && you.energy > was.energy + 5 && !was.visitor) heard.push("pool");
   if (state.weather && !before.weather && phase === before.phase && !state.sabotage) heard.push(WEATHER[state.weather.kind].comes);
