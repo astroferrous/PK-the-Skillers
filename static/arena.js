@@ -1,10 +1,11 @@
 "use strict";
 
-// The PvP arena: teams, health, sharks, special attacks and swapping weapons.
+// The PvP arena: teams, health, sharks, special attacks, and the hotbar with your weapons.
 // The rules are in arena.py.
 
 const TEAM_COLORS = { 1: "#5fa8ff", 2: "#ff5a48" };
-const STYLES = [["melee", "Melee", "1"], ["magic", "Magic", "2"], ["ranged", "Ranged", "3"]];
+const STYLES = [["melee", "Melee"], ["magic", "Magic"], ["ranged", "Ranged"]];
+const SHARK_KEY = "5"; // After the four weapons
 // Those that sound the same whether it is a special attack or not
 const SAME_MOVE = [...JUST_ATTACKS, "whip", "scimitar"];
 const LUNGE_LANDS = 200; // Milliseconds
@@ -148,81 +149,122 @@ function drawTeamRing(c, player, left, top, scale) {
   c.stroke();
 }
 
-const lastOf = {}; // The weapon last used of each style
-function swapStyle(style) {
-  const { weapons } = game.state.arena.you;
-  const mine = weapons.filter((w) => w.style === style).map((w) => w.item);
-  if (style === "melee") mine.push(null); // Bare hands
-  if (!mine.length) return;
-  const { weapon } = myGear();
-  const at = mine.indexOf(weapon);
-  // From another style, back to the last one. Again goes on to the next.
-  const next = at < 0 ? (mine.includes(lastOf[style]) ? lastOf[style] : mine[0]) : mine[(at + 1) % mine.length];
-  send({ type: "swap", item: next });
+// One slot of the hotbar, or of the loadout, with its key in the corner
+function hotSlot(item, key, about) {
+  const button = slotButton(items[item].name, gearPicture(item), false, about);
+  const press = document.createElement("kbd");
+  press.textContent = key;
+  button.append(press);
+  return button;
+}
+
+// In the lobby the hotbar shows what you will bring, and clicking it changes that.
+function useSlot(i) {
+  if (game.state.phase === "lobby") openLoadout(i);
+  else send({ type: "swap", item: game.state.arena.loadout[i] });
 }
 
 function showArena({ arena, phase, you, roster }) {
   const mine = phase === "play" && you.alive ? arena?.you : null;
-  $("fight").hidden = !mine;
-  $("game").classList.toggle("arena-lobby", Boolean(arena) && phase === "lobby");
+  const picking = Boolean(arena) && phase === "lobby";
+  $("fight").hidden = !mine && !picking;
+  $("fight").classList.toggle("picking", picking);
+  $("game").classList.toggle("arena-lobby", picking);
+  if (!picking && $("loadout").open) $("loadout").close();
   // A phone has no room for the other panels as well, so they fold away for the fight.
   const small = innerWidth <= 560;
   if (Boolean(mine) !== $("game").classList.contains("in-fight")) {
     $("game").classList.toggle("in-fight", Boolean(mine));
     if (small) for (const id of ["lobby", "corner", "settings", "chat"]) setFold($(id), Boolean(mine) || foldedNow(id));
   }
-  if (!mine) {
+  if (!mine && !picking) {
     delete game.shown.weapons;
     return;
   }
-  const { weapon } = roster.find((r) => r.id === game.id).gear;
-  const style = mine.weapons.find((w) => w.item === weapon)?.style ?? "melee";
-  lastOf[style] = weapon;
+  const weapon = mine ? roster.find((r) => r.id === game.id).gear.weapon : null;
+  when("weapons", [arena.loadout, weapon, picking], () => {
+    $("fight-weapons").replaceChildren(
+      ...arena.loadout.map((item, i) => {
+        const button = hotSlot(item, i + 1, items[item].name + (picking ? ": click to change" : " (" + (i + 1) + ")"));
+        if (mine) button.setAttribute("aria-pressed", String(weapon === item));
+        button.addEventListener("click", () => useSlot(i));
+        return button;
+      }),
+    );
+  });
+  for (const id of ["fight-top", "eat", "special"]) $(id).hidden = picking;
+  $("fight-pick").hidden = !picking;
+  if (!mine) return;
   $("fight-health").firstElementChild.style.width = (100 * mine.health) / arena.full + "%";
   $("fight-health").lastElementChild.textContent = mine.health + " / " + arena.full;
   $("fight-health").classList.toggle("low", mine.health <= 0.3 * arena.full);
   $("eat").disabled = !mine.sharks || mine.eating || mine.health >= arena.full;
-  $("eat").lastChild.textContent = mine.sharks ? "Eat shark: " + mine.sharks + " (E)" : "No sharks left";
+  $("eat-left").textContent = mine.sharks;
+  $("eat").title = mine.sharks ? "Eat a shark (" + SHARK_KEY + ")" : "No sharks left";
+  $("eat").setAttribute("aria-label", mine.sharks ? "Eat a shark, " + mine.sharks + " left" : "No sharks left");
   $("special").disabled = !mine.canSpecial || mine.special < 50;
   $("special").setAttribute("aria-pressed", String(mine.armed > 0));
   $("special").style.setProperty("--full", mine.special + "%");
-  $("special").textContent = !mine.canSpecial ? "No special attack" : (mine.armed > 1 ? "2 specials: " : "Special: ") + mine.special + "% (Q)";
-  $("fight-time").textContent = Math.floor(arena.seconds / 60) + ":" + String(arena.seconds % 60).padStart(2, "0") + " left";
-  when("weapons", [mine.weapons, weapon], () => {
-    $("fight-weapons").replaceChildren(
-      ...STYLES.map(([kind, label, key]) => {
-        const group = document.createElement("div");
-        group.setAttribute("role", "group");
-        group.setAttribute("aria-label", label + " weapons");
-        const title = document.createElement("small");
-        title.textContent = label + " (" + key + ")";
-        const row = document.createElement("div");
-        const all = mine.weapons.filter((w) => w.style === kind).map((w) => w.item);
-        if (kind === "melee") all.push(null);
-        for (const item of all) {
-          const name = item ? items[item].name : "Bare hands";
-          const button = slotButton(name, item ? gearPicture(item) : fistPicture(), false, name);
-          button.setAttribute("aria-pressed", String(weapon === item));
-          button.addEventListener("click", () => send({ type: "swap", item }));
-          row.append(button);
-        }
-        group.append(title, row);
-        return group;
-      }),
-    );
-  });
+  $("special").textContent = !mine.canSpecial ? "No special" : (mine.armed > 1 ? "2 specials " : "Special ") + mine.special + "% (Q)";
+  $("fight-time").textContent = Math.floor(arena.seconds / 60) + ":" + String(arena.seconds % 60).padStart(2, "0");
 }
 
-let fist = null;
-function fistPicture() {
-  if (fist) return fist;
-  fist = newCanvas(32, 32);
-  const { slab, box } = pen(fist.getContext("2d"));
-  slab("#d9a077", 8, 9, 17, 14);
-  for (const x of [12, 16, 20]) box("#9c6a48", x, 10, 1, 7);
-  slab("#e8b48c", 6, 15, 9, 6);
-  slab("#8a5f3c", 11, 23, 12, 6);
-  return fist;
+// ----- Picking what to bring -----
+
+const loadout = { weapons: [], slot: 0 }; // What is picked, and which slot the next one goes in
+function openLoadout(slot) {
+  loadout.weapons = [...game.state.arena.loadout];
+  loadout.slot = slot;
+  showLoadout();
+  if (!$("loadout").open) $("loadout").showModal();
+  $("loadout-slots").children[slot].focus();
+}
+// Puts a weapon in the chosen slot. One that is already in another trades places.
+function bring(item) {
+  const { weapons, slot } = loadout;
+  const at = weapons.indexOf(item);
+  if (at >= 0) weapons[at] = weapons[slot];
+  weapons[slot] = item;
+  loadout.slot = (slot + 1) % weapons.length;
+  save("loadout", weapons);
+  send({ type: "loadout", weapons });
+  showLoadout();
+}
+function showLoadout() {
+  const { weapons, slot } = loadout;
+  const had = $("loadout").contains(document.activeElement) ? document.activeElement.dataset.item : null;
+  $("loadout-slots").replaceChildren(
+    ...weapons.map((item, i) => {
+      const button = hotSlot(item, i + 1, "Slot " + (i + 1) + ": " + items[item].name);
+      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-pressed", String(i === slot));
+      button.addEventListener("click", () => {
+        loadout.slot = i;
+        showLoadout();
+        $("loadout-slots").children[i].focus(); // The buttons are new.
+      });
+      return button;
+    }),
+  );
+  $("loadout-help").textContent = "Choose a weapon for slot " + (slot + 1) + ", now " + items[weapons[slot]].name + ". You start with slot 1 in hand.";
+  $("loadout-weapons").replaceChildren(
+    ...STYLES.flatMap(([kind, label]) => {
+      const title = document.createElement("h3");
+      title.textContent = label;
+      const row = document.createElement("div");
+      row.className = "slots";
+      for (const { item } of game.state.arena.weapons.filter((w) => w.style === kind)) {
+        const at = weapons.indexOf(item);
+        const button = at < 0 ? slotButton(items[item].name, gearPicture(item), false, items[item].name) : hotSlot(item, at + 1, items[item].name + ", in slot " + (at + 1));
+        button.dataset.item = item;
+        button.setAttribute("aria-pressed", String(at >= 0));
+        button.addEventListener("click", () => bring(item));
+        row.append(button);
+      }
+      return [title, row];
+    }),
+  );
+  if (had) $("loadout-weapons").querySelector('[data-item="' + had + '"]')?.focus();
 }
 
 let sharkCanvas = null;

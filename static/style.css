@@ -2406,23 +2406,22 @@ select {
 #fight {
   position: static;
   pointer-events: auto;
-  width: 100%;
-  max-width: 560px;
-  padding: 6px 8px;
+  padding: 4px 6px;
 }
-#fight[hidden] {
-  display: none;
+#fight[hidden],
+#fight [hidden] {
+  display: none !important;
 }
-#fight-top,
-#fight-acts {
+#fight-top {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-bottom: 4px;
 }
 #fight-health {
   position: relative;
   flex: 1;
-  height: 22px;
+  height: 18px;
   background: #7d1410;
 }
 #fight-health i {
@@ -2435,48 +2434,104 @@ select {
   position: absolute;
   inset: 0;
   text-align: center;
-  line-height: 20px;
+  line-height: 16px;
   color: #fff;
   text-shadow: 1px 1px #000;
 }
-#fight-weapons {
+#hotbar,
+#fight-weapons,
+#loadout-slots {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin: 5px 0;
+  justify-content: center;
+  gap: 4px;
 }
-#fight-weapons > div > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-}
-#actions #fight-weapons button {
+#actions #fight-weapons button,
+#actions #eat,
+#loadout-slots button {
+  position: relative;
+  width: 46px;
+  height: 46px;
   min-width: 0;
   min-height: 0;
-  width: 40px;
-  height: 40px;
   padding: 2px;
 }
-#fight-weapons canvas {
+#fight-weapons canvas,
+#eat canvas,
+#loadout-slots canvas {
+  display: block;
+  margin: auto;
   width: 32px;
   height: 32px;
+  image-rendering: pixelated;
 }
-#fight-weapons button[aria-pressed="true"] {
+#fight-weapons kbd,
+#eat kbd,
+#loadout kbd {
+  position: absolute;
+  top: 0;
+  left: 3px;
+  font: 16px/1 Bold, sans-serif;
+  color: #ffff00;
+  text-shadow: 1px 1px #000;
+  pointer-events: none;
+}
+#eat b {
+  position: absolute;
+  right: 3px;
+  bottom: 0;
+  font-size: 16px;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 1px 1px #000;
+}
+#fight-weapons button[aria-pressed="true"],
+#loadout-slots button[aria-pressed="true"] {
   background: #5a6b2e;
   border-color: #b8d060;
 }
-#actions #fight-acts button {
-  flex: 1;
+#actions :is(#special, #fight-pick) {
   min-width: 0;
-  min-height: 44px;
+  min-height: 0;
+  height: 46px;
   padding: 2px 6px;
-  font-size: 20px;
+  font-size: 18px;
+  line-height: 1;
 }
-#eat {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+#actions #special {
+  width: 92px;
+}
+@media (max-width: 380px) {
+  #actions #fight-weapons button,
+  #actions #eat {
+    width: 38px;
+  }
+  #actions #special {
+    width: 76px;
+    padding: 2px;
+  }
+}
+/* What to bring */
+#loadout {
+  margin: auto;
+  padding: 12px;
+  color: inherit;
+  width: min(460px, calc(100vw - 16px));
+  text-align: center;
+}
+#loadout::backdrop {
+  background: #000a;
+}
+#loadout p {
+  margin: 8px 0;
+}
+#loadout h3 {
+  margin: 0 0 2px;
+  font-size: 18px;
+  color: #ff981f;
+  text-align: left;
+}
+#loadout .slots button {
+  position: relative;
 }
 #special {
   background: linear-gradient(90deg, #3f7f8f var(--full, 0%), #3a3025 var(--full, 0%));
@@ -2503,21 +2558,6 @@ select {
     right: 10px;
     bottom: 10px;
     padding: 2px;
-  }
-  #fight {
-    padding: 4px 6px;
-  }
-  #actions #fight-weapons button {
-    width: 32px;
-    height: 38px;
-    padding: 0;
-  }
-  #fight-weapons canvas {
-    width: 28px;
-    height: 28px;
-  }
-  #actions #fight-acts button {
-    font-size: 18px;
   }
 }
 @media (max-width: 560px) {

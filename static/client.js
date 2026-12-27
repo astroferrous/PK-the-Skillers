@@ -120,7 +120,7 @@ function showMenu(message) {
   $("game").hidden = true;
   $("menu").hidden = false;
   $("menu-message").textContent = message;
-  for (const id of ["designer", "skills"]) if ($(id).open) $(id).close();
+  for (const id of ["designer", "skills", "loadout"]) if ($(id).open) $(id).close();
   showMe();
   startTitle();
 }
@@ -155,6 +155,7 @@ function connect(request) {
       learnLog(message);
       keepProgress(message.progress, request.type !== "rejoin");
       enter(message);
+      if (saved("loadout")) send({ type: "loadout", weapons: saved("loadout") });
     }
     else if (message.type === "state" && game) receive(message);
     else if (message.type === "unlocked") unlocked(message);
@@ -1231,7 +1232,7 @@ const PICKS = [
   { label: "Prifddinas", settings: { map: 3 }, note: "The same game, in the crystal city of the elves." },
   { label: "Barrows", settings: { map: 2, barrows: 1 }, note: "Follow your route of brothers, with PKers about." },
   { label: "Barrows Race", settings: { map: 2, barrows: 0 }, note: "Everyone for themselves: first to open the chest wins." },
-  { label: "PvP Arena", settings: { map: 4 }, note: "Two teams fight, and everyone has every weapon." },
+  { label: "PvP Arena", settings: { map: 4 }, note: "Two teams fight, with four weapons each." },
 ];
 $("map-list").append(
   ...PICKS.map(({ label, settings }) => {
@@ -3860,9 +3861,9 @@ for (const [id, key, type = id] of [
 }
 show($("eat").firstElementChild, sharkPicture());
 for (const [id, key, act] of [
-  ["eat", "e", () => send({ type: "eat" })],
+  ["eat", SHARK_KEY, () => send({ type: "eat" })],
   ["special", "q", () => send({ type: "special", on: Boolean(game.state.arena?.you?.twice) || $("special").getAttribute("aria-pressed") !== "true" })],
-  ...STYLES.map(([style, , key]) => [null, key, () => swapStyle(style)]),
+  ...[0, 1, 2, 3].map((i) => [null, String(i + 1), () => useSlot(i)]),
 ]) {
   if (id) $(id).addEventListener("click", act);
   addEventListener("keydown", (event) => {
@@ -3870,6 +3871,8 @@ for (const [id, key, act] of [
     if (!["INPUT", "SELECT"].includes(event.target.tagName)) act();
   });
 }
+$("fight-pick").addEventListener("click", () => openLoadout(0));
+$("loadout-close").addEventListener("click", () => $("loadout").close());
 function raceAct() {
   const { action, x, y } = game.state.race.near[0];
   send({ type: "do", action, x, y });

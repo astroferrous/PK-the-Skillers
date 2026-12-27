@@ -42,6 +42,15 @@ def fighter(lobby, player):
     return lobby.arena.fighters[player.id]
 
 
+def wield(lobby, player, item):
+    """Any weapon at all, as if they had brought it"""
+    if item is None:
+        player.gear = {**player.gear, "weapon": None}  # Nobody can choose this.
+        return
+    player.loadout = [item, *[w for w in arena.WEAPONS if w != item][:3]]
+    lobby.arena.swap(player, item)
+
+
 def test_the_map_is_fair_and_nobody_can_get_stuck():
     tiles = {(x, y) for y in range(MAP.height) for x in range(MAP.width) if MAP.is_open(x, y)}
     assert set(MAP._anywhere()) == tiles and MAP.banks
@@ -102,7 +111,7 @@ def test_a_special_attack_costs_half_and_comes_back_2_a_second():
     lobby, (a, b) = lobby_of(2)
     me = fighter(lobby, a)
     face(a, b)
-    lobby.arena.swap(a, "voidwaker")
+    wield(lobby, a, "voidwaker")
     lobby.arena.ready_special(a, True)
     lobby.arena.attack(a, b.id)
     lobby.tick()
@@ -117,7 +126,7 @@ def test_a_special_attack_costs_half_and_comes_back_2_a_second():
     lobby.arena.ready_special(a, True)
     assert not me.armed
     me.special = 100
-    lobby.arena.swap(a, "greataxe")
+    wield(lobby, a, "greataxe")
     lobby.arena.ready_special(a, True)
     assert not me.armed  # It has none.
 
@@ -126,7 +135,7 @@ def test_a_special_attack_costs_half_and_comes_back_2_a_second():
 def test_usual_attacks_hit_much_lower_than_special_ones(item):
     lobby, (a, b) = lobby_of(2)
     me, other = fighter(lobby, a), fighter(lobby, b)
-    lobby.arena.swap(a, item)
+    wield(lobby, a, item)
     assert a.gear["weapon"] == item
     usual = [lobby.arena.strike(a, me, b) for _ in range(300)]
     most = arena.WEAPONS.get(item, arena.FISTS).most
@@ -151,7 +160,7 @@ def test_every_weapon_is_in_the_arena():
 @pytest.mark.parametrize("item, reach", [("whip", 1), ("staff", 6), ("shadow", 6), ("twistedbow", 6), ("blowpipe", 6)])
 def test_staves_and_bows_reach_6_tiles_and_melee_1(item, reach):
     lobby, (a, b) = lobby_of(2)
-    lobby.arena.swap(a, item)
+    wield(lobby, a, item)
     face(a, b, reach)
     assert lobby.arena.in_reach(a, b)
     face(a, b, reach + 1)
@@ -179,15 +188,15 @@ def test_only_bows_and_staves_reach_farther_against_group_content():
 
 def test_walls_stop_shots():
     lobby, (a, b) = lobby_of(2)
-    lobby.arena.swap(a, "twistedbow")
+    wield(lobby, a, "twistedbow")
     a.x, a.y, b.x, b.y = 7, 6, 10, 6  # With a pillar between them
     assert not MAP.is_open(8, 6) and not lobby.arena.in_reach(a, b)
 
 
 def test_no_shot_clips_a_wall():
     lobby, (a, b) = lobby_of(2)
-    lobby.arena.swap(a, "twistedbow")
-    lobby.arena.swap(b, "twistedbow")
+    wield(lobby, a, "twistedbow")
+    wield(lobby, b, "twistedbow")
     wall = lambda x, y: MAP.objects[int(y + 0.5)][int(x + 0.5)] == "#"
     floor = [(x, y) for y in range(MAP.height) for x in range(MAP.width) if MAP.is_open(x, y)]
     stopped = 0
@@ -205,7 +214,7 @@ def test_no_shot_clips_a_wall():
 
 def test_someone_behind_a_wall_is_walked_to_and_not_hit():
     lobby, (a, b) = lobby_of(2)
-    lobby.arena.swap(a, "twistedbow")
+    wield(lobby, a, "twistedbow")
     a.x, a.y, b.x, b.y = 7, 6, 10, 6
     b.away = 99
     lobby.arena.attack(a, b.id)
@@ -229,20 +238,16 @@ def test_you_can_only_attack_the_other_team():
     assert fighter(lobby, a).target is None
 
 
-def test_everyone_has_every_weapon_but_only_for_the_fight():
+def test_weapons_are_lent_only_for_the_fight():
     lobby, (a, b) = lobby_of(2, start=False)
     a.skills = game.progress.none()
     a.gear["shield"] = "defender"
     lobby.start(a)
-    assert {w["item"] for w in lobby.state_for(a)["arena"]["you"]["weapons"]} == set(arena.WEAPONS)
-    for bad in ("nothing", "defender", 3, [], {}):
-        lobby.arena.swap(a, bad)
-        assert a.gear["weapon"] is None
-    lobby.arena.swap(a, "whip")
-    assert a.gear["weapon"] == "whip" and a.gear["shield"] == "defender"
     for item in arena.WEAPONS:
-        lobby.arena.swap(a, item)
+        wield(lobby, a, item)
         assert a.gear["weapon"] == item
+    wield(lobby, a, "whip")
+    assert a.gear["shield"] == "defender"
     lobby._finish("team1", "")
     assert a.gear["weapon"] is None and a.skills == game.progress.none()
     lobby.play_again(a)
@@ -251,15 +256,47 @@ def test_everyone_has_every_weapon_but_only_for_the_fight():
         lobby.wield(a, "weapon", "scythe")
 
 
+def test_everyone_picks_4_weapons_and_can_use_only_those():
+    lobby, (a, b) = lobby_of(2, start=False)
+    assert {w["item"] for w in lobby.state_for(a)["arena"]["weapons"]} == set(arena.WEAPONS)
+    assert arena.is_loadout(a.loadout) and len(a.loadout) == 4
+    mine = ["scythe", "bowfa", "maul", "staff"]
+    lobby.pick_loadout(a, mine)
+    for bad in (None, "whip", 4, {}, [], mine[:3], [*mine, "whip"], ["maul", "maul", "staff", "whip"], ["whip", "dds", "staff", "defender"], ["whip", "dds", "staff", None], ["whip", "dds", "staff", []]):
+        lobby.pick_loadout(a, bad)
+        assert a.loadout == mine
+    lobby.start(a)
+    assert a.gear["weapon"] == "scythe" and b.gear["weapon"] == arena.LOADOUT[0]  # The first is in hand.
+    assert lobby.state_for(a)["arena"]["loadout"] == mine and lobby.state_for(a)["arena"]["weapons"] == []
+    for item in mine[::-1]:
+        lobby.arena.swap(a, item)
+        assert a.gear["weapon"] == item
+    for bad in ("whip", "nothing", "defender", None, 3, [], {}):
+        lobby.arena.swap(a, bad)
+        assert a.gear["weapon"] == "scythe"
+    lobby.pick_loadout(a, list(arena.LOADOUT))
+    assert a.loadout == mine  # Too late
+    late = lobby.join("Late")
+    lobby.pick_loadout(late, mine[::-1])
+    assert late.loadout == mine[::-1]  # For the next game
+
+
+def test_bots_bring_something_for_near_and_far():
+    for _ in range(200):
+        weapons = arena.random_loadout()
+        assert arena.is_loadout(weapons) and "dinhs" not in weapons
+        assert {arena.WEAPONS[w].reach for w in weapons} == {arena.SHORT, arena.FAR}
+
+
 def test_a_shield_goes_away_for_two_hands_and_gear_comes_back_after():
     lobby, (a, b) = lobby_of(2, start=False)
     a.gear = {"weapon": "whip", "shield": "elysian", "hat": "rangerhat", "cape": 0}
     lobby.start(a)
-    lobby.arena.swap(a, "scythe")
+    wield(lobby, a, "scythe")
     assert a.gear["shield"] is None
-    lobby.arena.swap(a, "trident")
+    wield(lobby, a, "trident")
     assert a.gear["shield"] == "elysian"
-    lobby.arena.swap(a, "scythe")
+    wield(lobby, a, "scythe")
     lobby.leave(b)
     assert lobby.winner == "team1" and a.gear == {"weapon": "whip", "shield": "elysian", "hat": "rangerhat", "cape": 0}
 
@@ -268,7 +305,7 @@ def test_the_staff_freezes_as_its_special_attack():
     lobby, (a, b) = lobby_of(2)
     random.seed(1)
     face(a, b, 4)
-    lobby.arena.swap(a, "staff")
+    wield(lobby, a, "staff")
     for _ in range(20):
         fighter(lobby, a).special, fighter(lobby, a).armed, a.swing_wait = 100, True, 0
         fighter(lobby, b).health = 200
@@ -286,7 +323,7 @@ def test_the_staff_freezes_as_its_special_attack():
 def test_the_last_team_standing_wins():
     lobby, (a, b, c, d) = lobby_of(4)
     before = [list(p.skills) for p in (a, b, c, d)]
-    lobby.arena.swap(a, "voidwaker")
+    wield(lobby, a, "voidwaker")
     for foe in (b, d):
         assert lobby.phase == "play"
         face(a, foe)
@@ -326,7 +363,7 @@ def test_both_falling_at_once_is_a_draw():
     lobby, (a, b) = lobby_of(2)
     face(a, b)
     for p, foe in ((a, b), (b, a)):
-        lobby.arena.swap(p, "voidwaker")
+        wield(lobby, p, "voidwaker")
         fighter(lobby, p).health, fighter(lobby, p).armed = 5, True
         lobby.arena.attack(p, foe.id)
     lobby.tick()
@@ -454,7 +491,7 @@ def test_group_content_stays_for_its_last_blow():
 def test_the_mauls_special_attack_does_not_wait_its_turn():
     lobby, (a, b) = lobby_of(2)
     face(a, b)
-    lobby.arena.swap(a, "maul")
+    wield(lobby, a, "maul")
     lobby.arena.attack(a, b.id)
     lobby.tick()
     assert a.swing_wait == 7 and len(lobby.specs) == 1
@@ -479,7 +516,7 @@ def test_two_of_the_mauls_special_attacks_land_together(monkeypatch):
     face(a, b)
     me, other = fighter(lobby, a), fighter(lobby, b)
     monkeypatch.setattr(lobby, "special_hits", lambda weapon: [55])
-    lobby.arena.swap(a, "maul")
+    wield(lobby, a, "maul")
     lobby.arena.attack(a, b.id)
     a.swing_wait = 7
     for _ in range(5):  # However often they ask, it is two at most.
@@ -506,7 +543,7 @@ def test_two_of_the_mauls_special_attacks_land_together(monkeypatch):
         assert me.special == pytest.approx(left, abs=4) and not me.armed
     # Nothing else can do two.
     me.special = 100
-    lobby.arena.swap(a, "whip")
+    wield(lobby, a, "whip")
     lobby.arena.ready_special(a, True)
     lobby.arena.ready_special(a, True)
     assert me.armed == 1
@@ -515,7 +552,7 @@ def test_two_of_the_mauls_special_attacks_land_together(monkeypatch):
 def test_the_warhammers_special_attack_weakens_whoever_it_hits(monkeypatch):
     lobby, (a, b) = lobby_of(2)
     me, other = fighter(lobby, a), fighter(lobby, b)
-    lobby.arena.swap(a, "warhammer")
+    wield(lobby, a, "warhammer")
     monkeypatch.setattr(lobby, "special_hits", lambda weapon: [0])
     me.armed = True
     lobby.arena.strike(a, me, b)
@@ -538,17 +575,17 @@ def test_the_warhammers_special_attack_weakens_whoever_it_hits(monkeypatch):
 def test_the_bulwark_halves_hits_but_takes_a_moment_to_put_up_or_away(monkeypatch):
     lobby, (a, b) = lobby_of(2)
     monkeypatch.setattr(lobby, "special_hits", lambda weapon: [105])
-    lobby.arena.swap(a, "voidwaker")
-    lobby.arena.swap(b, "dinhs")
+    wield(lobby, a, "voidwaker")
+    wield(lobby, b, "dinhs")
     assert b.swing_wait == arena.BRACE and b.gear["shield"] is None
     me = fighter(lobby, a)
     me.armed = True
     assert lobby.arena.strike(a, me, b) == round(105 / 2)
     assert lobby.specs[-1].best == [True]  # Still their best, though it did less
     b.swing_wait = 0
-    lobby.arena.swap(b, "dinhs")
+    wield(lobby, b, "dinhs")
     assert not b.swing_wait  # Already in their hands
-    lobby.arena.swap(b, "whip")
+    wield(lobby, b, "whip")
     assert b.swing_wait == arena.BRACE
 
 
@@ -559,7 +596,7 @@ def test_the_bulwarks_special_attack_hits_every_foe_around():
     face(a, foes[0])
     foes[1].x, foes[1].y = a.x, a.y
     mine[0].x, mine[0].y = a.x, a.y
-    lobby.arena.swap(a, "dinhs")
+    wield(lobby, a, "dinhs")
     a.swing_wait = 0
     me = fighter(lobby, a)
     me.armed = True

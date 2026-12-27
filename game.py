@@ -411,6 +411,7 @@ class Player:
     imposter: bool = False
     title_color: str = "#ff981f"
     team: int = 1  # For the arena, picked by the host
+    loadout: list = field(default_factory=lambda: list(arena.LOADOUT))  # The weapons they take there
     alive: bool = True
     known_dead: bool = False  # Everyone has been told, at a meeting
     watching: bool = False  # Came too late for this game, so only looks on
@@ -853,6 +854,13 @@ class Lobby:
         chosen = self.players.get(who) if type(who) is int else None
         if chosen and type(team) is int and team in arena.TEAMS:
             chosen.team = team
+
+    def pick_loadout(self, player, weapons):
+        """Which weapons they take into the arena. Too late once they are fighting."""
+        if self.arena and self.phase == "play" and not player.watching:
+            return
+        if arena.is_loadout(weapons):
+            player.loadout = list(weapons)
 
     def _dismiss_bots(self):
         """They don't race in the Barrows, so they go when the host picks that."""

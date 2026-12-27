@@ -228,6 +228,8 @@ async def handle(client, app, message):
         lobby.wield(player, message.get("slot"), message.get("item"))
     elif kind == "team":
         lobby.pick_team(player, message.get("id"), message.get("team"))
+    elif kind == "loadout":
+        lobby.pick_loadout(player, message.get("weapons"))
     elif kind in ("fight", "swap", "special", "eat"):
         if lobby.arena and lobby.phase == "play":
             if kind == "fight":

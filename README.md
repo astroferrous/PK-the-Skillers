@@ -83,9 +83,9 @@ In the lobby, everyone can pick an outfit that nobody else is wearing or design 
 
 Two teams fight until only one has anyone left. The host picks who is on which, in the lobby's list of players. Two players are enough, and bots can play.
 
-- Everyone has 200 health and 20 sharks, which heal 50 each (E). The host can change all three, up to 1000 health, 28 sharks and 200 healed. Eating holds up your next attack.
+- Everyone has 200 health and 20 sharks, which heal 50 each (5, the last slot of the hotbar). The host can change all three, up to 1000 health, 28 sharks and 200 healed. Eating holds up your next attack.
 - Click someone on the other team to attack them, and keep at it until you walk away. Melee reaches 1 tile, and staves, bows and the crossbow 6.
-- Everyone has every weapon, unlocked or not, but only for the fight. Swap by clicking one, or with 1 for melee, 2 for magic and 3 for ranged. Press again for the next of the same kind.
+- Everyone brings four weapons, unlocked or not, but only for the fight. In the lobby, click the hotbar at the bottom to choose them. The browser remembers them. In the fight, 1 to 4 or a click equips one.
 - A special attack (Q) makes your next attack hit as hard as it does in the lobby. It uses 50% of your special attack energy, which comes back at 2% a second. With the ancient staff it is ice barrage, which can freeze. Other attacks hit much lower.
 - Some weapons do more. The granite maul's special attack comes at once, on top of the usual ones and even while you eat. Ask for it twice and both land together. The dragon warhammer's weakens whoever it hits: everyone hits them 30% harder for 6 seconds. The Zaryte crossbow's never misses. Dinh's bulwark halves the damage you take while you hold it, and its special attack hits everyone around you, but it is slow to put up or away.
 - Everyone sees the final kill in slow motion, from close up, before the end scene.

@@ -1,4 +1,4 @@
-"""The PvP arena: two teams fight with any weapon they like, until only one is left."""
+"""The PvP arena: two teams fight with four weapons each, picked beforehand, until only one is left."""
 
 import random
 from dataclasses import dataclass, field
@@ -60,6 +60,21 @@ WEAPONS = {
 # Bots would only hide behind the bulwark.
 BOTS_USE = [w for w in WEAPONS if w != "dinhs"]
 NO_SPECIAL = {None, "greataxe", "pickaxe"}
+LOADOUT = ("whip", "dds", "staff", "twistedbow")  # What everyone takes until they pick for themselves
+
+
+def is_loadout(weapons):
+    """Whether these are as many different weapons as someone can take"""
+    return type(weapons) is list and len(weapons) == len(LOADOUT) and all(type(w) is str and w in WEAPONS for w in weapons) and len(set(weapons)) == len(weapons)
+
+
+def random_loadout():
+    """For a bot: at least one to use up close and one from afar"""
+    near = random.choice([w for w in BOTS_USE if WEAPONS[w].reach == SHORT])
+    far = random.choice([w for w in BOTS_USE if WEAPONS[w].reach > SHORT])
+    picked = [near, far, *random.sample([w for w in BOTS_USE if w not in (near, far)], len(LOADOUT) - 2)]
+    random.shuffle(picked)
+    return picked
 
 
 @dataclass
@@ -108,7 +123,8 @@ class Arena:
         for p in everyone:
             self.fighters[p.id] = Fighter(dict(p.gear), self.full, self.lobby.settings["sharks"])
             if p.bot:
-                self.swap(p, random.choice(BOTS_USE))
+                p.loadout = random_loadout()
+            self.swap(p, p.loadout[0])
             p.x, p.y = spots[p.team].pop()
             p.swing_wait = 0
 
@@ -138,9 +154,9 @@ class Arena:
             self.fighters[player.id].target = None
 
     def swap(self, player, item):
-        """Another weapon, unlocked or not, or None for bare hands. A shield goes away for two hands, and comes back."""
+        """Another of the weapons they brought, unlocked or not. A shield goes away for two hands, and comes back."""
         fighter = self.fighters.get(player.id)
-        if not fighter or not player.alive or not (item is None or (type(item) is str and item in WEAPONS)):
+        if not fighter or not player.alive or item not in player.loadout:
             return
         if item != player.gear["weapon"] and "dinhs" in (item, player.gear["weapon"]):
             player.swing_wait = max(player.swing_wait, BRACE)  # Or everyone would hide behind it between blows.
@@ -313,7 +329,7 @@ class Arena:
             target = min(foes, key=lambda p: far(p) + self.fighters[p.id].health / 25 + random.random() * 4)
             self.attack(bot, target.id)
         if random.random() < 0.06 or (self.weapon(bot).style == "melee" and far(target) > 6 and random.random() < 0.3):
-            self.swap(bot, random.choice([w for w in BOTS_USE if far(target) <= 4 or WEAPONS[w].reach > SHORT]))
+            self.swap(bot, random.choice([w for w in bot.loadout if far(target) <= 4 or WEAPONS[w].reach > SHORT]))
         if me.special >= SPECIAL_COST and not me.armed and random.random() < 0.15:
             for _ in range(random.choice([1, 2])):  # Two only with the maul
                 self.ready_special(bot, True)
@@ -327,6 +343,8 @@ class Arena:
             "seconds": -(-self.left * 6 // 10),
             "health": {p.id: self.fighters[p.id].health for p in self.lobby.players.values() if p.id in self.fighters},
             "weak": [p.id for p in self.lobby.players.values() if self.of(p) and self.fighters[p.id].weak],
+            "loadout": player.loadout,
+            "weapons": [{"item": item, "style": weapon.style} for item, weapon in WEAPONS.items()] if self.lobby.phase == "lobby" else [],  # To pick from
             "you": {
                 "health": fighter.health,
                 "sharks": fighter.sharks,
@@ -336,7 +354,6 @@ class Arena:
                 "twice": player.gear["weapon"] == "maul",  # Whether asking again makes it two
                 "canSpecial": player.gear["weapon"] not in NO_SPECIAL,
                 "target": fighter.target,
-                "weapons": [{"item": item, "style": WEAPONS[item].style} for item in WEAPONS],
             }
             if fighter
             else None,

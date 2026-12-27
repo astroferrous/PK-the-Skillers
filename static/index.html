@@ -104,6 +104,14 @@
       <button id="skills-close" type="button">Close</button>
     </dialog>
 
+    <dialog id="loadout" class="panel" aria-labelledby="loadout-title">
+      <h2 id="loadout-title">Your weapons</h2>
+      <div id="loadout-slots" role="group" aria-label="Slots"></div>
+      <p id="loadout-help" role="status"></p>
+      <div id="loadout-weapons"></div>
+      <button id="loadout-close" type="button">Done</button>
+    </dialog>
+
     <dialog id="designer" class="panel" aria-labelledby="designer-title">
       <h2 id="designer-title">Design your character</h2>
       <div id="designer-body">
@@ -252,10 +260,11 @@
             <span id="fight-health" class="bar"><i></i><b></b></span>
             <span id="fight-time"></span>
           </div>
-          <div id="fight-weapons"></div>
-          <div id="fight-acts">
-            <button id="eat" type="button"><canvas width="32" height="32" aria-hidden="true"></canvas>Eat shark</button>
+          <div id="hotbar">
+            <div id="fight-weapons" role="group" aria-label="Your weapons"></div>
+            <button id="eat" type="button"><canvas width="32" height="32" aria-hidden="true"></canvas><b id="eat-left"></b><kbd>5</kbd></button>
             <button id="special" type="button" aria-pressed="false"></button>
+            <button id="fight-pick" type="button" hidden>Choose weapons</button>
           </div>
         </section>
         <button id="use" type="button" hidden></button>
