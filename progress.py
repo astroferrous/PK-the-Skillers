@@ -20,7 +20,7 @@ SKILLS = [
 SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not named after their skill
 TASKS_FOR_CAPE = 3
 # Counted after the skills. New ones go last, so that everyone keeps their old counts.
-STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe"]
+STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine"]
 WINS = len(SKILLS)  # Where the wins as a PKer are
 WINS_FOR_CAPE = 1
 # What can be wielded from the bank, by the count of which stat unlocks it. The
@@ -38,9 +38,12 @@ ITEMS = {
     "twistedbow": {"name": "Twisted bow", "slot": "weapon", "stat": "megas", "needed": 1, "how": "Enter a secret code under Skill progress", "twoHanded": True},
     "greataxe": {"name": "Dharok's greataxe", "slot": "weapon", "stat": "barrows", "needed": 1, "how": "Survive a Barrows PKers game", "twoHanded": True},
     "pickaxe": {"name": "3rd age pickaxe", "slot": "weapon", "stat": "pickaxe", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
+    "blowpipe": {"name": "Toxic blowpipe", "slot": "weapon", "stat": "blowpipe", "needed": 1, "how": "A drop from one of the group events, 1 time in 10", "twoHanded": True},
+    "trident": {"name": "Trident of the swamp", "slot": "weapon", "stat": "trident", "needed": 1, "how": "A drop from one of the group events, 1 time in 10"},
     "antidragon": {"name": "Anti-dragon shield", "slot": "shield", "stat": "burned", "needed": 1, "how": "Get burned by the dragon as a skiller"},
     "defender": {"name": "Dragon defender", "slot": "shield", "stat": "survived", "needed": 1, "how": "Survive a game"},
     "elysian": {"name": "Elysian spirit shield", "slot": "shield", "stat": "survived", "needed": 3, "how": "Survive 3 games"},
+    "serpentine": {"name": "Serpentine helm", "slot": "hat", "stat": "serpentine", "needed": 1, "how": "A drop from one of the group events, 1 time in 10"},
     "rangerhat": {"name": "Ranger hat", "slot": "hat", "stat": "rangerhat", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
 }  # fmt: skip
 MAX_CAPE = len(SKILLS) + 1

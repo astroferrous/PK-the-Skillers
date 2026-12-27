@@ -15,7 +15,7 @@ import boss
 import clues
 import progress
 from barrows import Hunt, Race
-from boss import Boss, Jad
+from boss import Boss, Jad, Zulrah
 from bots import NAMES, Bot, Crew
 from events import EVENTS
 from tasks import ACTIVITIES, PARTS_EACH, TASK_OF, TASKS, deal_lists
@@ -73,7 +73,7 @@ SETTINGS = {
     "freezeWait": {"label": "Freeze cooldown", "default": 15, "min": 0, "max": 60},
     "freezeReach": {"label": "Freeze distance", "default": 5, "min": 1, "max": 10},
     "boss": {"label": "Group event after", "default": 90, "min": 0, "max": 300},  # 0 is never
-    "bossOrder": {"label": "Group event order", "default": 0, "choices": [0, 1, 2, 3, 4]},  # See next_boss
+    "bossOrder": {"label": "Group event order", "default": 0, "choices": [0, 1, 2, 5, 3, 4, 6]},  # See next_boss
     "bellWait": {"label": "Meeting cooldown", "default": 15, "min": 0, "max": 120},
     "discussion": {"label": "Discussion time", "default": 30, "min": 0, "max": 120},
     "voting": {"label": "Voting time", "default": 45, "min": 15, "max": 180},
@@ -377,8 +377,8 @@ class Player:
     freeze_used: bool = False  # Once a round
     frozen: int = 0  # Ticks until they can move again
     fighting: bool = False  # Hitting the King Black Dragon whenever they can
-    prayer: str | None = None  # Against Jad, one of boss.STYLES
-    jad_hits: int = 0  # Times he has hit them off prayer
+    prayer: str | None = None  # Against Jad and Zulrah, one of boss.STYLES
+    jad_hits: int = 0  # Times he, or Zulrah, has hurt them
     swing_wait: int = 0  # Ticks until their next blow
     swung: int = -99  # The tick of their last one
     iced: int = 0  # Ticks left of looking frozen, for fun in the lobby
@@ -441,7 +441,7 @@ def best_hits(kind, hits):
         return [top and hit >= 10 for hit in hits]
     if kind == "scythe":
         return [hit == most for hit, most in zip(hits, SCYTHE_HITS)]
-    return [hit == {"dds": 48, "voidwaker": 105, "godsword": 85, "shadow": 75, "twistedbow": 90}[kind] for hit in hits]
+    return [hit == {"dds": 48, "voidwaker": 105, "godsword": 85, "shadow": 75, "twistedbow": 90, "blowpipe": 40, "trident": 45, "whip": 50, "scimitar": 47}[kind] for hit in hits]
 
 
 SCYTHE_HITS = (50, 25, 12)  # Each half as hard as the one before
@@ -452,12 +452,16 @@ SPECS = {
     "dds": lambda: [random.randint(1, 48) if random.random() < 0.8 else 0 for _ in range(2)],
     "voidwaker": lambda: [random.randint(35, 105)],  # Which never misses
     "godsword": lambda: [random.randint(10, 85) if random.random() < 0.85 else 0],
+    "whip": lambda: [random.randint(1, 50) if random.random() < 0.85 else 0],
+    "scimitar": lambda: [random.randint(1, 47) if random.random() < 0.85 else 0],
     # These only have their usual attack.
     "scythe": lambda: [random.randint(1, most) if random.random() < 0.85 else 0 for most in SCYTHE_HITS],
     "shadow": lambda: [random.randint(1, 75) if random.random() < 0.9 else 0],
     "twistedbow": lambda: [random.randint(1, 90) if random.random() < 0.85 else 0],
+    "blowpipe": lambda: [random.randint(1, 40) if random.random() < 0.85 else 0],
+    "trident": lambda: [random.randint(1, 45) if random.random() < 0.85 else 0],
 }
-SPEC_REACH = {"shadow": 8, "twistedbow": 10}  # In tiles. The others are for up close.
+SPEC_REACH = {"shadow": 8, "twistedbow": 10, "blowpipe": 7, "trident": 8}  # In tiles. The others are for up close.
 
 
 @dataclass
@@ -749,15 +753,15 @@ class Lobby:
     def next_boss(self):
         """Which boss comes in the next game, by the order the host chose.
 
-        The page calls them event 1 and event 2, so as not to spoil them.
+        The page names them in that order.
         """
-        first, second = boss.NAMES
+        kinds = list(boss.NAMES)
         order = self.settings["bossOrder"]
         if order == 0:  # They take turns, whichever came first.
-            return second if self.boss_kind == first else first
-        if order in (3, 4):
-            return (first, second)[order - 3]
-        return (first, second)[(self.boss_games + order - 1) % 2]
+            return kinds[(kinds.index(self.boss_kind) + 1) % len(kinds)]
+        if order in (3, 4, 6):  # Only that one
+            return kinds[(3, 4, 6).index(order)]
+        return kinds[(self.boss_games + (1, 2, 5).index(order)) % len(kinds)]
 
     def players_needed(self):
         """Enough that one kill can never win the game. Anyone can race alone, against the clock."""
@@ -1477,18 +1481,45 @@ class Lobby:
             return
         tile = random.choice(clear)
         believed = sum(not p.known_dead for p in self.players.values())  # Nobody learns who is dead from its health.
-        self.boss = {"kbd": Boss, "jad": Jad}[self.boss_kind](tile, self.map.place_near(*tile), max(60, boss.HEALTH_EACH * believed - boss.HEALTH_OFF), self.tick_count)
+        self.boss = {"kbd": Boss, "jad": Jad, "zulrah": Zulrah}[self.boss_kind](tile, self.map.place_near(*tile), max(60, boss.HEALTH_EACH * believed - boss.HEALTH_OFF), self.tick_count)
         self.boss_came = True
+        self._clear_lair()
         for p in self.players.values():
-            if p.tile in self.boss.tiles:  # Out of its way
+            p.prayer, p.jad_hits = None, 0
+        self._announce(f"{boss.NAMES[self.boss_kind]} has {'risen' if self.boss_kind == 'zulrah' else 'landed'} near the {self.boss.place}!")
+
+    def _clear_lair(self):
+        """Everyone gets out of its way."""
+        for p in self.players.values():
+            if p.tile in self.boss.tiles:
                 p.x, p.y = next(t for t in self.map.within_steps(p.tile, 9) if t not in self.boss.tiles)
                 p.path.clear()
                 p.errand = None
             elif p.path:  # The way there may be round it now.
                 p.goal = p.errand[1] if p.errand else p.path[-1]
-        for p in self.players.values():
-            p.prayer, p.jad_hits = None, 0
-        self._announce(f"{boss.NAMES[self.boss_kind]} has landed near the {self.boss.place}!")
+
+    def _boss_rises(self):
+        """Zulrah comes up again, close to where it first did, if there is room."""
+        it = self.boss
+        (hx, hy), reach = it.home, boss.ROAMS
+        spots = [(hx + dx, hy + dy) for dx in range(-reach, reach + 1) for dy in range(-reach, reach + 1)]
+        random.shuffle(spots)
+        everywhere = set(self.map._anywhere())
+        tries = 0
+        for x, y in spots:
+            tiles = {(x + dx, y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+            if (x, y) == it.tile or not tiles <= everywhere or any(t in self.map.inside or t in self.map.trapdoors for t in tiles):
+                continue
+            if any(apart((x, y), (b.x, b.y)) <= 2 for b in self.bodies):
+                continue
+            # Never where it would cut anywhere off
+            if len(self.map.within_steps(self.map.spawns[0], 9999, tiles)) == len(everywhere) - 9:
+                it.move((x, y), self.map.place_near(x, y))
+                break
+            tries += 1
+            if tries >= 5:
+                break
+        self._clear_lair()
 
     def pray(self, player, kind):
         """Turn on a prayer against Jad, or off if it already is."""
@@ -1505,7 +1536,7 @@ class Lobby:
         if self.crypts:
             return self.foe(player) is not None
         it = self.boss
-        return bool(self._can_act(player) and it and it.kind == "jad" and not it.ending and (player.fighting or it.apart(player.tile) <= boss.GIVE_UP))
+        return bool(self._can_act(player) and it and it.kind in ("jad", "zulrah") and not it.ending and (player.fighting or it.apart(player.tile) <= boss.GIVE_UP))
 
     def _land_attack(self):
         """Jad's attack reaches everyone he started it on, unless they are praying against it."""
@@ -1516,25 +1547,57 @@ class Lobby:
             blocked = attack["on"][p.id] = p.prayer == attack["kind"]
             if blocked:
                 continue
-            p.jad_hits += 1
-            left = boss.DEADLY - p.jad_hits
-            if left > 0:
-                style = "Magic" if attack["kind"] == "magic" else "Missiles"
-                p.inbox.append({"name": None, "text": f"Jad hit you! You needed Protect from {style}. {left} more and you die.", "ghost": False})
-                continue
-            p.alive = False
-            p.known_dead = True
-            p.frozen = 0
-            p.visitor = p.prayer = None
-            self._stand_still(p)
-            self.bodies.append(Body(p.id, p.name, *p.tile, boss=True))
-            self._announce(f"{p.name} was killed by TzTok-Jad!")
+            style = "Magic" if attack["kind"] == "magic" else "Missiles"
+            self._boss_hurts(p, f"{'Jad' if self.boss.kind == 'jad' else 'Zulrah'} hit you! You needed Protect from {style}.")
         self._check_winner()
+
+    def _boss_hurts(self, player, how):
+        """One hit from a boss that can kill, which everyone hears about if it does"""
+        it = self.boss
+        player.jad_hits += 1
+        left = it.deadly - player.jad_hits
+        if left > 0:
+            player.inbox.append({"name": None, "text": f"{how} {left} more and you die.", "ghost": False})
+            return
+        player.alive = False
+        player.known_dead = True
+        player.frozen = 0
+        player.visitor = player.prayer = None
+        self._stand_still(player)
+        self.bodies.append(Body(player.id, player.name, *player.tile, boss=True))
+        self._announce(f"{player.name} was killed by {boss.NAMES[it.kind]}!")
+
+    def _tick_zulrah(self, near):
+        it = self.boss
+        events = it.tick([p.id for p in self._living() if p.fighting and not p.task and not p.visitor], [p.tile for p in near])
+        if it.under:
+            for p in self.players.values():
+                p.fighting = False
+        if "attack" in events:
+            self._land_attack()
+        if "breath" in events and it.breath["kind"] == "tail":
+            for p in self._living():
+                if it.in_breath(p.tile):
+                    self._sting(p, "tail", "Zulrah's tail hit you! Get off the marked tiles.")
+        for cloud in it.clouds:
+            for p in self._living():
+                if p.id not in cloud["hurt"] and apart(p.tile, (cloud["x"], cloud["y"])) <= 1:
+                    cloud["hurt"].add(p.id)
+                    self._sting(p, "venom", "The venom burns you! Stay out of it.")
+        it.hurts = [hurt for hurt in it.hurts if self.tick_count - hurt["at"] < 3]
+        if "rise" in events:
+            self._boss_rises()
+        self._check_winner()
+
+    def _sting(self, player, kind, how):
+        hurts = self.boss.hurts
+        hurts.append({"id": hurts[-1]["id"] + 1 if hurts else self.tick_count * 100, "on": player.id, "kind": kind, "at": self.tick_count})
+        self._boss_hurts(player, how)
 
     def boss_in_reach(self, player):
         if self.crypts:
             return self.foe(player) is not None
-        return bool(self._can_act(player) and self.boss and not self.boss.ending and self.boss.apart(player.tile) <= boss.REACH)
+        return bool(self._can_act(player) and self.boss and not self.boss.ending and not self.boss.under and self.boss.apart(player.tile) <= boss.REACH)
 
     def attack(self, player):
         """Keep hitting it, for as long as they stay near. Stepping aside is no reason to stop."""
@@ -1561,7 +1624,7 @@ class Lobby:
             for p in fighters:
                 if it.apart(p.tile) > boss.GIVE_UP:
                     p.fighting = False
-                if p.steps or p.swing_wait or p.task or p.visitor or not p.fighting or it.apart(p.tile) > boss.REACH:
+                if p.steps or p.swing_wait or p.task or p.visitor or it.under or not p.fighting or it.apart(p.tile) > boss.REACH:
                     continue
                 blow = min(it.health, random.randint(0, boss.HARDEST))
                 it.health -= blow
@@ -1574,6 +1637,7 @@ class Lobby:
             if it.health <= 0:
                 it.end("slain")
                 self.boss_slain = True
+                self._drop_loot()
                 self._announce(f"{boss.NAMES[it.kind]} is dead! Your task bar leaps ahead.")
                 self._check_winner()
         if self.phase != "play":
@@ -1585,6 +1649,10 @@ class Lobby:
                 self._land_attack()
                 if self.phase != "play":
                     return
+        elif it.kind == "zulrah":
+            self._tick_zulrah(near)
+            if self.phase != "play":
+                return
         elif it.tick([p.tile for p in near]):
             for p in near:
                 if it.in_breath(p.tile):
@@ -1597,6 +1665,16 @@ class Lobby:
                 p.prayer = None
             if it.left <= 0:
                 self.boss = None
+
+    def _drop_loot(self):
+        """Everyone who hurt it, living or dead, has their own luck."""
+        for p in self.players.values():
+            if p.bot or not p.stats["boss"]:
+                continue
+            for item in boss.DROPS.get(self.boss.kind, ()):
+                if random.random() < boss.DROP_CHANCE:
+                    p.inbox.append({"name": None, "text": f"Valuable drop: {progress.ITEMS[item]['name']}!", "ghost": False})
+                    self._achieve(p, item)
 
     def _breathe_on(self, player, kind):
         if kind == "fire":
@@ -2121,6 +2199,15 @@ class Lobby:
             "health": -(-100 * it.health // it.full),
             "seconds": -(-it.left * 6 // 10),
             "ending": it.ending,
+            "deadly": it.deadly if it.kind != "kbd" else None,
+            "form": it.form,
+            "under": it.under > 0,
+            "clouds": [{"x": c["x"], "y": c["y"], "left": c["left"]} for c in it.clouds if sight is None or any(apart((c["x"], c["y"]), t) <= 1 for t in sight)],
+            "hurts": [
+                {"id": hurt["id"], "on": hurt["on"], "kind": hurt["kind"]}
+                for hurt in it.hurts
+                if hurt["on"] in self.players and self.can_see(player, self.players[hurt["on"]])
+            ],
             "breath": dict(it.breath) if it.breath and seen else None,
             # Whom it is aimed at, and once it lands, whether they blocked it
             "attack": {

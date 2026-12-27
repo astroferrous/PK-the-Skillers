@@ -213,6 +213,19 @@ const SOUNDS = {
       for (const off of [1, 1.006]) tone("sine", note * 0.94 * off, note * off, 0.44, 0.75, volume, 0.012);
     }
   },
+  whip({ noise, tone }) {
+    // The swing back, a sharp crack, and the coil shimmering up
+    noise("bandpass", 500, 1600, 0.16, 0.3, 0.3, 0.15);
+    noise("highpass", 2500, 7000, 0.53, 0.06, 0.9, 0.005);
+    noise("bandpass", 1800, 600, 0.55, 0.12, 0.5);
+    for (const [i, note] of [523, 659, 784].entries()) tone("sine", note, note * 1.5, 0.5 + i * 0.09, 0.4, 0.05, 0.1);
+  },
+  scimitar({ noise, tone }) {
+    // One long, bright sweep
+    noise("bandpass", 700, 4200, 0.36, 0.24, 0.6, 0.12);
+    noise("lowpass", 1000, 250, 0.53, 0.12, 0.45);
+    for (const note of [1960, 2930]) tone("sine", note, note * 0.98, 0.5, 0.4, 0.04);
+  },
   scythe({ noise, tone }) {
     // A heavy swoosh, then the blade biting
     noise("bandpass", 300, 1900, 0.24, 0.3, 0.7, 0.18);
@@ -237,6 +250,21 @@ const SOUNDS = {
     tone("sine", 660, 300, 0.5, 0.12, 0.12);
     noise("bandpass", 2600, 5200, 0.51, 0.24, 0.35, 0.03);
     noise("lowpass", 900, 150, 0.74, 0.16, 0.7);
+  },
+  blowpipe({ noise, tone }) {
+    // A breath in, a sharp puff, and the prick of the dart
+    noise("highpass", 1500, 3000, 0.12, 0.24, 0.08, 0.15);
+    noise("bandpass", 1500, 500, 0.4, 0.13, 0.9, 0.01);
+    tone("sine", 480, 190, 0.4, 0.1, 0.25);
+    noise("highpass", 3500, 1500, 0.6, 0.08, 0.3);
+  },
+  trident({ noise, tone }) {
+    // Power gathering, a watery launch, and a bubbling burst
+    tone("sine", 180, 420, 0.08, 0.36, 0.2, 0.25);
+    noise("bandpass", 500, 1700, 0.42, 0.34, 0.45, 0.04);
+    tone("triangle", 620, 260, 0.43, 0.3, 0.18);
+    noise("lowpass", 1500, 200, 0.79, 0.4, 0.7);
+    for (let i = 0; i < 4; i++) tone("sine", 260 + i * 90, 420 + i * 90, 0.8 + i * 0.06, 0.08, 0.14);
   },
   voidwaker({ noise, tone }) {
     tone("sawtooth", 90, 420, 0, 0.6, 0.08, 0.3);
@@ -303,6 +331,17 @@ const SOUNDS = {
   jadHit({ noise, tone }) {
     noise("lowpass", 1400, 200, 0, 0.3, 0.7);
     tone("triangle", 160, 50, 0, 0.3, 0.4);
+  },
+  // Zulrah hissing as it spits, and going under or coming up
+  spit({ noise, tone }) {
+    noise("highpass", 3200, 6000, 0, 0.7, 0.22, 0.25);
+    noise("bandpass", 1800, 500, 1.1, 0.25, 0.5, 0.02);
+    tone("sawtooth", 220, 90, 1.1, 0.2, 0.07);
+  },
+  dive({ noise, tone }) {
+    noise("lowpass", 1500, 250, 0, 0.7, 0.8, 0.05);
+    noise("bandpass", 700, 1800, 0.25, 0.6, 0.3, 0.1);
+    tone("sine", 160, 50, 0, 0.5, 0.25);
   },
   // The Barrows
   // Unrolling a clue scroll, and a casket opening
@@ -569,15 +608,18 @@ function soundsFor(before, state, id) {
     const { boss } = state;
     if (boss && !before.boss) heard.push("roar");
     if (boss?.ending && !before.boss?.ending) heard.push(boss.ending === "slain" ? "slain" : "roar");
-    if (boss?.breath?.ticks === 0) from({ fire: "flames", ice: "barrage", shock: "teleblock" }[boss.breath.kind], "breath", [[boss.breath.x, boss.breath.y]]);
+    if (boss?.breath?.ticks === 0) from({ fire: "flames", ice: "barrage", shock: "teleblock", tail: "crash", venom: "splash" }[boss.breath.kind], "breath", [[boss.breath.x, boss.breath.y]]);
     const { attack } = boss ?? {};
-    if (attack && before.boss?.attack?.id !== attack.id) from(attack.kind === "magic" ? "jadMagic" : "jadRanged", "breath", [[boss.x, boss.y]]);
+    if (attack && before.boss?.attack?.id !== attack.id) from(boss.kind === "zulrah" ? "spit" : attack.kind === "magic" ? "jadMagic" : "jadRanged", "breath", [[boss.x, boss.y]]);
     if (attack?.ticks === 0) {
       for (const blocked of [true, false]) {
         const at = attack.on.filter((o) => o.blocked === blocked).flatMap(({ id: who }) => [...state.players, ...state.bodies].filter((p) => p.id === who));
         if (at.length) from(blocked ? "jadBlocked" : "jadHit", "breath", at.map((p) => [p.x, p.y]));
       }
     }
+    if (boss && before.boss && boss.under !== before.boss.under) from("dive", "breath", [[boss.x, boss.y]]);
+    const stung = (boss?.hurts ?? []).filter((h) => !before.boss?.hurts.some((o) => o.id === h.id)).flatMap(({ on }) => [...state.players, ...state.bodies].filter((p) => p.id === on));
+    if (stung.length) from("jadHit", "breath", stung.map((p) => [p.x, p.y]));
     const swung = state.players.filter((p) => p.swung);
     // Weapons with moves of their own sound like them too.
     const soundOf = ({ id: who }) => {

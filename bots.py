@@ -10,7 +10,6 @@ import re
 from collections import Counter, defaultdict
 
 from barrows import BROTHERS
-from boss import DEADLY
 from delve import Delver, walk_between
 from tasks import ACTIVITIES, TASKS
 
@@ -262,7 +261,7 @@ class Bot(Delver):
             self.dodged = it.attack
             if me.prayer != it.attack["kind"] and random.random() < 0.8:
                 lobby.pray(me, it.attack["kind"])
-            if me.jad_hits == DEADLY - 1 and random.random() < 0.6:
+            if me.jad_hits == it.deadly - 1 and random.random() < 0.6:
                 self.joining = me.fighting = False  # Too close for comfort
         if not self.joining or me.task:
             return False  # They finish what they are doing first.
@@ -272,6 +271,15 @@ class Bot(Delver):
             if safe and random.random() < 0.75:
                 lobby.walk(me, *safe[0])
                 return True
+        venom = lambda t: any(apart(t, (c["x"], c["y"])) <= 1 for c in it.clouds)
+        if venom(me.tile) and not me.frozen:
+            if not me.path:
+                safe = [t for t in lobby.map.within_steps(me.tile, 5, it.tiles) if not venom(t) and not it.in_breath(t)]
+                if safe:
+                    lobby.walk(me, *safe[0])
+            return True
+        if it.under:
+            return True
         if lobby.boss_in_reach(me):
             if not me.fighting and not me.path:
                 lobby.attack(me)

@@ -850,8 +850,10 @@ function followBoss({ boss, players }, before, now) {
   }
   const same = before.boss && game.boss;
   // Coming back after losing connection, he has long landed.
-  const it = same ? game.boss : { landed: before.boss ? -Infinity : now, flip: false, breath: null, hits: [], endedAt: null, attack: null, strikes: [] };
+  const it = same ? game.boss : { landed: before.boss ? -Infinity : now, flip: false, breath: null, hits: [], endedAt: null, attack: null, strikes: [], under: Boolean(boss.under), moved: before.boss ? -Infinity : now };
   if (boss.ending) it.endedAt ??= now;
+  // Zulrah went under, or came back up.
+  if (it.under !== boss.under) [it.under, it.moved] = [boss.under, now];
   const { breath } = boss;
   if (breath) {
     if (!it.breath || it.breath.x !== breath.x || it.breath.y !== breath.y || breath.ticks > it.breath.ticks) {
@@ -875,6 +877,9 @@ function followBoss({ boss, players }, before, now) {
       for (const { id, blocked } of attack.on) it.strikes.push({ id, blocked, at: now });
     }
   } else if (it.attack && !(it.attack.landed && now - it.attack.landsAt < 600)) it.attack = null;
+  for (const { id, on, kind } of boss.hurts) {
+    if (!it.strikes.some((s) => s.hurt === id)) it.strikes.push({ hurt: id, id: on, amount: kind === "venom" ? 20 : 41, color: kind === "venom" ? "#3f8a1e" : undefined, at: now });
+  }
   it.strikes = it.strikes.filter(({ at }) => now - at < 1200);
   for (const { id, amount, by } of boss.hits) {
     if (it.hits.some((h) => h.id === id)) continue;
@@ -1051,7 +1056,7 @@ function showWardrobe({ phase, roster }) {
 
 function settingText(name, value) {
   if (name === "map") return ["Town", "Wilderness", "Barrows"][value];
-  if (name === "bossOrder") return ["Any", "1, then 2", "2, then 1", "Only 1", "Only 2"][value];
+  if (name === "bossOrder") return ["Take turns", "KBD, Jad, Zulrah", "Jad, Zulrah, KBD", "KBD only", "Jad only", "Zulrah, KBD, Jad", "Zulrah only"][value];
   if (name === "roofs") return value ? "On" : "Off";
   if (name === "energy" || name === "imposterEnergy") return value ? "Infinite" : "Normal";
   if (name === "imposters") return value ? String(value) : "Auto";
@@ -1900,13 +1905,17 @@ function showBossBar({ phase, boss, you, race }) {
   $("boss").hidden = !boss || phase !== "play";
   if (!boss) return;
   const jad = boss.kind === "jad";
+  const hurt = " Hits taken: " + you.jadHits + " of " + boss.deadly + ".";
   $("boss-name").textContent = BOSS_NAMES[boss.kind];
   $("boss-health").style.width = boss.health + "%";
   $("boss-bar").setAttribute("aria-label", "Health: " + boss.health + "%");
   $("boss-note").textContent =
     boss.ending === "slain" ? "Slain! The task bar leaps ahead."
     : boss.ending ? "He got away."
-    : jad && you.fighting ? "Fire in his mouth: pray Magic. Up on his hind legs: pray Missiles. Hits taken: " + you.jadHits + " of 2."
+    : jad && you.fighting ? "Fire in his mouth: pray Magic. Up on his hind legs: pray Missiles. Hits taken: " + you.jadHits + " of " + boss.deadly + "."
+    : boss.kind === "zulrah" && boss.seconds > 69 ? "It has risen near the " + boss.place + "! Kill it together and the task bar leaps ahead, but 3 hits kill you."
+    : boss.kind === "zulrah" && boss.under ? "It has gone under! It comes back up nearby. Leaves in " + boss.seconds + "s." + hurt
+    : boss.kind === "zulrah" ? { green: "Green: pray Missiles.", blue: "Blue: pray Magic.", red: "Red: prayers don't help. Get off the tiles its tail is about to hit!" }[boss.form] + (boss.form === "red" ? "" : " Stay out of the venom.") + hurt
     : jad && boss.seconds > 52 ? "He has landed near the " + boss.place + "! Kill him together and the task bar leaps ahead, but 2 hits without the right prayer kill you."
     : boss.seconds > 52 ? "He has landed near the " + boss.place + "! Kill him together and the task bar leaps ahead."
     : "Near the " + boss.place + ". Leaves in " + boss.seconds + "s" + (you.fighting ? ". You're fighting!" : "");
@@ -1938,7 +1947,7 @@ function showActions({ phase, you, sabotage, teleblock }) {
   }
   $("attack").hidden = !you.canFight;
   const { race } = game.state;
-  $("attack").textContent = "Attack " + (race ? "him" : game.state.boss?.kind === "jad" ? "Jad" : "the dragon") + " (A)";
+  $("attack").textContent = "Attack " + (race ? "him" : game.state.boss?.kind === "jad" ? "Jad" : game.state.boss?.kind === "zulrah" ? "Zulrah" : "the dragon") + " (A)";
   $("race-act").hidden = !race?.near.length;
   if (race?.near.length) $("race-act").textContent = race.near[0].label + " (E)";
   $("pray-melee").hidden = !race;
@@ -2170,7 +2179,7 @@ function showSummary({ seconds, players, boss, hunt }, roster) {
     ["Sabotages fixed", (p) => p.repairs, (p) => p.repairs],
     ...(hunt ? [["Knocked out", (p) => p.knocked, (p) => p.knocked]] : [["Random events", (p) => p.events, (p) => p.events], ["Clue scrolls", (p) => p.clues, (p) => p.clues]]),
     ["Right votes", (p) => (p.votes ? p.rightVotes + "/" + p.votes : "-"), (p) => p.rightVotes],
-    ...(boss ? [["Damage to " + (boss === "jad" ? "Jad" : "KBD"), (p) => p.boss, (p) => p.boss]] : []),
+    ...(boss ? [["Damage to " + ({ jad: "Jad", zulrah: "Zulrah" }[boss] ?? "KBD"), (p) => p.boss, (p) => p.boss]] : []),
   ];
   const cell = (kind, text, name) => {
     const box = document.createElement(kind);
@@ -2856,11 +2865,12 @@ function draw(now) {
     if (caveIn) for (const [x, y] of [[brothers[caveIn.key].mound[0], brothers[caveIn.key].mound[1] - 1], brothers[caveIn.key].stairs]) if (inPart(area, x, y)) drawRubble(c, ...at([x, y]));
   }
   const { boss } = game.state;
-  const kbd = boss && game.boss && { x: sx((boss.x - 1) * TILE), y: sy((boss.y - 1) * TILE), unit: scale / FINE, flip: game.boss.flip };
+  const kbd = boss && game.boss && { x: sx((boss.x - 1) * TILE), y: sy((boss.y - 1) * TILE), unit: scale / FINE, flip: game.boss.flip, form: boss.form };
   const breath = kbd && game.boss.breath;
   const jadAttack = kbd && game.boss.attack;
   const jadLeft = jadAttack && (still ? (jadAttack.landed ? -9 : 1.2) : (jadAttack.landsAt - now) / 1000); // Seconds until it lands
   const breathAt = breath && [sx((breath.x - 1) * TILE), sy((breath.y - 1) * TILE), 3 * TILE * scale];
+  if (kbd) for (const cloud of boss.clouds) drawVenom(c, sx((cloud.x - 1) * TILE), sy((cloud.y - 1) * TILE), 3 * TILE * scale, scale / FINE, still ? 0 : now / 1000, cloud.left);
   if (breath && breath.burstAt === null) drawBreathWarning(c, breath.kind, ...breathAt, still ? 0 : now / 1000);
   // Back to front, so nearer things cover farther ones.
   // You go on top of anyone sharing your tile, or as good as, so that you can
@@ -2913,6 +2923,9 @@ function draw(now) {
         age: still ? 9 : (now - game.boss.landed) / 1000,
         breathing: breath?.kind,
         leaving: boss.ending,
+        form: boss.form,
+        up: still ? Number(!boss.under) : (boss.under ? 1 - Math.min(1, (now - game.boss.moved) / 1000 / ZULRAH_DIVES) : Math.min(1, (now - game.boss.moved) / 1000 / ZULRAH_DIVES)),
+        lash: breath?.kind === "tail" ? (breath.burstAt === null ? 1 : 0) : 0,
         ending: game.boss.endedAt === null ? 0 : (now - game.boss.endedAt) / 1000,
       });
       continue;
@@ -2961,18 +2974,20 @@ function draw(now) {
   c.globalAlpha = 1;
   if (breath && breath.burstAt !== null) {
     const [bx, by, size] = breathAt;
-    drawBreath(c, breath.kind, kbdMouths(kbd), bx + size / 2, by + size / 2, size, kbd.unit, still ? 0.9 : (now - breath.burstAt) / 1000);
+    const age = still ? 0.5 : (now - breath.burstAt) / 1000;
+    if (breath.kind === "tail") drawTailSlam(c, kbd, bx + size / 2, by + size / 2, age);
+    drawBreath(c, breath.kind, breath.kind === "tail" ? [] : kbd.form ? [[kbd.x + (48 + (kbd.flip ? -1 : 1) * (ZULRAH_MOUTH[0] - 48 - KBD.left)) * kbd.unit, kbd.y + (94 + ZULRAH_MOUTH[1] - KBD.floor) * kbd.unit]] : kbdMouths(kbd), bx + size / 2, by + size / 2, size, kbd.unit, still ? 0.9 : (now - breath.burstAt) / 1000);
   }
   if (jadAttack && !still) {
-    if (jadAttack.kind === "ranged") drawSlam(c, kbd, JAD_THROW - jadLeft);
+    if (jadAttack.kind === "ranged" && !kbd.form) drawSlam(c, kbd, JAD_THROW - jadLeft);
     for (const id of jadAttack.on) {
       const at = spotOf(id, now);
-      if (at) drawJadShot(c, jadAttack.kind, kbd, sx((at.x + 0.5) * TILE), sy(at.y * TILE + 2), jadLeft);
+      if (at) drawJadShot(c, jadAttack.kind, kbd, sx((at.x + 0.5) * TILE), sy(at.y * TILE + 2), jadLeft, kbd.form && ZULRAH_COLORS[kbd.form].glow);
     }
   }
-  for (const { id, blocked, at } of (kbd && game.boss.strikes) || []) {
+  for (const { id, blocked, at, amount = 33, color } of (kbd && game.boss.strikes) || []) {
     const spot = spotOf(id, now);
-    if (spot) drawHit(c, blocked ? 0 : 33, sx((spot.x + 0.5) * TILE), sy(spot.y * TILE + 4), kbd.unit * 0.9, (now - at) / 1000);
+    if (spot) drawHit(c, blocked ? 0 : amount, sx((spot.x + 0.5) * TILE), sy(spot.y * TILE + 4), kbd.unit * 0.9, (now - at) / 1000, false, color);
   }
   if (kbd) for (const { amount, at, dx, dy } of game.boss.hits) if (now >= at) drawHit(c, amount, kbd.x + (48 + dx) * kbd.unit, kbd.y + (34 + dy) * kbd.unit, kbd.unit, (now - at) / 1000);
 
@@ -3004,18 +3019,18 @@ function draw(now) {
     const attacker = game.players.get(by);
     c.globalAlpha = attacker?.ghost ? 0.45 : 1;
     const age = (now - at) / 1000;
-    if ((enemy || attacker?.emote?.kind === kind) && !(kind in SHOT) && kind !== "voidwaker" && !still) {
+    if ((enemy || attacker?.emote?.kind === kind) && !(kind in SHOT) && kind !== "voidwaker" && kind !== "whip" && !still) {
       const { x, y } = position(attacker, now);
-      if (!roofOver(Math.round(x), Math.round(y))) ({ claws: drawClawing, dds: drawSwipes, godsword: drawJudgement, scythe: drawReap })[kind](c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE, attacker.dir);
+      if (!roofOver(Math.round(x), Math.round(y))) ({ claws: drawClawing, dds: drawSwipes, godsword: drawJudgement, scythe: drawReap, scimitar: drawSever })[kind](c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE, attacker.dir);
     }
     const player = game.players.get(target);
     if (!player && !enemy) continue;
     const { x, y } = enemy ? (enemy.route ? position(enemy, now) : enemy) : position(player, now);
     if (roofOver(Math.round(x), Math.round(y))) continue;
-    if (kind in SHOT && attacker && !still) {
+    if ((kind in SHOT || kind === "whip") && attacker && !still) {
       const from = position(attacker, now);
       const spots = [from.x, from.y, x, y].map((n, i) => (i % 2 ? sy(n * TILE - 10) : sx(n * TILE)));
-      if (!roofOver(Math.round(from.x), Math.round(from.y))) ({ shadow: drawSun, twistedbow: drawTwistedArrow })[kind](c, age, ...spots, scale / FINE, attacker.dir);
+      if (!roofOver(Math.round(from.x), Math.round(from.y))) ({ shadow: drawSun, twistedbow: drawTwistedArrow, blowpipe: drawDart, trident: drawSwampBolt, whip: drawLash })[kind](c, age, ...spots, scale / FINE, attacker.dir);
     }
     if (kind === "voidwaker" && !still) drawVoid(c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE);
     hits.forEach((hit, i) => {
@@ -3246,7 +3261,7 @@ function drawMarks(c, tile, unit, { marked, broken, pools = game.pools, me, now,
   const { boss } = game.state;
   if (boss && game.state.phase === "play") {
     const [x, y] = [(boss.x + 0.5) * tile, (boss.y + 0.5) * tile];
-    for (const [color, grow] of [[Math.floor(now / 400) % 2 && !still ? "#ffd23f" : "#ff4a3a", 2], [boss.kind === "jad" ? "#701424" : "#14160f", 0]]) {
+    for (const [color, grow] of [[Math.floor(now / 400) % 2 && !still ? "#ffd23f" : "#ff4a3a", 2], [{ jad: "#701424", zulrah: "#3f6a1a" }[boss.kind] ?? "#14160f", 0]]) {
       c.fillStyle = color;
       for (const [dx, dy, w, h] of [[-6, -4, 12, 10], [-6, -10, 3, 7], [3, -10, 3, 7]]) box(x + (dx - grow) * unit, y + (dy - grow) * unit, (w + 2 * grow) * unit, (h + 2 * grow) * unit);
     }
@@ -3284,7 +3299,7 @@ function thingAt({ x, y }) {
   const below = y % 1 >= 0.5 ? [Math.floor(y), Math.floor(y) + 1] : [Math.floor(y)];
   const needed = activitiesLeft();
   const { boss } = state;
-  if (boss && !boss.ending && you.alive && Math.abs(column - boss.x) <= 1 && Math.abs(Math.floor(y) - boss.y) <= 1) {
+  if (boss && !boss.ending && !boss.under && you.alive && Math.abs(column - boss.x) <= 1 && Math.abs(Math.floor(y) - boss.y) <= 1) {
     return { action: "boss", verb: "Attack", name: BOSS_NAMES[boss.kind], x: boss.x, y: boss.y, wide: 1 };
   }
   const foe = state.race?.foes.find((f) => f.id === game.id);

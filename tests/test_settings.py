@@ -50,7 +50,7 @@ def test_settings_survive_a_rematch():
     assert lobby.phase == "lobby" and lobby.settings["killWait"] == 60
 
 
-@pytest.mark.parametrize("order, expected", [(1, "kjkj"), (2, "jkjk"), (3, "kkkk"), (4, "jjjj")])
+@pytest.mark.parametrize("order, expected", [(1, "kjzk"), (2, "jzkj"), (5, "zkjz"), (3, "kkkk"), (4, "jjjj"), (6, "zzzz")])
 def test_the_host_chooses_the_order_of_group_events(order, expected):
     lobby, (host, *_) = waiting(4)
     lobby.start(host)  # Games before the choice do not count.

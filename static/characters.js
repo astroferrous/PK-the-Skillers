@@ -65,7 +65,9 @@ function styleOf(outfit) {
     const { base, weapon, shield, headgear, cape } = outfit; // See dress in gear.js.
     const style = styleOf(base);
     if (headgear) {
-      Object.assign(style, { hat: GEAR[headgear].hat, hatMain: "#5b861c", hatTrim: "#a34a16" });
+      const { hat, main, trim, full } = GEAR[headgear];
+      Object.assign(style, { hat, hatMain: main, hatTrim: trim });
+      if (full) Object.assign(style, { hairStyle: "Bald", jaw: "Clean-shaven", glasses: false, monocle: false });
       if (["Spiky", "Mohawk", "Topknot", "Big", "Tuft"].includes(style.hairStyle)) style.hairStyle = "Short";
     }
     return { ...style, weapon, shield, cape: CAPE_NAMES[cape] ?? style.cape };
@@ -196,6 +198,39 @@ function drawHat({ box, oval, round, poly, line }, { hat, hatMain: main, hatTrim
     box(light, 7, -2, 3, 1);
     box(dark, 9, 3, 14, 1);
     box(dark, 9, 7, 14, 1);
+  } else if (hat === "serpentine") {
+    // A snake's head: a brow over dark sockets, fangs, and a pale ruff behind
+    const ruff = shade(trim, 1.25);
+    if (back) {
+      round(trim, 6, 1, 20, 18, 4), round(ruff, 8, 2, 13, 15, 3);
+      poly(dark, [11, 0], [21, 0], [22, 9], [16, 19], [10, 9]);
+      poly(main, [12, 0], [19, 0], [19, 8], [16, 16], [12, 8]);
+      for (const y of [3, 7, 11]) line(light, 14, y, 17, y);
+      return;
+    }
+    if (side) {
+      poly(trim, [5, 8], [7, 1], [13, -3], [18, -1], [14, 5], [12, 19], [8, 20], [5, 15]);
+      poly(ruff, [7, 8], [9, 2], [13, -1], [15, 0], [11, 6], [10, 16], [7, 14]);
+      poly(dark, [10, 7], [13, 1], [19, 0], [25, 4], [29, 10], [28, 13], [28, 17], [23, 20], [12, 20], [10, 14]);
+      poly(main, [11, 7], [14, 2], [19, 1], [24, 5], [28, 10], [20, 9], [13, 11]);
+      poly(light, [14, 3], [19, 2], [23, 5], [17, 6]);
+      poly(OUTLINE, [16, 10], [22, 8], [27, 11], [26, 13], [17, 13]);
+      box("#ffd23f", 20, 10, 3, 2);
+      poly(main, [12, 15], [27, 14], [26, 17], [22, 19], [13, 19]);
+      for (const x of [18, 22, 25]) poly("#f4efe0", [x, 12], [x + 2, 12], [x + 1, 16]);
+      line(light, 14, 17, 22, 17);
+      return;
+    }
+    round(trim, 5, 2, 22, 17, 4), round(ruff, 6, 3, 4, 13, 2);
+    round(dark, 8, -1, 16, 21, 4);
+    poly(main, [9, 5], [12, 0], [20, 0], [23, 5], [22, 8], [16, 10], [10, 8]);
+    poly(light, [12, 1], [18, 1], [17, 5], [13, 6]);
+    line(dark, 16, 1, 16, 9);
+    poly(OUTLINE, [9, 8], [15, 11], [15, 13], [10, 13]), poly(OUTLINE, [23, 8], [17, 11], [17, 13], [22, 13]);
+    box("#ffd23f", 11, 10, 3, 2), box("#ffd23f", 18, 10, 3, 2);
+    poly(main, [9, 14], [16, 13], [23, 14], [22, 18], [19, 20], [13, 20], [10, 18]);
+    line(light, 12, 18, 18, 18);
+    for (const x of [10, 13, 17, 20]) poly("#f4efe0", [x, 13], [x + 2, 13], [x + 1, x === 10 || x === 20 ? 18 : 16]);
   } else if (hat === "ranger") {
     // A soft green cap, with the brim folded to a beak in front and a feather behind
     const quill = shade(trim, 1.5);

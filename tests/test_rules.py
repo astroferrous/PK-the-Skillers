@@ -1578,12 +1578,12 @@ def test_the_bosses_take_turns():
     lobby = Lobby("TEST", MAP)
     players = [lobby.join(f"P{i}") for i in range(5)]
     kinds = []
-    for _ in range(4):
+    for _ in range(6):
         lobby.start(players[0])
         kinds.append(lobby.boss_kind)
         lobby._finish("adventurers", "x")
         lobby.play_again(players[0])
-    assert kinds[0] != kinds[1] and kinds[:2] == kinds[2:] and set(kinds) == set(boss.NAMES)
+    assert kinds[:3] == kinds[3:] and set(kinds) == set(boss.NAMES)
 
 
 def test_two_hits_off_prayer_kill_and_everyone_hears():
@@ -1688,13 +1688,13 @@ def test_jads_attack_is_only_seen_from_near_him():
     assert lobby.state_for(far)["boss"]["attack"] is None
 
 
-@pytest.mark.parametrize("weapon, hits", [("claws", 4), ("dds", 2), ("voidwaker", 1), ("godsword", 1), ("scythe", 3), ("shadow", 1), ("twistedbow", 1)])
+@pytest.mark.parametrize("weapon, hits", [("claws", 4), ("dds", 2), ("voidwaker", 1), ("godsword", 1), ("scythe", 3), ("shadow", 1), ("twistedbow", 1), ("blowpipe", 1), ("trident", 1), ("whip", 1), ("scimitar", 1)])
 def test_each_weapon_has_a_spec_of_its_own(weapon, hits):
     lobby = Lobby("TEST", MAP)
     a, b = lobby.join("A"), lobby.join("B")
     put(a, 18, 18)
     put(b, 19, 18)
-    for other in (None, "whip", "staff"):
+    for other in (None, "greataxe", "staff"):
         a.gear = {"weapon": other, "shield": None, "cape": 0}
         lobby.spec(a, b.id)
         assert a.specing is None
@@ -1734,7 +1734,7 @@ def test_only_the_hardest_hits_get_the_max_splat():
         assert any(best[hits.index(most)] for hits, best in rolls if most in hits)
 
 
-@pytest.mark.parametrize("weapon, reach", [("shadow", 8), ("twistedbow", 10), ("scythe", 1)])
+@pytest.mark.parametrize("weapon, reach", [("shadow", 8), ("twistedbow", 10), ("blowpipe", 7), ("trident", 8), ("scythe", 1)])
 def test_the_shadow_and_twisted_bow_shoot_from_a_distance(weapon, reach):
     lobby = Lobby("TEST", MAP)
     a, b = lobby.join("A"), lobby.join("B")

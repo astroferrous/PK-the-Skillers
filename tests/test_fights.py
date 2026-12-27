@@ -31,7 +31,7 @@ def test_a_meeting_shows_nothing_of_where_the_others_are(phase, alive):
     assert lobby.state_for(b)["players"] == before["players"]
 
 
-@pytest.mark.parametrize("weapon", [None, "whip", "greataxe", *game.SPECS])
+@pytest.mark.parametrize("weapon", [None, "greataxe", *game.SPECS])
 def test_a_special_weapon_hits_no_harder_in_a_real_fight(weapon):
     random.seed(2)
     lobby, (a,) = racing()

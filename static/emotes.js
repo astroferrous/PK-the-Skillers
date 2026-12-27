@@ -170,6 +170,54 @@ const POSES = {
     pose.reach[i] = [[1 - 5 * pull, 3], [7 - 8 * pull, 1]];
     return pose;
   },
+  // The whip, swung back overhead and cracked forward. pull: drawLash has the lash.
+  whip(t, dir) {
+    const out = t > LASH[0] && t < LASH[1];
+    if (t < 0.08 || t > 0.78) return withRight(dir, [2, 25, 5, 30], [[2, 6], [5, 11]], { lean: 0 });
+    const back = t < LASH[0];
+    const main = back ? [0.5, 14, 4, 6] : dir === "up" ? [2, 14, 5, 9] : [3, 24, 10, 27];
+    return withRight(dir, main, back ? [[-4, -5], [-2, -12]] : [[7, 1], [13, 1]], {
+      lean: back ? { up: 20, down: 20 }[dir] ?? -50 : { up: 10, down: 165 }[dir] ?? 85,
+      pull: out ? 1 : 0,
+      lift: back && t > 0.2 ? 2 : 0,
+      bob: back ? 0 : 2,
+    });
+  },
+  // The dragon scimitar, drawn back over the shoulder, then one wide sweep down across them
+  scimitar(t, dir) {
+    const u = SEVER(t);
+    const mix = (a, b) => a.map((n, i) => (Array.isArray(n) ? mix(n, b[i]) : n + (b[i] - n) * u));
+    const [from, to] = { up: [-60, 80], down: [-20, 225] }[dir] ?? [-62, 122];
+    const main = dir === "up" ? mix([1, 14, 4, 8], [0, 22, 0, 27]) : mix([1, 14, 5, 8], [4, 25, 17, 28]);
+    return withRight(dir, main, mix([[-3, -4], [2, -9]], [[6, 4], [11, 8]]), { lean: from + (to - from) * u, bob: Math.round(2 * u), head: [0, u > 0.5 ? 1 : 0] });
+  },
+  // The blowpipe, brought up to the lips in both hands: a breath in, then a sharp puff
+  blowpipe(t, dir) {
+    const up = t > 0.08 && t < 0.86;
+    const breath = up && t < SHOT.blowpipe ? -1 : 0;
+    const puff = t >= SHOT.blowpipe && t < SHOT.blowpipe + 0.14 ? 1 : 0;
+    if (!up) return withRight(dir, [2, 25, 5, 30], [[2, 6], [5, 11]], { lean: { up: 20, down: 150 }[dir] ?? 60 });
+    const pose = withRight(dir, dir === "up" ? [5, 12, 15, 7] : [4, 25, 16, 22 + puff], [[6, 2], [10 + puff, -4]], {
+      lean: { up: 0, down: 180 }[dir] ?? 90,
+      head: dir === "up" || dir === "down" ? [0, breath + puff] : [breath + puff, 0],
+      bob: puff,
+    });
+    const i = dir === "up" || dir === "left" ? 0 : 1;
+    pose.arms[i] = dir === "up" ? [4, 13, 15, 10] : [4, 26, 15, 27 + puff];
+    pose.reach[i] = [[7, 4], [14 + puff, -3]];
+    return pose;
+  },
+  // The trident, drawn back, then thrust at them as the spell leaves it
+  trident(t, dir) {
+    const cast = t > SHOT.trident && t < 0.82;
+    const wound = !cast && t > 0.08 && t < 0.82;
+    const main = cast ? (dir === "up" ? [2, 14, 6, 8] : [3, 24, 10, 28]) : wound ? [0.5, 20, 3, 14] : [2, 25, 5, 31];
+    return withRight(dir, main, cast ? [[7, 0], [14, 0]] : wound ? [[-4, 5], [1, 1]] : [[2, 6], [5, 11]], {
+      lean: cast ? { up: 6, down: 200 }[dir] ?? 84 : wound ? { up: -14, down: -14 }[dir] ?? 30 : 12,
+      lift: wound ? 3 : 0,
+      bob: cast ? 2 : 0,
+    });
+  },
   sneak: (t) => ({ dir: t < 0.5 ? "right" : "left", bob: 1 }),
   flip: (t) => ({ ...POSES.spin(t), lift: 12 * Math.sin(Math.PI * t) }),
   drink: (t) => ({ arms: [REST, [2, 23, 14, t < 0.7 ? 16 : 24]], head: [0, t < 0.7 ? -1 : 0], over: true }),
@@ -177,9 +225,15 @@ const POSES = {
 };
 const SPEC_SECONDS = 1.2; // For a special attack, as SPEC_LENGTH in game.py
 // When each hit of one lands, out of 1, by the weapon
-const SPEC_HITS = { claws: [0.12, 0.3, 0.58, 0.8], dds: [0.22, 0.54], voidwaker: [0.52], godsword: [0.46], scythe: [0.4, 0.44, 0.48], shadow: [0.76], twistedbow: [0.62] };
-const JUST_ATTACKS = ["scythe", "shadow", "twistedbow"]; // The ones without a special attack
-const SHOT = { shadow: 0.42, twistedbow: 0.42 }; // When what they shoot sets off
+const SPEC_HITS = { claws: [0.12, 0.3, 0.58, 0.8], dds: [0.22, 0.54], voidwaker: [0.52], godsword: [0.46], scythe: [0.4, 0.44, 0.48], shadow: [0.76], twistedbow: [0.62], blowpipe: [0.5], trident: [0.66], whip: [0.46], scimitar: [0.44] };
+const JUST_ATTACKS = ["scythe", "shadow", "twistedbow", "blowpipe", "trident"]; // The ones without a special attack
+const SHOT = { shadow: 0.42, twistedbow: 0.42, blowpipe: 0.34, trident: 0.36 }; // When what they shoot sets off
+const LASH = [0.36, 0.66]; // When the whip is out straight
+// How far through its sweep the scimitar is
+function SEVER(t) {
+  const u = Math.max(0, Math.min(1, (t - 0.32) / 0.18));
+  return u * u * (3 - 2 * u);
+}
 // How far through its sweep the scythe is
 function REAP(t) {
   const u = Math.max(0, Math.min(1, (t - 0.26) / 0.24));
@@ -414,9 +468,77 @@ function drawReap(c, seconds, x, y, size, dir) {
   }
   c.globalAlpha = see;
 }
+// The scimitar's: a wide arc, thin and pale red
+function drawSever(c, seconds, x, y, size, dir) {
+  const t = seconds / SPEC_SECONDS;
+  const swept = SEVER(t);
+  const fade = 1 - Math.max(0, t - 0.48) / 0.3;
+  if (swept <= 0 || fade <= 0) return;
+  const { poly } = pen(c);
+  const see = c.globalAlpha;
+  const middle = { right: 0, down: 90, left: 180, up: 270 }[dir] ?? 90;
+  const way = dir === "down" || dir === "left" ? -1 : 1;
+  const point = (n, r) => {
+    const turn = ((middle + way * (n * 190 - 120)) * Math.PI) / 180;
+    // It dips towards the end, as the blade does.
+    return [x + (16 + Math.cos(turn) * r) * size, y + (22 + Math.sin(turn) * r * 0.42 + n * 9) * size];
+  };
+  const steps = 26;
+  for (const [out, thick, color] of [[42, 12, "#7d2a2a"], [42, 6, "#e88a80"], [42, 2.5, "#ffe4de"]]) {
+    for (let k = 0; k < steps * swept; k++) {
+      const [n, m] = [k / steps, Math.min(swept, (k + 1) / steps)];
+      const wide = (at) => thick * Math.sin(Math.PI * Math.min(1, (at / swept) * 0.94));
+      c.globalAlpha = see * fade * (0.1 + 0.75 * (n / swept));
+      poly(color, point(n, out), point(m, out), point(m, out - wide(m)), point(n, out - wide(n)));
+    }
+  }
+  c.globalAlpha = see;
+}
+// The whip's: its lash going out to them, and a pale coil winding up around them
+function drawLash(c, seconds, x, y, tx, ty, size, dir) {
+  const { line, poly } = pen(c);
+  const t = seconds / SPEC_SECONDS;
+  const see = c.globalAlpha;
+  const [mx, my] = [tx + 16 * size, ty + 25 * size];
+  if (t > LASH[0] && t < LASH[1]) {
+    const [a, b] = { right: [31, 23], left: [1, 23], up: [27, 8] }[dir] ?? [10, 32];
+    const [hx, hy] = [x + a * size, y + b * size];
+    const reach = Math.min(1, (t - LASH[0]) / 0.09) * Math.min(1, (LASH[1] - t) / 0.12);
+    const far = Math.hypot(mx - hx, my - hy) || 1;
+    const loose = (1 - reach) * 12 + 3;
+    const spots = Array.from({ length: 19 }, (_, i) => {
+      const n = i / 18;
+      const off = Math.sin(n * Math.PI * 2 + t * 22) * loose * Math.sin(Math.PI * n) * size;
+      return [hx + (mx - hx) * n * reach - ((my - hy) / far) * off, hy + (my - hy) * n * reach + ((mx - hx) / far) * off];
+    });
+    spots.slice(1).forEach((to, i) => line(i % 2 ? "#4a2a28" : "#a23c42", ...spots[i], ...to, (i < 9 ? 2.4 : 1.7) * size));
+    const [ex, ey] = spots.at(-1);
+    poly("#a23c42", [ex - 3 * size, ey - 3 * size], [ex + 3 * size, ey], [ex - 3 * size, ey + 3 * size]);
+  }
+  const up = (t - 0.3) / 0.36;
+  const fade = Math.min(1, Math.max(0, (t - 0.3) / 0.12)) * Math.min(1, Math.max(0, (0.98 - t) / 0.24));
+  if (fade > 0) {
+    // Two turns, rising and spreading as they go. The near side is over them.
+    const grown = Math.min(1, up);
+    const steps = 40;
+    const at = (n, dy) => {
+      const turn = n * 4 * Math.PI + t * 5;
+      return [mx + Math.cos(turn) * (19 + n * 3) * size, ty + (44 - n * 26 * grown + Math.sin(turn) * 6 + dy) * size];
+    };
+    for (let k = 0; k < steps; k++) {
+      const [n, m] = [k / steps, (k + 1) / steps];
+      const near = Math.sin(((n + m) / 2) * 4 * Math.PI + t * 5) > 0;
+      c.globalAlpha = see * fade * (near ? 0.9 : 0.35);
+      const thick = 5 * Math.sin(Math.PI * Math.min(1, n * 0.9 + 0.12));
+      poly(near ? "#a9cdb4" : "#7fa08a", at(n, 0), at(m, 0), at(m, thick), at(n, thick));
+      if (near) poly("#e6f7ea", at(n, 0), at(m, 0), at(m, thick * 0.35), at(n, thick * 0.35));
+    }
+  }
+  c.globalAlpha = see;
+}
 // Where something shot from x, y towards tx, ty is. Both are like x and y above. up: how high its path curves.
 function flying(kind, t, x, y, tx, ty, size, dir, up) {
-  const starts = { shadow: { right: [46, 14], left: [-14, 14], up: [31, -14], down: [0, 50] }, twistedbow: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] } };
+  const starts = { shadow: { right: [46, 14], left: [-14, 14], up: [31, -14], down: [0, 50] }, twistedbow: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, blowpipe: { right: [41, 16], left: [-9, 16], up: [15, -7], down: [16, 44] }, trident: { right: [50, 17], left: [-18, 17], up: [28, -16], down: [20, 52] } };
   const [a, b] = starts[kind][dir] ?? starts[kind].down;
   const [from, to] = [[x + a * size, y + b * size], [tx + 16 * size, ty + 24 * size]];
   const u = (t - SHOT[kind]) / (SPEC_HITS[kind][0] - SHOT[kind]);
@@ -477,6 +599,78 @@ function drawSun(c, seconds, x, y, tx, ty, size, dir) {
     disc("#160d14", px, py, r);
     c.globalAlpha = see;
   }
+}
+// A dart from the blowpipe, dripping venom, and the puff it leaves behind
+function drawDart(c, seconds, x, y, tx, ty, size, dir) {
+  const { box, line, oval } = pen(c);
+  const t = seconds / SPEC_SECONDS;
+  const { u, at, to } = flying("blowpipe", t, x, y, tx, ty, size, dir, 3);
+  const see = c.globalAlpha;
+  const puff = (t - SHOT.blowpipe) / 0.2;
+  if (puff >= 0 && puff < 1) {
+    const [px, py] = at(0);
+    c.globalAlpha = see * (1 - puff) * 0.8;
+    for (let i = 0; i < 6; i++) {
+      const r = (2 + puff * 4) * size;
+      oval(i % 2 ? "#dff7c8" : "#9be05a", px + Math.cos(i * 2.4) * puff * 9 * size - r, py + Math.sin(i * 2.4) * puff * 7 * size - r, 2 * r, 2 * r);
+    }
+  }
+  if (u >= 0 && u < 1) {
+    const [px, py] = at(u);
+    const [qx, qy] = at(u - 0.02);
+    const far = Math.hypot(px - qx, py - qy) || 1;
+    const [dx, dy] = [((px - qx) / far) * size, ((py - qy) / far) * size];
+    for (let k = 1; k < 7; k++) {
+      c.globalAlpha = see * (1 - k / 7) * 0.8;
+      const [ax, ay] = at(Math.max(0, u - k * 0.05));
+      box(k % 2 ? "#6fd02a" : "#c8ff7a", ax, ay + Math.sin(k * 2 + t * 40) * 2 * size, 2.5 * size, 2.5 * size);
+    }
+    c.globalAlpha = see;
+    line("#20b89e", px - dx * 9, py - dy * 9, px - dx * 5, py - dy * 5, 4 * size);
+    line("#d8dce6", px - dx * 6, py - dy * 6, px, py, 2 * size);
+    line("#8fe03a", px, py, px + dx * 3, py + dy * 3, 2 * size);
+  } else if (u >= 1) {
+    const age = (t - SPEC_HITS.blowpipe[0]) / 0.22;
+    c.globalAlpha = see * Math.max(0, 1 - age);
+    if (age < 1) for (let i = 0; i < 9; i++) box(i % 2 ? "#6fd02a" : "#c8ff7a", to[0] + Math.cos(i * 0.7) * age * 15 * size, to[1] + (Math.sin(i * 0.7) * age * 12 + age * age * 8) * size, 3 * size, 3 * size);
+  }
+  c.globalAlpha = see;
+}
+// The trident's spell: a swirl of venom and purple light
+function drawSwampBolt(c, seconds, x, y, tx, ty, size, dir) {
+  const { box, oval } = pen(c);
+  const t = seconds / SPEC_SECONDS;
+  const { u, at, to } = flying("trident", t, x, y, tx, ty, size, dir, 5);
+  const see = c.globalAlpha;
+  const disc = (color, px, py, r) => oval(color, px - r * size, py - r * size, 2 * r * size, 2 * r * size);
+  const colors = ["#3f9a1e", "#a6e83a", "#8a34c4"];
+  if (t > 0.1 && u < 0) {
+    const near = (t - 0.1) / (SHOT.trident - 0.1);
+    const [px, py] = [x + ({ left: 8, right: 24 }[dir] ?? 0) * size, y + (dir === "up" || dir === "down" ? -18 : -14) * size];
+    for (let i = 0; i < 10; i++) {
+      const left = 1 - ((near * 1.6 + i / 10) % 1);
+      c.globalAlpha = see * near;
+      box(colors[i % 3], px + Math.cos(i * 2.4 + near * 4) * left * 16 * size, py + Math.sin(i * 2.4 + near * 4) * left * 16 * size, 2 * size, 2 * size);
+    }
+  } else if (u >= 0 && u < 1) {
+    for (let k = 8; k > 0; k--) {
+      const [px, py] = at(Math.max(0, u - k * 0.045));
+      const off = Math.sin(k * 1.1 + t * 30) * 4 * size;
+      c.globalAlpha = see * (1 - k / 9) * 0.8;
+      disc(colors[k % 3], px, py + off, 4 - k * 0.3);
+    }
+    c.globalAlpha = see;
+    const [px, py] = at(u);
+    disc("#5b1f8a", px, py, 6.5), disc("#6fd02a", px, py, 5), disc("#e6ffb0", px, py, 2.4);
+  } else if (u >= 1) {
+    const age = (t - SPEC_HITS.trident[0]) / 0.3;
+    c.globalAlpha = see * Math.max(0, 1 - age);
+    if (age < 1) {
+      for (let i = 0; i < 14; i++) box(colors[i % 3], to[0] + Math.cos(i * 0.449) * (5 + age * (i % 2 ? 24 : 15)) * size, to[1] + Math.sin(i * 0.449) * (5 + age * (i % 2 ? 20 : 13)) * size, 3.5 * size, 3.5 * size);
+      disc("#a6e83a", ...to, 8 * (1 - age));
+    }
+  }
+  c.globalAlpha = see;
 }
 // The twisted bow's arrow, with a green streak behind it
 function drawTwistedArrow(c, seconds, x, y, tx, ty, size, dir) {

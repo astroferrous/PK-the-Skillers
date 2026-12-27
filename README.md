@@ -28,8 +28,9 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Anti-dragon shield: get burned by the dragon as a skiller. Dragon defender: be alive when a game ends. Elysian spirit shield: do that 3 times.
   - Dharok's greataxe: be alive when a Barrows game with PKers ends, or enter a secret code.
   - Ranger hat and 3rd age pickaxe: finish clue scrolls. Each is in 1 casket out of 50.
+  - Toxic blowpipe, trident of the swamp and serpentine helm: 1 in 10 each from one of the group events, for everyone who fought in it.
   - Dragon claws: enter a secret code under Skill progress. Scythe of vitur, Tumeken's shadow and twisted bow: enter another.
-- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield, one hat and one cape. The godsword, greataxe, claws, scythe, shadow and twisted bow take both hands, so they rule out a shield.
+- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield, one hat and one cape. The godsword, greataxe, claws, scythe, shadow, twisted bow and blowpipe take both hands, so they rule out a shield.
 - All of that counts in games with bots. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress. An admin code, typed in under Skill progress, unlocks everything. Only hashes of the codes are kept, in `progress.py`.
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of. Two people who follow each other dance round and round, as in the real thing.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
@@ -48,7 +49,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Teleblock (3): pick a place, and nobody alive can walk through its doors for 9 seconds. Trapdoors still work.
   - Random events (4): a visitor turns up for every living player, PKers too, picked at random for each. It interrupts whatever they are doing. Deal with yours within 18 seconds and you can run without tiring for a while. Get it wrong, or ignore them, and you end up somewhere else with no energy.
   - Anyone alive can put the first two right (F). The bell cannot be rung meanwhile, but reporting a body ends a sabotage.
-- Once a game, 90 seconds in, there is a group event that is worth turning up for. The host can change when it comes, turn it off with 0, or choose the order that the two events come in from game to game.
+- Once a game, 90 seconds in, there is a group event that is worth turning up for. The host can change when it comes, turn it off with 0, or choose the order that the three events come in from game to game.
 - Report a body within 2 tiles (R), or ring the bell south of the bank once per game (B).
 - In a meeting you only see the voting board, its chat and the world map (W), and the server sends nobody's place, as what people were doing when it was called would give them away.
 - Meetings start with a discussion, when nobody can vote. Then voting opens, and closes early once everyone has voted. Ties and skips throw nobody out. Otherwise everyone watches the player being thrown to a dragon, and learns their role once the fire is out.

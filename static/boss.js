@@ -1,7 +1,7 @@
 "use strict";
-// The bosses: how the King Black Dragon and TzTok-Jad look, attack, get hit and die.
+// The bosses: how the King Black Dragon, TzTok-Jad and Zulrah look, attack, get hit and die.
 
-const BOSS_NAMES = { kbd: "King Black Dragon", jad: "TzTok-Jad" };
+const BOSS_NAMES = { kbd: "King Black Dragon", jad: "TzTok-Jad", zulrah: "Zulrah" };
 // left and floor are where his three tiles start and end, and over is room for his wings to beat.
 const KBD = { width: 200, height: 150, left: 58, floor: 140, over: 20 };
 const KBD_LANDS = 1.1; // Seconds he takes to come down
@@ -9,6 +9,8 @@ const BREATH_COLORS = {
   fire: ["#ff5a1a", "#ffd23f", "#fff3c0"],
   ice: ["#5fb8ff", "#c4ecff", "#ffffff"],
   shock: ["#a35bff", "#e3c2ff", "#ffffff"],
+  tail: ["#a0522a", "#ffb05a", "#fff0c8"],
+  venom: ["#3f9a1e", "#a6e83a", "#e8ffb0"],
 };
 // Where his three heads are, the far one first: the tip of each nose
 const KBD_HEADS = [[34, 58], [6, 80], [36, 104]];
@@ -206,6 +208,149 @@ function drawJad({ box, line, poly }, { sway = 0, rear = 0, roar = 0, glow = nul
   box(deep, nx, ny, 3, 2);
 }
 
+// Zulrah, rearing up out of a pool. It faces left. Its colour is its form.
+const ZULRAH_COLORS = {
+  green: { main: "#56751f", dark: "#26380f", light: "#8bab30", belly: "#dfe2cb", bellyDark: "#a7ad8e", frill: "#c4dc22", rib: "#6f8a14", crest: "#b8281c", glow: ["#5fae1e", "#c8f03a", "#f4ffc8"] },
+  red: { main: "#a63418", dark: "#54150c", light: "#dc6a2c", belly: "#f2d9b0", bellyDark: "#c49a68", frill: "#ff9a2a", rib: "#b8481a", crest: "#ffd23f", glow: ["#ff6a1a", "#ffd23f", "#fff3c0"] },
+  blue: { main: "#2b6fa3", dark: "#133654", light: "#58b0dc", belly: "#d5e4ec", bellyDark: "#95b2c4", frill: "#5fdcea", rib: "#2688a8", crest: "#8a4ae0", glow: ["#2f7ae8", "#7fd8ff", "#ffffff"] },
+};
+const ZULRAH_MOUTH = [70, 53];
+const ZULRAH_DIVES = 0.9; // Seconds it takes to go down, or to come up
+function drawZulrah({ box, oval, line, poly }, { form = "green", sway = 0, open = 0, lash = 0 }) {
+  const { main, dark, light, belly, bellyDark, frill, rib, crest, glow } = ZULRAH_COLORS[form];
+  const dot = (color, x, y, r) => oval(color, x - r, y - r, 2 * r, 2 * r);
+  // Points spread evenly along a curve through some others
+  const along = (points, count) =>
+    Array.from({ length: count }, (_, i) => {
+      const at = (i / (count - 1)) * (points.length - 1);
+      const n = Math.min(points.length - 2, Math.floor(at));
+      const t = at - n;
+      const [p, q, r, s] = [points[Math.max(0, n - 1)], points[n], points[n + 1], points[Math.min(points.length - 1, n + 2)]];
+      return [0, 1].map((k) => 0.5 * (2 * q[k] + (r[k] - p[k]) * t + (2 * p[k] - 5 * q[k] + 4 * r[k] - s[k]) * t * t + (3 * q[k] - p[k] - 3 * r[k] + s[k]) * t ** 3));
+    });
+  // The tail, up out of the water behind it and hooked over. It winds back before it lashes out.
+  const back = lash * 16;
+  const tail = along([[141, 142], [152, 122], [163 + back / 2, 98 - back / 2], [160 + back, 70 - back], [145 + back, 57 - back], [131 + back, 64 - back]], 34);
+  const thick = (i) => 9.5 - i * 0.24;
+  tail.forEach(([x, y], i) => dot(dark, x, y, thick(i)));
+  tail.forEach(([x, y], i) => dot(i % 6 < 3 ? main : shade(main, 0.72), x - 1, y - 1, thick(i) - 1.6));
+  tail.forEach(([x, y], i) => i % 6 < 2 && i < 30 && dot(light, x - 2.5, y - 2, 1.6));
+
+  // The body: a thick column, pale in front, with a green back
+  const lean = sway * 1.5;
+  const spine = along([[104, 142], [102, 124], [108, 104], [115 + lean / 3, 84], [112 + lean, 66], [98 + lean, 54]], 40);
+  const wide = (i) => 16 - i * 0.16;
+  // A fan of webbing on each side of the neck, the far one first
+  const fan = (x, y, way, tone) => {
+    const tips = [[-6, -46], [20, -40], [38, -22], [40, 2], [27, 18]].map(([a, b]) => [x + way * a, y + b + sway]);
+    poly(shade(rib, tone), [x - way * 4, y], ...tips, [x, y + 12]);
+    tips.slice(1).forEach((tip, i) => {
+      const last = tips[i];
+      const dip = [(last[0] + tip[0]) / 2 + (x - (last[0] + tip[0]) / 2) * 0.22, (last[1] + tip[1]) / 2 + (y - (last[1] + tip[1]) / 2) * 0.22];
+      poly(shade(frill, tone), [x, y + 4], [last[0], last[1] + 2], dip, [tip[0], tip[1]]);
+    });
+    for (const tip of tips) line(shade(dark, tone), x, y + 4, ...tip, 2);
+  };
+  const [nx, ny] = spine[31];
+  fan(nx + 4, ny - 2, 1, 0.8);
+  spine.forEach(([x, y], i) => dot(dark, x, y, wide(i)));
+  spine.forEach(([x, y], i) => dot(i % 5 < 3 ? main : shade(main, 0.75), x + 1, y - 1, wide(i) - 1.5));
+  spine.forEach(([x, y], i) => i % 5 < 2 && box(light, x + wide(i) * 0.45, y - 3, 3, 3));
+  spine.slice(0, 34).forEach(([x, y], i) => dot(bellyDark, x - 5, y, wide(i) - 6));
+  spine.slice(0, 34).forEach(([x, y], i) => i % 5 < 4 && dot(belly, x - 6, y - 1, wide(i) - 7.5));
+  fan(nx - 2, ny + 1, -1, 1);
+
+  // The head: a long skull, a jaw that drops, and red spines swept back
+  const [hx, hy] = [spine.at(-1)[0] - 98, spine.at(-1)[1] - 54];
+  const head = (points) => points.map(([x, y]) => [x + hx, y + hy]);
+  for (const [a, b] of [[[104, 44], [120, 22]], [[99, 42], [108, 17]], [[94, 41], [97, 20]]]) {
+    poly(shade(crest, 0.65), ...head([[a[0] - 5, a[1] + 3], [b[0] + 1, b[1]], [a[0] + 6, a[1] + 4]]));
+    poly(crest, ...head([[a[0] - 4, a[1] + 2], b, [a[0] + 2, a[1] + 3]]));
+  }
+  const drop = open * 9;
+  poly(dark, ...head([[106, 58], [92, 60 + drop * 0.6], [76, 57 + drop], [73, 59 + drop], [79, 64 + drop], [98, 68], [108, 66]]));
+  poly(bellyDark, ...head([[104, 62], [80, 62 + drop], [98, 66]]));
+  if (open > 0.3) {
+    poly(glow[0], ...head([[100, 57], [78, 55], [76, 57 + drop], [94, 61 + drop * 0.4]]));
+    dot(glow[1], 82 + hx, 56 + drop / 2 + hy, 3.5 * open);
+    dot(glow[2], 82 + hx, 56 + drop / 2 + hy, 1.8 * open);
+  }
+  poly(dark, ...head([[112, 50], [106, 41], [94, 39], [82, 45], [70, 50], [69, 56], [78, 58], [96, 59], [111, 62]]));
+  poly(main, ...head([[109, 50], [104, 43], [94, 41], [83, 47], [72, 51], [72, 55], [80, 56], [97, 57], [108, 58]]));
+  poly(light, ...head([[103, 44], [94, 42], [83, 48], [73, 51.5], [84, 51], [96, 47]]));
+  for (const x of [73, 78, 84]) poly("#fff8e0", ...head([[x, 56], [x + 3, 56], [x + 1.5, 61]]));
+  poly("#14100c", ...head([[89, 48], [98, 45], [97, 51], [90, 51]]));
+  box("#ffe14d", 92 + hx, 47 + hy, 4, 3);
+  box("#14100c", 93 + hx, 47 + hy, 1, 3);
+  box(dark, 74 + hx, 51 + hy, 2, 2);
+}
+
+// The pool it comes out of, which stays while it is under. up: how far out it is.
+function drawSwamp(c, unit, seconds, up) {
+  const { oval, box } = pen(c);
+  const pool = (color, w, h, dy = 0) => oval(color, -w * unit, (-6 + dy - h) * unit, 2 * w * unit, 2 * h * unit);
+  pool("#1c2413", 62, 22), pool("#2f4420", 59, 20), pool("#456030", 54, 16, -1);
+  for (let i = 0; i < 3; i++) {
+    const out = (seconds * 0.45 + i / 3) % 1;
+    const see = c.globalAlpha;
+    c.globalAlpha = see * (1 - out) * 0.8;
+    for (let k = 0; k < 40; k++) {
+      const turn = (k / 40) * 2 * Math.PI;
+      box("#a9c96a", Math.cos(turn) * (20 + out * 34) * unit, (-7 + Math.sin(turn) * (6 + out * 10)) * unit, 3 * unit, 1.5 * unit);
+    }
+    c.globalAlpha = see;
+  }
+  if (up <= 0) for (let i = 0; i < 7; i++) {
+    const age = (seconds * 1.3 + i * 0.37) % 1;
+    const r = (2 + (i % 3)) * (1 - age * 0.4);
+    oval(age > 0.85 ? "#e8ffb0" : "#8fb84a", (Math.sin(i * 2.4) * 36 - r) * unit, (-8 + Math.cos(i * 1.7) * 9 - age * 7 - r) * unit, 2 * r * unit, 2 * r * unit);
+  }
+}
+
+// Venom lying on three by three tiles from x, y. left: ticks before it is gone.
+function drawVenom(c, x, y, size, unit, seconds, left) {
+  const { oval } = pen(c);
+  const see = c.globalAlpha;
+  const fade = Math.min(1, left / 2);
+  const edge = Math.max(1, Math.round(size / 48));
+  c.globalAlpha = see * fade * 0.45;
+  c.fillStyle = "#4f9a1c";
+  c.fillRect(x, y, size, size);
+  c.globalAlpha = see * fade * 0.9;
+  c.fillStyle = "#b6f04a";
+  for (const [a, b, w, h] of [[0, 0, size, edge], [0, size - edge, size, edge], [0, 0, edge, size], [size - edge, 0, edge, size]]) c.fillRect(x + a, y + b, w, h);
+  for (let i = 0; i < 13; i++) {
+    const swell = 0.5 + 0.5 * Math.sin(seconds * 2.4 + i * 1.9);
+    const r = (7 + swell * 6) * unit;
+    const [px, py] = [x + size * (0.5 + 0.36 * Math.sin(i * 2.4)), y + size * (0.5 + 0.34 * Math.cos(i * 1.7)) - swell * 5 * unit];
+    c.globalAlpha = see * fade * 0.42;
+    oval(i % 2 ? "#7fd02a" : "#3f8a1e", px - r, py - r * 0.8, 2 * r, 1.6 * r);
+    c.globalAlpha = see * fade * 0.6;
+    oval("#dcff9a", px - r * 0.5, py - r * 0.5, r * 0.5, r * 0.35);
+  }
+  c.globalAlpha = see;
+}
+
+// Its tail coming down on the marked tiles, whose middle is at tx, ty. age is in seconds.
+function drawTailSlam(c, { x, y, unit, flip, form }, tx, ty, age) {
+  if (age < 0 || age > 1.1) return;
+  const { main, dark, light } = ZULRAH_COLORS[form] ?? ZULRAH_COLORS.red;
+  const { oval } = pen(c);
+  const see = c.globalAlpha;
+  c.globalAlpha = see * Math.min(1, (1.1 - age) / 0.35);
+  const [ax, ay] = [x + (48 + (flip ? -30 : 30)) * unit, y + 84 * unit];
+  const down = Math.min(1, age / 0.14) ** 2;
+  const spots = Array.from({ length: 30 }, (_, i) => {
+    const t = i / 29;
+    return [ax + (tx - ax) * t, ay + (ty - ay) * t - Math.sin(Math.PI * Math.min(1, t * (0.5 + down * 0.5) + (1 - down) * 0.1)) * (30 + (1 - down) * 70) * unit, (11 - t * 7) * unit];
+  });
+  const dot = (color, px, py, r) => oval(color, px - r, py - r, 2 * r, 2 * r);
+  for (const [px, py, r] of spots) dot(dark, px, py, r + unit);
+  spots.forEach(([px, py, r], i) => dot(i % 6 < 3 ? main : shade(main, 0.72), px, py, r));
+  spots.forEach(([px, py, r], i) => i % 6 < 2 && dot(light, px - r * 0.3, py - r * 0.4, r * 0.3));
+  c.globalAlpha = see;
+}
+
 const kbdFrames = new Map();
 function kbdFrame(pose, draw = drawKbd) {
   const key = draw.name + JSON.stringify(pose);
@@ -221,7 +366,27 @@ function kbdFrame(pose, draw = drawKbd) {
 
 // Draws him on his tiles. x and y are where they start on the canvas, and unit
 // how big one of a picture's pixels is there. age and ending are in seconds.
-function drawBoss(c, { kind, x, y, unit, seconds, age, flip, breathing, attack, leaving, ending }) {
+function drawBoss(c, { kind, x, y, unit, seconds, age, flip, breathing, attack, leaving, ending, form, up: risen = 1, lash = 0 }) {
+  if (kind === "zulrah") {
+    const { left } = attack ?? {};
+    const open = left === undefined ? (breathing === "venom" ? 1 : 0) : Math.round(Math.max(0, Math.min(1, left > 0.3 ? (1.6 - left) / 0.5 : (left + 0.3) / 0.4)) * 4) / 4;
+    const out = leaving ? Math.max(0, 1 - Math.max(0, ending - (leaving === "slain" ? 0.8 : 0)) / 1.2) : risen;
+    c.save();
+    c.translate(x + 48 * unit, y + 96 * unit);
+    c.globalAlpha *= leaving ? Math.max(0, Math.min(1, (2.8 - ending) / 0.7)) : 1;
+    drawSwamp(c, unit, seconds, out);
+    if (out > 0) {
+      c.beginPath(); // Whatever is below the water is hidden.
+      c.rect(-120 * unit, -190 * unit, 240 * unit, 186 * unit);
+      c.clip();
+      const wobble = leaving === "slain" ? Math.sin(ending * 30) * 2 * unit : 0;
+      c.scale(flip ? -1 : 1, 1);
+      const frame = kbdFrame({ form, sway: Math.round(Math.sin(seconds * 2.4) * 2), open, lash: Math.round(lash * 4) / 4 }, drawZulrah);
+      c.drawImage(frame, (-48 - KBD.left) * unit + wobble, (-KBD.floor - KBD.over - 2 + (1 - out) * 142) * unit, KBD.width * unit, (KBD.height + KBD.over) * unit);
+    }
+    c.restore();
+    return;
+  }
   const landing = Math.min(1, age / KBD_LANDS);
   const gone = leaving === "gone" ? Math.min(1, ending / 2.4) : 0;
   const aloft = landing < 1 || gone > 0;
@@ -279,23 +444,23 @@ function drawSlam(c, { x, y, unit, flip }, age) {
 
 // What Jad sends at someone whose middle is at tx, ty: a ball of fire from his
 // mouth, or a boulder from above. left: seconds until it lands, less than 0 after.
-function drawJadShot(c, kind, jad, tx, ty, left) {
+function drawJadShot(c, kind, jad, tx, ty, left, colors = kind === "magic" ? JAD_FIRE : ["#6b4a3a", "#94694e", "#ff7a1a"]) {
   const { unit, x, y, flip } = jad;
   const { oval, box } = pen(c);
   const t = 1 - left / JAD_THROW;
   const see = c.globalAlpha;
   const ball = (color, px, py, r) => oval(color, px - r * unit, py - r * unit, 2 * r * unit, 2 * r * unit);
   if (t >= 0 && t < 1) {
-    if (kind === "magic") {
-      const [mx, my] = JAD_MOUTH[1];
+    if (kind === "magic" || jad.form) {
+      const [mx, my] = jad.form ? ZULRAH_MOUTH : JAD_MOUTH[1];
       const from = [x + (48 + (flip ? -1 : 1) * (mx - 48 - KBD.left)) * unit, y + (94 + my - KBD.floor) * unit];
       for (let i = 5; i >= 0; i--) {
         const at = Math.max(0, t - i * 0.05);
         c.globalAlpha = see * (1 - i * 0.15);
         const [px, py] = [from[0] + (tx - from[0]) * at, from[1] + (ty - from[1]) * at - Math.sin(at * Math.PI) * 14 * unit];
-        ball(JAD_FIRE[0], px, py, 9 - i);
-        if (i < 3) ball(JAD_FIRE[1], px, py, 6 - i);
-        if (!i) ball(JAD_FIRE[2], px, py, 3);
+        ball(colors[0], px, py, 9 - i);
+        if (i < 3) ball(colors[1], px, py, 6 - i);
+        if (!i) ball(colors[2], px, py, 3);
       }
     } else {
       c.globalAlpha = see * 0.35 * t;
@@ -310,11 +475,10 @@ function drawJadShot(c, kind, jad, tx, ty, left) {
   } else if (left <= 0 && left > -0.5) {
     const age = -left / 0.5;
     c.globalAlpha = see * (1 - age);
-    const colors = kind === "magic" ? JAD_FIRE : ["#6b4a3a", "#94694e", "#ff7a1a"];
     for (let i = 0; i < 16; i++) {
       const way = (i / 16) * 2 * Math.PI;
       const out = 6 + age * (18 + (i % 3) * 5);
-      box(colors[i % 3], tx + Math.cos(way) * out * unit, ty + (Math.sin(way) * out * 0.8 - (kind === "magic" ? 0 : Math.sin(age * Math.PI) * 10)) * unit, 4 * unit, 4 * unit);
+      box(colors[i % 3], tx + Math.cos(way) * out * unit, ty + (Math.sin(way) * out * 0.8 - (kind === "magic" || jad.form ? 0 : Math.sin(age * Math.PI) * 10)) * unit, 4 * unit, 4 * unit);
     }
   }
   c.globalAlpha = see;
@@ -398,11 +562,11 @@ function bestHitSplat() {
 }
 
 // A splat, as in the game: red for a hit and blue for none
-function drawHit(c, amount, x, y, unit, age, best = false) {
+function drawHit(c, amount, x, y, unit, age, best = false, color = amount ? "#a3140c" : "#1f4fb0") {
   const size = 22 * unit;
   c.save();
   c.globalAlpha = Math.max(0, Math.min(1, (1.2 - age) / 0.3));
-  c.fillStyle = amount ? "#a3140c" : "#1f4fb0";
+  c.fillStyle = color;
   if (best) c.drawImage(bestHitSplat(), Math.round(x - 14 * unit), Math.round(y - 14 * unit), Math.round(28 * unit), Math.round(28 * unit));
   else for (let i = 0; i < 4; i++) {
     const [w, h] = [[1, 0.5], [0.5, 1], [0.8, 0.8], [0.9, 0.65]][i];
