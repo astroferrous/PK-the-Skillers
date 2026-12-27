@@ -54,7 +54,7 @@ ITEMS = {
 MAX_CAPE = len(SKILLS) + 1
 # A salt and hash of the admin code, which unlocks everything. The code itself is
 # not written down anywhere here, as anyone can read this. Capitals don't matter.
-ADMIN_CODE = ("a402a3424bce34a0d4ab114904549618", "ba8267555f342eb042d3bc0020dd451ebdf34f8579f868eca7be644819d9163b")
+ADMIN_CODE = ("ba2ddef121e1144f198bb03fd6470743", "87220fc280c4990becfe1dea47b9ef9703e219e8149d0758b1593368167bf1c4")
 # The same for the code that unlocks the dragon claws
 CLAWS_CODE = ("fedfc2220c34835ec14c4b8cb79f037d", "21bfb5622b641e51b6f5d11d9681055cfa996b316580003cbf28607937ab2a89")
 # And for the one that unlocks the scythe, shadow and twisted bow
@@ -73,6 +73,9 @@ ON_RENDER = os.environ.get("RENDER") == "true"
 KEY = os.environ.get("PROGRESS_KEY") or (secrets.token_hex() if ON_RENDER else "only for testing")
 if ON_RENDER and "PROGRESS_KEY" not in os.environ:
     logging.warning("PROGRESS_KEY is not set, so progress will be lost at the next restart.")
+# Goes into every signature. Raising it resets everybody's Collection Log, whatever
+# the key. In static/client.js, raise it in the same way so that browsers forget theirs.
+EDITION = 2
 KEPT = not ON_RENDER or "PROGRESS_KEY" in os.environ
 
 
@@ -81,7 +84,7 @@ def none():
 
 
 def _signature(text):
-    return hmac.new(KEY.encode(), text.encode(), hashlib.sha256).hexdigest()[:32]
+    return hmac.new(KEY.encode(), f"{EDITION}|{text}".encode(), hashlib.sha256).hexdigest()[:32]
 
 
 def sign(counts):

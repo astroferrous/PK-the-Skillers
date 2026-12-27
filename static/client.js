@@ -224,10 +224,10 @@ function myName() {
   return name;
 }
 
-$("create").addEventListener("click", () => connect({ type: "create", name: myName(), outfit: saved("outfit"), gear: saved("gear"), progress: saved("progress") }));
+$("create").addEventListener("click", () => connect({ type: "create", name: myName(), outfit: saved("outfit"), gear: saved("gear"), progress: saved("collectionLog") }));
 $("join-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if ($("code").value.trim()) connect({ type: "join", name: myName(), code: $("code").value, outfit: saved("outfit"), gear: saved("gear"), progress: saved("progress") });
+  if ($("code").value.trim()) connect({ type: "join", name: myName(), code: $("code").value, outfit: saved("outfit"), gear: saved("gear"), progress: saved("collectionLog") });
   else $("menu-message").textContent = "Enter a lobby code, or create a lobby.";
 });
 $("name").value = sessionStorage.getItem("name") || "";
@@ -248,6 +248,18 @@ function save(key, value) {
   } catch {
     // It still works for this visit.
   }
+}
+
+// Everybody's Collection Log was reset once, and with it what they had on. This
+// goes with EDITION in progress.py, which is what turns down the old ones.
+if (saved("edition") !== 2) {
+  try {
+    for (const key of ["progress", "collectionLog"]) localStorage.removeItem(key);
+  } catch {
+    // Nothing is saved then.
+  }
+  if (saved("gear")) save("gear", { weapon: null, shield: null, hat: null, cape: 0 });
+  save("edition", 2);
 }
 
 // Capes used to be the last part of a custom outfit, and are now gear, beside
@@ -277,7 +289,7 @@ function learnLog(log) {
   ({ tasksForCape, winsForCape, items, stats, progressKept } = log);
 }
 function myProgress() {
-  const counts = String(saved("progress") ?? "").split(":")[0].split(".").map(Number);
+  const counts = String(saved("collectionLog") ?? "").split(":")[0].split(".").map(Number);
   return [...SKILLS, ...stats].map((_, i) => counts[i] || 0);
 }
 const myGear = () => (game ? game.state.roster.find((r) => r.id === game.id)?.gear : saved("gear"));
@@ -288,7 +300,7 @@ function itemProgress(key) {
 // Another tab may have got further, so only the server's first word can go down.
 function keepProgress(token, always) {
   const total = (text) => String(text ?? "").split(":")[0].split(".").reduce((sum, n) => sum + Number(n), 0);
-  if (always || total(token) > total(saved("progress"))) save("progress", token);
+  if (always || total(token) > total(saved("collectionLog"))) save("collectionLog", token);
 }
 // By its number, where 0 is none
 function capeProgress(cape) {
@@ -305,7 +317,7 @@ const hasCape = (cape) => capeProgress(cape)[0] >= capeProgress(cape)[1];
 // menu it takes a connection of its own.
 $("unlock-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  const request = { type: "unlock", code: $("unlock-code").value, progress: saved("progress") };
+  const request = { type: "unlock", code: $("unlock-code").value, progress: saved("collectionLog") };
   if (!request.code.trim()) return;
   $("unlock-message").textContent = "Checking...";
   if (game) {
@@ -2746,7 +2758,7 @@ function showVault({ you, roster }) {
     return;
   }
   const { gear, outfit } = roster.find((r) => r.id === game.id);
-  when("vault", [gear, outfit, saved("progress"), vault.turn, vault.note], () => {
+  when("vault", [gear, outfit, saved("collectionLog"), vault.turn, vault.note], () => {
     paint($("vault-view"), outfit, TURNS[vault.turn]);
     const all = vaultItems();
     $("vault-worn").replaceChildren(

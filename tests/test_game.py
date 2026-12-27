@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import hmac
 import sys
 from pathlib import Path
 
@@ -341,3 +342,17 @@ def test_some_weapons_have_a_code_of_their_own(monkeypatch, what, name, unlocks)
             assert (await next_of(ws, "unlocked"))["progress"] is None
 
     asyncio.run(play())
+
+
+def test_logs_from_before_the_reset_no_longer_count(monkeypatch):
+    counts = [9] * len(progress.none())
+    old = ".".join(map(str, counts))
+    before = hmac.new(progress.KEY.encode(), old.encode(), hashlib.sha256).hexdigest()[:32]  # As it was signed then
+    assert progress.read(f"{old}:{before}") == progress.none()
+    now = progress.sign(counts)
+    assert progress.read(now) == counts
+    monkeypatch.setattr(progress, "EDITION", progress.EDITION + 1)
+    assert progress.read(now) == progress.none()
+    page = (Path(__file__).parents[1] / "static" / "client.js").read_text(encoding="utf-8")
+    monkeypatch.undo()
+    assert f'save("edition", {progress.EDITION});' in page
