@@ -2982,7 +2982,7 @@ function draw(now) {
     if (jadAttack.kind === "ranged" && !kbd.form) drawSlam(c, kbd, JAD_THROW - jadLeft);
     for (const id of jadAttack.on) {
       const at = spotOf(id, now);
-      if (at) drawJadShot(c, jadAttack.kind, kbd, sx((at.x + 0.5) * TILE), sy(at.y * TILE + 2), jadLeft, kbd.form && ZULRAH_COLORS[kbd.form].glow);
+      if (at) drawJadShot(c, jadAttack.kind, kbd, sx((at.x + 0.5) * TILE), sy(at.y * TILE + 2), jadLeft, kbd.form ? ZULRAH_COLORS[kbd.form].glow : undefined);
     }
   }
   for (const { id, blocked, at, amount = 33, color } of (kbd && game.boss.strikes) || []) {
