@@ -146,7 +146,7 @@ def test_usual_attacks_hit_much_lower_than_special_ones(item):
     for _ in range(300):
         me.special, me.armed = 100, True
         special.append(lobby.arena.strike(a, me, b))
-        assert me.special == 50
+        assert me.special == (75 if item == "staff" else 50)
     assert max(special) > max(usual)
     if item != "staff":  # Whose special attack is ice barrage
         assert sum(special) > 1.8 * sum(usual)
@@ -318,6 +318,28 @@ def test_the_staff_freezes_as_its_special_attack():
     lobby.walk(b, 20, 11)
     lobby.tick()
     assert b.tile == was
+
+
+def test_ice_barrage_costs_a_quarter():
+    lobby, (a, b) = lobby_of(2)
+    me = fighter(lobby, a)
+    a.loadout = ["staff", "whip", "maul", "dds"]
+    lobby.arena.swap(a, "staff")
+    assert lobby.state_for(a)["arena"]["you"]["cost"] == 25
+    for left in (75, 50, 25, 0):
+        lobby.arena.ready_special(a, True)
+        assert me.armed == 1
+        lobby.arena.strike(a, me, b)
+        assert me.special == left and not me.armed
+    lobby.arena.ready_special(a, True)
+    assert not me.armed
+    me.special = 30
+    lobby.arena.ready_special(a, True)
+    assert me.armed
+    lobby.arena.swap(a, "whip")
+    assert not me.armed and lobby.state_for(a)["arena"]["you"]["cost"] == 50  # Not enough for that one
+    lobby.arena.ready_special(a, True)
+    assert not me.armed
 
 
 def test_the_last_team_standing_wins():

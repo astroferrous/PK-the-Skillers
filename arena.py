@@ -12,6 +12,7 @@ HEAL = 50
 EAT_WAIT = 3  # Ticks before they can eat, or strike, again
 SPECIAL_FULL = 100
 SPECIAL_COST = 50
+BARRAGE_COST = 25  # With the ancient staff
 SPECIAL_BACK = 1.2  # A tick, which makes 2 a second
 FREEZE_LENGTH = 8  # Ticks that ice barrage holds someone
 SPLASH_CHANCE = 0.2
@@ -65,6 +66,10 @@ WEAPONS = {
 BOTS_USE = [w for w in WEAPONS if w != "dinhs"]
 NO_SPECIAL = {None, "greataxe", "pickaxe", "dragonaxe", "harpoon"}
 LOADOUT = ("whip", "dds", "staff", "twistedbow")  # What everyone takes until they pick for themselves
+
+
+def special_cost(item):
+    return BARRAGE_COST if item == "staff" else SPECIAL_COST
 
 
 def is_loadout(weapons):
@@ -166,14 +171,14 @@ class Arena:
             player.swing_wait = max(player.swing_wait, BRACE)  # Or everyone would hide behind it between blows.
         two = progress.ITEMS.get(item, {}).get("twoHanded")
         player.gear = {**player.gear, "weapon": item, "shield": None if two else fighter.gear["shield"]}
-        if item in NO_SPECIAL:
+        if item in NO_SPECIAL or fighter.special < special_cost(item):
             fighter.armed = 0
 
     def ready_special(self, player, on):
         """Make their next attack a special one, or not after all. Asking again with the maul makes it two."""
         fighter = self.of(player)
         if fighter:
-            most = min(int(fighter.special // SPECIAL_COST), 2 if player.gear["weapon"] == "maul" else 1)
+            most = min(int(fighter.special // special_cost(player.gear["weapon"])), 2 if player.gear["weapon"] == "maul" else 1)
             fighter.armed = min(most, fighter.armed + 1) if on is True and player.gear["weapon"] not in NO_SPECIAL else 0
 
     def eat(self, player):
@@ -250,7 +255,8 @@ class Arena:
         """One attack, special if they asked for that. How much it hurts"""
         lobby = self.lobby
         item, weapon = player.gear["weapon"], self.weapon(player)
-        special = fighter.armed and fighter.special >= SPECIAL_COST and item not in NO_SPECIAL
+        cost = special_cost(item)
+        special = fighter.armed and fighter.special >= cost and item not in NO_SPECIAL
         # The maul's special attack comes on top of whatever they were doing.
         player.swing_wait = max(2, player.swing_wait) if special and item == "maul" else weapon.speed
         player.swung = lobby.tick_count
@@ -258,8 +264,8 @@ class Arena:
         if dx or dy:
             player.facing = ((dx > 0) - (dx < 0), 0) if abs(dx) >= abs(dy) else (0, (dy > 0) - (dy < 0))
         if special:
-            count = max(1, min(fighter.armed, int(fighter.special // SPECIAL_COST))) if item == "maul" else 1
-            fighter.special -= SPECIAL_COST * count
+            count = max(1, min(fighter.armed, int(fighter.special // cost))) if item == "maul" else 1
+            fighter.special -= cost * count
             fighter.armed = 0
         if special and item == "staff":  # Ice barrage
             splash = random.random() < SPLASH_CHANCE
@@ -334,7 +340,7 @@ class Arena:
             self.attack(bot, target.id)
         if random.random() < 0.06 or (self.weapon(bot).style == "melee" and far(target) > 6 and random.random() < 0.3):
             self.swap(bot, random.choice([w for w in bot.loadout if far(target) <= 4 or WEAPONS[w].reach > SHORT]))
-        if me.special >= SPECIAL_COST and not me.armed and random.random() < 0.15:
+        if me.special >= special_cost(bot.gear["weapon"]) and not me.armed and random.random() < 0.15:
             for _ in range(random.choice([1, 2])):  # Two only with the maul
                 self.ready_special(bot, True)
 
@@ -354,6 +360,7 @@ class Arena:
                 "sharks": fighter.sharks,
                 "eating": fighter.eat_wait > 0,
                 "special": int(fighter.special),
+                "cost": special_cost(player.gear["weapon"]),
                 "armed": fighter.armed,
                 "twice": player.gear["weapon"] == "maul",  # Whether asking again makes it two
                 "canSpecial": player.gear["weapon"] not in NO_SPECIAL,

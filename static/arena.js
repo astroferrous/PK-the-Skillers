@@ -202,7 +202,7 @@ function showArena({ arena, phase, you, roster }) {
   $("eat-left").textContent = mine.sharks;
   $("eat").title = mine.sharks ? "Eat a shark (" + SHARK_KEY + ")" : "No sharks left";
   $("eat").setAttribute("aria-label", mine.sharks ? "Eat a shark, " + mine.sharks + " left" : "No sharks left");
-  $("special").disabled = !mine.canSpecial || mine.special < 50;
+  $("special").disabled = !mine.canSpecial || mine.special < mine.cost;
   $("special").setAttribute("aria-pressed", String(mine.armed > 0));
   $("special").style.setProperty("--full", mine.special + "%");
   const hint = document.createElement("small");
