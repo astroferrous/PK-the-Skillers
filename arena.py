@@ -46,6 +46,8 @@ WEAPONS = {
     "scythe": Weapon("melee", 5, 28),
     "greataxe": Weapon("melee", 7, 36),
     "pickaxe": Weapon("melee", 5, 15),
+    "dragonaxe": Weapon("melee", 5, 16),
+    "harpoon": Weapon("melee", 5, 14),
     "maul": Weapon("melee", 7, 30),
     "warhammer": Weapon("melee", 6, 26),
     "dinhs": Weapon("melee", 7, 14),
@@ -54,12 +56,14 @@ WEAPONS = {
     "shadow": Weapon("magic", 5, 28, FAR),
     "twistedbow": Weapon("ranged", 5, 28, FAR),
     "bowfa": Weapon("ranged", 4, 22, FAR),
+    "darkbow": Weapon("ranged", 8, 32, FAR),
+    "shortbow": Weapon("ranged", 3, 13, FAR),
     "blowpipe": Weapon("ranged", 2, 10, FAR),
     "zaryte": Weapon("ranged", 5, 24, FAR),
 }
 # Bots would only hide behind the bulwark.
 BOTS_USE = [w for w in WEAPONS if w != "dinhs"]
-NO_SPECIAL = {None, "greataxe", "pickaxe"}
+NO_SPECIAL = {None, "greataxe", "pickaxe", "dragonaxe", "harpoon"}
 LOADOUT = ("whip", "dds", "staff", "twistedbow")  # What everyone takes until they pick for themselves
 
 

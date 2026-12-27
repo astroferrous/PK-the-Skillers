@@ -177,7 +177,7 @@ def test_only_bows_and_staves_reach_farther_against_group_content():
     a = lobby.join("A")
     lobby.practise(a, "kbd")
     x, y = lobby.boss.tile
-    for item, far in ((None, 2), ("whip", 2), ("staff", 3), ("trident", 3), ("twistedbow", 3), ("bowfa", 3), ("blowpipe", 3), ("zaryte", 3), ("maul", 2)):
+    for item, far in ((None, 2), ("whip", 2), ("staff", 3), ("trident", 3), ("twistedbow", 3), ("bowfa", 3), ("darkbow", 3), ("shortbow", 3), ("harpoon", 2), ("blowpipe", 3), ("zaryte", 3), ("maul", 2)):
         a.gear = {**a.gear, "weapon": item}
         assert lobby.boss_reach(a) == far
         for apart in (far, far + 1):
@@ -249,7 +249,7 @@ def test_weapons_are_lent_only_for_the_fight():
     wield(lobby, a, "whip")
     assert a.gear["shield"] == "defender"
     lobby._finish("team1", "")
-    assert a.gear["weapon"] is None and a.skills == game.progress.none()
+    assert a.gear["weapon"] is None and sum(a.skills) == game.progress.count_of(a.skills, "arenaWins") == 1
     lobby.play_again(a)
     a.at_bank = True
     with pytest.raises(GameError):
@@ -322,6 +322,7 @@ def test_the_staff_freezes_as_its_special_attack():
 
 def test_the_last_team_standing_wins():
     lobby, (a, b, c, d) = lobby_of(4)
+    a.skills = game.progress.none()
     before = [list(p.skills) for p in (a, b, c, d)]
     wield(lobby, a, "voidwaker")
     for foe in (b, d):
@@ -337,7 +338,10 @@ def test_the_last_team_standing_wins():
     state = lobby.state_for(b)
     best = {p["id"]: p for p in state["summary"]["players"]}
     assert best[a.id]["felled"] == 2 and best[a.id]["dealt"] == 2
-    assert [p.skills for p in (a, b, c, d)] == before  # Nothing is unlocked by it.
+    for p, had in zip((a, b, c, d), before):
+        if p in (a, c):
+            had[game.progress.index_of("arenaWins")] += 1
+        assert p.skills == had  # Nothing else counts.
     lobby.play_again(a)
     assert lobby.phase == "lobby" and all(p.alive for p in (a, b, c, d))
 
@@ -380,6 +384,42 @@ def test_time_runs_out():
     lobby.arena.left = 1
     lobby.tick()
     assert lobby.winner == "draw"
+
+
+def test_ten_wins_earn_the_pete_kayer_cape():
+    cape = game.progress.LAST_CAPE
+    lobby, (a, b, c, d) = lobby_of(4)
+    for p in (a, b, c, d):
+        p.skills = game.progress.none()
+    for n in range(1, 11):
+        late = lobby.join("Late")
+        late.team = 1
+        c.alive = False  # It still counts.
+        assert not game.progress.may_wear(a.skills, cape)
+        lobby._finish("team1", "")
+        assert [game.progress.count_of(p.skills, "arenaWins") for p in (a, b, c, d, late)] == [n, 0, n, 0, 0]
+        lobby.leave(late)
+        lobby.play_again(a)
+        lobby.start(a)
+    assert [game.progress.may_wear(p.skills, cape) for p in (a, b, c, d)] == [True, False, True, False]
+    assert any("Pete Kayer cape" in line["text"] for line in c.inbox)
+    lobby._finish("draw", "")
+    assert game.progress.count_of(a.skills, "arenaWins") == 10
+
+
+@pytest.mark.parametrize("item, least", [("darkbow", 16), ("shortbow", 0)])
+def test_both_bows_shoot_two_arrows_as_their_special_attack(item, least):
+    lobby, (a, b) = lobby_of(2)
+    wield(lobby, a, item)
+    me = fighter(lobby, a)
+    lobby.arena.strike(a, me, b)
+    assert len(lobby.specs[-1].hits) == 1 and a.swing_wait == arena.WEAPONS[item].speed
+    dealt = []
+    for _ in range(300):
+        me.special, me.armed = 100, True
+        dealt.append(lobby.arena.strike(a, me, b))
+        assert len(lobby.specs[-1].hits) == 2 and lobby.specs[-1].special
+    assert min(dealt) >= least and max(dealt) <= sum(game.MOST[item])
 
 
 def test_leaving_gives_up():

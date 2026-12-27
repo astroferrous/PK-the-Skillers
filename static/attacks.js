@@ -2,13 +2,15 @@
 // The usual attack of each weapon whose own move in emotes.js is a special one,
 // or that has none there: how they stand for it, and what is drawn around it.
 
-const BASICS = { dds: "stab", claws: "rake", voidwaker: "hack", godsword: "heave", whip: "flick", scimitar: "slice", greataxe: "cleave", pickaxe: "peck", staff: "cast", maul: "pound", warhammer: "clobber", zaryte: "bolt", dinhs: "shove" };
-const BASIC_HITS = { stab: [0.3], rake: [0.32], hack: [0.34], heave: [0.42], flick: [0.4], slice: [0.3], cleave: [0.46], peck: [0.36], cast: [0.62], pound: [0.46], clobber: [0.38], bolt: [0.54], shove: [0.34] };
+const BASICS = { dds: "stab", claws: "rake", voidwaker: "hack", godsword: "heave", whip: "flick", scimitar: "slice", greataxe: "cleave", pickaxe: "peck", staff: "cast", maul: "pound", warhammer: "clobber", zaryte: "bolt", dinhs: "shove", dragonaxe: "hew", harpoon: "jab", darkbow: "loose", shortbow: "nip" };
+const BASIC_HITS = { stab: [0.3], rake: [0.32], hack: [0.34], heave: [0.42], flick: [0.4], slice: [0.3], cleave: [0.46], peck: [0.36], cast: [0.62], pound: [0.46], clobber: [0.38], bolt: [0.54], shove: [0.34], hew: [0.36], jab: [0.3], loose: [0.64], nip: [0.42] };
 const MOVES = { ...SPEC_HITS, ...BASIC_HITS };
 // When each starts and finishes its swing, out of 1
-const SWINGS = { stab: [0.2, 0.3], rake: [0.18, 0.32], hack: [0.2, 0.36], heave: [0.26, 0.44], slice: [0.18, 0.34], cleave: [0.32, 0.48], peck: [0.24, 0.38], cast: [0.3, 0.36], pound: [0.32, 0.47], clobber: [0.22, 0.39], shove: [0.2, 0.34], maul: [0.14, 0.27], warhammer: [0.38, 0.52], dinhs: [0.32, 0.46] };
+const SWINGS = { stab: [0.2, 0.3], rake: [0.18, 0.32], hack: [0.2, 0.36], heave: [0.26, 0.44], slice: [0.18, 0.34], cleave: [0.32, 0.48], peck: [0.24, 0.38], cast: [0.3, 0.36], pound: [0.32, 0.47], clobber: [0.22, 0.39], shove: [0.2, 0.34], hew: [0.22, 0.38], jab: [0.2, 0.3], maul: [0.14, 0.27], warhammer: [0.38, 0.52], dinhs: [0.32, 0.46] };
 SHOT.cast = 0.36;
 SHOT.bolt = 0.36;
+SHOT.loose = 0.42;
+SHOT.nip = 0.24;
 
 const swungBy = (kind, t) => {
   const [from, to] = SWINGS[kind];
@@ -43,6 +45,10 @@ function bulwark(dir, across, down, ahead, lift, bob) {
 const OVERHEAD = { up: [[-0.5, 21, -1, 26], [2, 14, 6, 7]], front: [[1, 13, 5, 5], [3, 25, 13, 29]], side: [[[-2, -6], [2, -12]], [[6, 3], [12, 6]]] };
 Object.assign(POSES, {
   stab: (t, dir) => swingPose("stab", t, dir, { up: [[1, 23, 4, 23], [2, 14, 7, 8]], front: [[0.5, 22, 2, 18], [3, 25, 12, 30]], side: [[[-4, 5], [-1, 5]], [[7, 1], [14, 1]]], lean: { up: [0, 0], down: [180, 180], side: [88, 88] } }),
+  jab: (t, dir) => POSES.stab(t, dir),
+  hew: (t, dir) => swingPose("hew", t, dir, { ...OVERHEAD, lean: { up: [110, 0], down: [-15, 185], side: [-45, 106] } }),
+  loose: (t, dir) => archer(dir, drawnBack(t, 0.08, SHOT.loose)),
+  nip: (t, dir) => archer(dir, drawnBack(t, 0.04, SHOT.nip)),
   rake(t, dir) {
     const u = swungBy("rake", t);
     if (t < 0.05 || t > 0.6) return { dir };
@@ -95,6 +101,7 @@ const TRAILS = {
   slice: { out: 36, thick: 7, colors: ["#6a6a76", "#d8dce6", "#ffffff"], across: true },
   heave: { out: 43, thick: 11, colors: ["#7a5a1c", "#e6c65a", "#fff8d8"] },
   cleave: { out: 44, thick: 14, colors: ["#2c3a30", "#8fae98", "#f2fff4"] },
+  hew: { out: 36, thick: 10, colors: ["#5e0f08", "#d1402a", "#ffd9cc"] },
   peck: { out: 34, thick: 6, colors: ["#5f5a3a", "#d9cf9a", "#fffbe0"] },
 };
 function drawBasic(c, kind, seconds, x, y, size, dir) {
@@ -104,6 +111,7 @@ function drawBasic(c, kind, seconds, x, y, size, dir) {
   if (kind === "dinhs") drawBash(c, seconds, x, y, size);
   if (kind === "shove") drawShove(c, seconds, x, y, size, dir);
   if (kind === "stab") drawStab(c, seconds, x, y, size, dir);
+  if (kind === "jab") drawStab(c, seconds, x, y, size, dir, ["#8c170b", "#f0c0b4", "#d1402a", "#ffd9cc"]);
   if (!TRAILS[kind]) return;
   const { poly, box } = pen(c);
   const { out, thick, colors, across } = TRAILS[kind];
@@ -137,7 +145,7 @@ function drawBasic(c, kind, seconds, x, y, size, dir) {
   });
   // Dust off the ground for the axe, and sparks off the pickaxe
   const since = (t - SWINGS[kind][1]) / 0.24;
-  if (["cleave", "peck", "pound", "clobber"].includes(kind) && since >= 0 && since < 1) {
+  if (["cleave", "peck", "pound", "clobber", "hew"].includes(kind) && since >= 0 && since < 1) {
     const [dx, dy] = { left: [-34, 38], right: [34, 38], up: [6, -12], down: [-4, 52] }[dir] ?? [-4, 52];
     c.globalAlpha = see * (1 - since);
     for (let i = 0; i < 12; i++) {
@@ -148,8 +156,8 @@ function drawBasic(c, kind, seconds, x, y, size, dir) {
   }
   c.globalAlpha = see;
 }
-// The dagger's stab: a streak straight ahead, with a drop of its poison
-function drawStab(c, seconds, x, y, size, dir) {
+// The dagger's stab: a streak straight ahead, with a drop of its poison. The harpoon's has other colours.
+function drawStab(c, seconds, x, y, size, dir, [edge, middle, drop, light] = ["#2c8a28", "#e6f0d8", "#3fd13a", "#b6ff8a"]) {
   const { poly, box } = pen(c);
   const age = (seconds / SPEC_SECONDS - SWINGS.stab[0]) / 0.26;
   if (age < 0 || age >= 1) return;
@@ -160,8 +168,8 @@ function drawStab(c, seconds, x, y, size, dir) {
   const near = 28 * Math.max(0, age - 0.35) * 1.5;
   const at = (along, off) => [x + (ox + dx * along - dy * off) * size, y + (oy + dy * along + dx * off) * size];
   c.globalAlpha = see * (1 - age);
-  for (const [wide, color] of [[4, "#2c8a28"], [2.6, "#e6f0d8"], [1.2, "#ffffff"]]) poly(color, at(near, 0), at((near + far) / 2, -wide), at(far, 0), at((near + far) / 2, wide));
-  for (let i = 0; i < 6; i++) box(i % 2 ? "#3fd13a" : "#b6ff8a", ...at(far + age * (4 + (i % 3) * 4), Math.sin(i * 2.4) * (2 + age * 8)), 2 * size, 2 * size);
+  for (const [wide, color] of [[4, edge], [2.6, middle], [1.2, "#ffffff"]]) poly(color, at(near, 0), at((near + far) / 2, -wide), at(far, 0), at((near + far) / 2, wide));
+  for (let i = 0; i < 6; i++) box(i % 2 ? drop : light, ...at(far + age * (4 + (i % 3) * 4), Math.sin(i * 2.4) * (2 + age * 8)), 2 * size, 2 * size);
   c.globalAlpha = see;
 }
 // Both claws down at once: three streaks for each

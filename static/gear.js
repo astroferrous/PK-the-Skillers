@@ -59,7 +59,7 @@ function slayerHelm(main, trim, glow, beast) {
 // Each is drawn in steps along it, from the hand to the tip, and across it, away
 // from you. shape and line take those, and paint them wherever the hand is.
 // lean: how far it tips outwards, in degrees, and leanSide the same seen from
-// the side. ahead: how far in front it is held then. size: of it in the hand.
+// the side. turned: the other side of it is up then. ahead: how far in front it is held then. size: of it in the hand.
 // icon: where the hand goes in its 32 by 32 picture, which way it points there,
 // its size, and -1 to
 // mirror it. Or picture draws that. bothHands: how far down the grip the
@@ -351,6 +351,94 @@ const GEAR = {
       shape("#58525a", [17, -1.6], [23.5, -1.6], [23.5, 0], [17, 0]);
     },
   },
+  // The dark bow: red wood in joints, with a steel spike at each
+  darkbow: {
+    lean: 36,
+    leanSide: 40,
+    size: 0.8,
+    icon: [17.5, 17.5, 45, 0.7],
+    draw({ shape, line, pull = 0 }) {
+      const nock = [0, -6 - 8 * pull];
+      const limb = [[0, 1], [6, 3.6], [12, 2.6], [17, -0.6], [22, -5]];
+      for (const way of [-1, 1]) {
+        const at = ([a, w]) => [a * way, w];
+        line("#8b8b8f", at([21, -6]), nock, 1);
+        for (const [a, w, b, v] of [[5, 4, 8, 13], [11, 3.6, 16, 11.5], [17, 0.6, 24, 5]]) {
+          shape("#5e5f62", at([a - 2, w]), at([b, v]), at([a + 2, w - 1]));
+          shape("#b4b5b2", at([a - 1, w]), at([b, v]), at([a + 0.6, w - 0.4]));
+        }
+        limb.slice(1).forEach((to, i) => line("#3f1511", at(limb[i]), at(to), 3.4));
+        limb.slice(1).forEach((to, i) => line(i % 2 ? "#7a3226" : "#99473a", at(limb[i]), at(to), 2));
+        // The tip, black, with a claw hooked back
+        shape("#1f1712", at([19, -4]), at([23, -8]), at([25, -5]), at([21, -1]));
+        shape("#b4b5b2", at([23, -7]), at([27.5, -9.5]), at([25, -4.5]));
+      }
+      shape("#2a1a14", [-3, -0.6], [3, -0.6], [3, 2.8], [-3, 2.8]);
+      if (pull) {
+        line("#6b6660", nock, [0, nock[1] + 18], 1);
+        shape("#c0281c", [-1.8, nock[1] + 17], [0, nock[1] + 23], [1.8, nock[1] + 17]);
+        shape("#241f28", [-1.8, nock[1]], [1.8, nock[1]], [0, nock[1] + 4]);
+      }
+    },
+  },
+  // The magic shortbow: smooth teal wood, bent sharply at the ends
+  shortbow: {
+    lean: 54,
+    leanSide: 62,
+    size: 0.92,
+    icon: [17, 18, 45, 0.86],
+    draw({ shape, line, pull = 0 }) {
+      const nock = [0, -4.5 - 8 * pull];
+      for (const way of [-1, 1]) {
+        const at = ([a, w]) => [a * way, w];
+        line("#8d7f8c", at([15.5, -4.5]), nock, 1);
+        shape("#0f4f45", ...[[0, 1], [6, 1], [12, -2], [15.5, -6], [18, -4], [14, 1.6], [7, 4.4], [0, 4.4]].map(at));
+        shape("#1f8b78", ...[[0, 1.8], [6.2, 1.8], [12.4, -1], [15.6, -5], [16.6, -3.8], [13.4, 0.6], [6.8, 3.2], [0, 3.2]].map(at));
+        line("#5fd0b8", at([2, 2]), at([6, 2]), 1);
+        line("#5fd0b8", at([7, 1.6]), at([12, -0.8]), 1);
+      }
+      shape("#0c3a33", [-2.4, 0.8], [2.4, 0.8], [2.4, 4.6], [-2.4, 4.6]);
+      if (pull) {
+        line("#8a5a2c", nock, [0, nock[1] + 16], 1);
+        shape("#4fc3c8", [-1.5, nock[1] + 15], [0, nock[1] + 20], [1.5, nock[1] + 15]);
+        shape("#e9e1cf", [-1.5, nock[1]], [1.5, nock[1]], [0, nock[1] + 4]);
+      }
+    },
+  },
+  dragonaxe: {
+    lean: 30,
+    leanSide: 44,
+    size: 0.86,
+    icon: [7, 25, 45, 0.96],
+    draw({ shape, line }) {
+      // A bent steel haft, wider at the foot
+      shape("#4c4a4f", [-10, -2.4], [-8, 2.4], [2, 1.6], [16, 1.8], [25, 3], [25, -1], [16, -1.8], [2, -1.6]);
+      line("#8d8b90", [-8, -1], [15, -1], 1);
+      // One red blade, hooked over the top, ragged along the inside, and a spike behind
+      shape("#5e0f08", [13, 1], [13, 5], [10, 9], [6, 13.5], [12, 16], [20, 15], [26, 10], [28, 3], [27, -5], [23, -5], [23, 1]);
+      shape("#a3200f", [15, 2], [15, 6], [12, 9.5], [9, 13], [13, 14.4], [19.5, 13.4], [24.4, 9], [26, 3], [25, -3], [24, 1.5]);
+      shape("#d1402a", [6, 13.5], [12, 16], [20, 15], [26, 10], [28, 3], [25.6, 8], [19.5, 12.8], [12.6, 14]);
+      shape("#5e0f08", [13, 1.5], [16.5, 4.4], [15.5, 7], [18.5, 8.2], [16, 10.5], [12, 9.5], [14, 6]);
+      shape("#4c4a4f", [17, -2.2], [24, -2.2], [24, 2.4], [17, 2.4]);
+      line("#a9a7ac", [18, -1.4], [23, -1.4], 1);
+    },
+  },
+  harpoon: {
+    // Carried by the middle, with the head behind them and its barb down
+    lean: 124,
+    leanSide: -110,
+    turned: true,
+    size: 0.82,
+    icon: [10, 23, 45, 0.92],
+    draw({ shape, line }) {
+      // A steel shaft with a flat grip, and a red head with one barb
+      shape("#57555b", [-13, -3], [-5, -3.4], [-2, -1.4], [12, -1.2], [12, 1.4], [-2, 1.4], [-5, 3.4], [-13, 3]);
+      shape("#8b8990", [-12, -2], [-5, -2.4], [-2, -0.8], [12, -0.6], [12, 0.2], [-12, 0.2]);
+      shape("#5e0f08", [10, -2.2], [18, -3.4], [31, -0.6], [19, 3.4], [9, 7.5], [13, 2.4], [10, 2.2]);
+      shape("#a3200f", [11, -1.4], [18, -2.4], [29, -0.5], [18.6, 2.4], [12, 5.2], [14.6, 1.6], [11, 1.4]);
+      line("#e0543e", [13, -1.4], [26, -0.8], 1);
+    },
+  },
   blowpipe: {
     lean: 30,
     leanSide: 58,
@@ -570,6 +658,27 @@ const GEAR = {
       box("#a5a59b", 10, 4, 1, 12);
       poly("#3b3b36", [12, 1.5], [20, 1.5], [16, 5]);
       box("#484842", 10, 15, 12, 3);
+    },
+  },
+  mystic: {
+    // The blue ones. panel: the bright cloth down the skirt. wings: what stands up off the shoulders.
+    robes: { torso: "Mystic", main: "#5d79b4", trim: "#e4e7ee", panel: "#1f6cf0", wings: "#e4e7ee", leg: "#5d79b4", legs: "Robe", arms: "Long sleeves", cuff: "#1f6cf0" },
+    picture({ box, poly, line }) {
+      poly("#5d79b4", [11, 17], [21, 17], [28, 29], [4, 29]);
+      poly("#3f5684", [20, 17], [21, 17], [28, 29], [24, 29]);
+      poly("#1f6cf0", [16, 18], [21, 29], [11, 29]);
+      for (let x = 4; x < 28; x += 3) poly("#e4e7ee", [x, 28], [x + 3, 28], [x + 1.5, 31]);
+      for (const way of [-1, 1]) {
+        const at = (...points) => points.map(([x, y]) => [16 + way * x, y]);
+        poly(way < 0 ? "#5d79b4" : "#4a639a", ...at([5, 5], [9, 5], [13, 15], [8.5, 17], [6, 10]));
+        poly("#1f6cf0", ...at([11.5, 11.5], [13.5, 16], [9, 18], [7.6, 14]));
+        poly(way < 0 ? "#ffffff" : "#ccd1dc", ...at([3, 4], [8, 3.5], [15, 0], [11, 6.5], [5, 8]));
+      }
+      poly("#5d79b4", [10, 5], [22, 5], [21, 18], [11, 18]);
+      poly("#e4e7ee", [11, 4], [21, 4], [18, 17], [14, 17]);
+      poly("#5d79b4", [14, 5], [18, 5], [16, 14]);
+      line("#aab2c4", 19, 6, 17, 16);
+      box("#3f5684", 11, 17, 10, 1);
     },
   },
   // Worn, amulets and gloves are drawn by drawBody in characters.js.

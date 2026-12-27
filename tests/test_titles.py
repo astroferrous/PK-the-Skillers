@@ -133,7 +133,7 @@ def test_the_page_starts_from_the_same_colour():
 
 
 def test_the_gods_each_want_something_else_for_their_capes():
-    saradomin, guthix, zamorak = range(progress.QUEST_CAPE + 1, progress.LAST_CAPE + 1)
+    saradomin, guthix, zamorak, _ = range(progress.QUEST_CAPE + 1, progress.LAST_CAPE + 1)
     counts, won = progress.none(), []
     for _ in range(5):
         won += progress.achieve(counts, "rightVotes")
@@ -209,3 +209,48 @@ def test_five_wins_as_a_skiller_earn_the_glory_and_five_jads_the_fury():
     for n in range(1, 6):
         assert ("Amulet of fury" in progress.achieve(counts, "jadSlain")) == (n == 5)
     assert progress.may_wield(counts, "neck", "fury") and not progress.may_wield(counts, "neck", "glory")
+
+
+@pytest.mark.parametrize("task, skill, item", [("woodcutting", "woodcutting", "dragonaxe"), ("fishing", "fishing", "harpoon")])
+def test_five_tasks_of_a_skill_earn_its_dragon_tool(task, skill, item):
+    counts = progress.none()
+    for n in range(1, 8):
+        assert progress.add(counts, task)[0] == skill
+        assert progress.won_by_task(counts, skill) == ([progress.ITEMS[item]["name"]] if n == 5 else [])
+        assert progress.may_wield(counts, "weapon", item) == (n >= 5)
+    # If it is the last weapon they were missing, the Quest Cape comes with it.
+    progress.unlock_all(counts)
+    at = progress.index_of(skill)
+    counts[at] = 4
+    assert not progress.may_wear(counts, progress.QUEST_CAPE)
+    progress.add(counts, task)
+    assert progress.won_by_task(counts, skill)[-1] == "Quest Cape"
+
+
+@pytest.mark.parametrize("weather, runs, behind", [(None, False, True), ("night", False, True), (None, True, True), (None, True, False)])
+def test_the_bows_take_a_kill_at_night_and_one_who_runs_away(weather, runs, behind):
+    lobby, (pker, a, *_) = started(6)
+    put(pker, 18, 18)
+    put(a, 19, 18)
+    a.facing = (1, 0) if behind else (-1, 0)
+    a.running, a.steps = runs, [(18, 18), (19, 18)] if runs else []
+    lobby.weather.kind = weather
+    pker.kill_wait = 0
+    lobby.kill(pker, a.id)
+    assert not a.alive
+    assert progress.may_wield(pker.skills, "weapon", "darkbow") == (weather == "night")
+    assert progress.may_wield(pker.skills, "weapon", "shortbow") == (runs and behind)
+
+
+def test_freezing_ten_skillers_earns_mystic_robes(monkeypatch):
+    lobby, (pker, a, *_) = started(6)
+    lobby.settings["freezeTime"] = 9
+    put(pker, 18, 18)
+    put(a, 20, 18)
+    for splashes in (True, *[False] * 10):
+        assert not progress.may_wield(pker.skills, "body", "mystic")
+        monkeypatch.setattr("game.random.random", lambda: 0 if splashes else 0.99)
+        pker.freeze_used, pker.freeze_wait, a.frozen = False, 0, 0
+        lobby.freeze(pker, a.id)
+    assert tally(pker, "frozen") == 10 and progress.may_wield(pker.skills, "body", "mystic")
+    assert any("Mystic robes! Put them on" in line["text"] for line in pker.inbox)

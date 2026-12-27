@@ -22,7 +22,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - The magic ball in the bank (T) shows who is alive, as it happens, but not where they are. Anyone who died this round is in red, and those everyone already knows about are grey. You can't move while you look, or you stop looking.
 - The plate at the top (above the place name on a phone) says who you are and what to do next. Your tasks and clue scroll are on the left, and a PKer's buttons are together at the bottom. `arrange()` in `static/hud.js` measures every panel and places them so that none cover each other.
 - Emotes (G) play out for everyone who can see you, until you move. Each skill cape has an emote of its own.
-- Finishing 3 tasks of a skill earns its cape, and all 24 earn the Max Cape. Winning a game as a PKer earns the Fire Cape. The Achievement Cape takes a secret code. The imbued Saradomin cape takes voting for a PKer 5 times as a skiller, Zamorak's 10 kills, and Guthix's 3 of each. The Quest Cape takes every weapon but the four that only come from a code.
+- Finishing 3 tasks of a skill earns its cape, and all 24 earn the Max Cape. Winning a game as a PKer earns the Fire Cape. The Achievement Cape takes a secret code. The imbued Saradomin cape takes voting for a PKer 5 times as a skiller, Zamorak's 10 kills, and Guthix's 3 of each. The Pete Kayer cape takes 10 wins in the PvP arena, whether or not you are still standing at the end. The Quest Cape takes every weapon but the four that only come from a code.
 - Weapons and shields are unlocked too. They are only for looks:
   - Dragon dagger: kill a skiller from behind. Dragon scimitar and abyssal whip: kill a skiller. Armadyl godsword: kill 5.
   - Ancient staff: kill a skiller in a teleblocked place. Voidwaker: report your own kill.
@@ -38,9 +38,12 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Amulet of glory: win 5 games as a skiller. Amulet of fury: help to beat the second group event 5 times. Barrows gloves: win a Barrows race.
   - Black d'hide armour: win a game in the Wilderness, as a skiller or a PKer.
   - Dragon boots: win 10 games as a PKer.
+  - Dragon axe: finish 5 woodcutting tasks. Dragon harpoon: finish 5 fishing tasks.
+  - Dark bow: kill a skiller in a game at night. Magic shortbow: kill a skiller who is running away from you. Both have a special attack that shoots two arrows.
+  - Mystic robes: freeze 10 skillers.
   - Ghostly robes: finish 10 tasks as a ghost.
   - Dragon claws: enter a secret code in the Collection Log. Scythe of vitur, Tumeken's shadow and twisted bow: enter another. Goblin mask: enter a third.
-- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield, one hat, one set of robes, one amulet, one pair of gloves, one pair of boots and one cape. The godsword, greataxe, maul, bulwark, claws, scythe, shadow, twisted bow, Bow of Faerdhinen and blowpipe take both hands, so they rule out a shield.
+- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield, one hat, one set of robes, one amulet, one pair of gloves, one pair of boots and one cape. The godsword, greataxe, maul, bulwark, claws, scythe, shadow, twisted bow, Bow of Faerdhinen, dark bow, magic shortbow and blowpipe take both hands, so they rule out a shield.
 - Titles go after your name for everyone to see, one at a time, and are put on at the bank too. Four take a secret code, and there are eleven others, such as the Skiller for 25 tasks and the Survivor for surviving 10 games. The Collection Log has the rest and how far along you are, and `TITLES` in `progress.py` sets what they take. Each player picks the colour of their own under Customise.
 - A combat dummy stands by every bank, to try weapons out on in the lobby. Click it to keep hitting it as hard as in the arena, from 6 tiles away with a staff or bow. Right-click it for a special attack (or T while hitting it), which always hits as hard as it can.
 - All of that counts in games with bots. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress, and so does raising `EDITION` in `progress.py`. An admin code, typed in in the Collection Log, unlocks everything, and another code empties the log of whoever types it in. Only hashes of the codes are kept, in `progress.py`.

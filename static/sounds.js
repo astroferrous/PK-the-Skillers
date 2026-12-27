@@ -255,6 +255,34 @@ const SOUNDS = {
     noise("bandpass", 2600, 5200, 0.51, 0.24, 0.35, 0.03);
     noise("lowpass", 900, 150, 0.74, 0.16, 0.7);
   },
+  darkbow({ noise, tone }) {
+    // A long, low creak, then two dragons roaring away, and each of them landing
+    for (let i = 0; i < 8; i++) tone("sawtooth", 90 + i * 14, 98 + i * 14, 0.12 + i * 0.05, 0.045, 0.04);
+    tone("triangle", 210, 80, 0.55, 0.3, 0.4);
+    tone("sawtooth", 120, 62, 0.56, 0.4, 0.14, 0.05);
+    noise("bandpass", 420, 1300, 0.55, 0.4, 0.5, 0.08);
+    for (const at of [0.82, 0.96]) noise("lowpass", 1100, 100, at, 0.3, 0.75), tone("sine", 130, 45, at, 0.28, 0.4);
+  },
+  shortbow({ noise, tone }) {
+    // Two quick snaps of the string, a glitter over them, and two hits
+    for (const [shot, hit] of [[0.22, 0.46], [0.48, 0.72]]) {
+      tone("triangle", 520, 230, shot, 0.14, 0.32);
+      noise("bandpass", 3200, 6200, shot + 0.01, 0.18, 0.32, 0.02);
+      noise("lowpass", 1200, 220, hit, 0.1, 0.6);
+    }
+    for (const [i, note] of [1760, 2217, 2637, 3136].entries()) tone("sine", note, note * 1.01, 0.05 + i * 0.09, 0.2, 0.045);
+  },
+  loose({ noise, tone }) {
+    for (let i = 0; i < 4; i++) tone("sawtooth", 110 + i * 18, 120 + i * 18, 0.16 + i * 0.06, 0.04, 0.03);
+    tone("triangle", 260, 110, 0.5, 0.22, 0.3);
+    noise("bandpass", 2000, 4200, 0.51, 0.22, 0.28, 0.03);
+    noise("lowpass", 900, 150, 0.77, 0.13, 0.65);
+  },
+  nip({ noise, tone }) {
+    tone("triangle", 480, 220, 0.29, 0.14, 0.28);
+    noise("bandpass", 3000, 5600, 0.3, 0.17, 0.26, 0.02);
+    noise("lowpass", 1100, 220, 0.5, 0.09, 0.5);
+  },
   bowfa({ noise, tone }) {
     // Light drawn tight, let go, and glass breaking
     for (let i = 0; i < 5; i++) tone("sine", 700 + i * 110, 760 + i * 110, 0.16 + i * 0.05, 0.1, 0.05);
@@ -673,7 +701,7 @@ function raceSounds(before, state, id) {
 }
 
 // What a blow in the arena sounds like
-const PLAIN_SOUNDS = { staff: "trident", maul: "thud", warhammer: "thud", dinhs: "thud", greataxe: "thud", zaryte: "bolt" };
+const PLAIN_SOUNDS = { staff: "trident", maul: "thud", warhammer: "thud", dinhs: "thud", greataxe: "thud", zaryte: "bolt", darkbow: "loose", shortbow: "nip" };
 const blowSound = (weapon, special) => (weapon === "staff" ? "trident" : weapon in SPEC_HITS && (special || SAME_MOVE.includes(weapon)) ? weapon : (PLAIN_SOUNDS[weapon] ?? "attack"));
 
 function soundsFor(before, state, id) {

@@ -56,7 +56,7 @@ const LOOK = [
   { key: "iris", label: "Eyes", options: ["#2a1c12", "#7a4a1e", "#3f7fd0", "#6fc3ea", "#3f9a4a", "#8a8f3a", "#8b8b98", "#e0a020", "#c0392b", "#8e44ad"] },
 ];
 // The capes by number, as in emotes.js
-const CAPE_NAMES = ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape", "Achievement Cape", "Quest Cape", "Imbued Saradomin cape", "Imbued Guthix cape", "Imbued Zamorak cape"];
+const CAPE_NAMES = ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape", "Achievement Cape", "Quest Cape", "Imbued Saradomin cape", "Imbued Guthix cape", "Imbued Zamorak cape", "Pete Kayer cape"];
 const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "bandana"];
 
 // Everything drawBody needs to know, for either kind of outfit
@@ -678,6 +678,14 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       box(shade(metal, 0.62), x, y + 4, 7, 1);
       if (s.spikes) for (const [a, b] of side ? [[1, -3], [4, -3]] : i ? [[4, -3], [7, 0]] : [[2, -3], [-1, 0]]) poly("#c9c2a0", [x + a, y + b], [x + 1.5, y + 3], [x + 5.5, y + 3]);
     }
+    if (s.wings) {
+      // White cloth that sweeps up to a point off each shoulder
+      const white = shade(s.wings, tone);
+      const [x, y] = [shoulder[0], shoulder[1] - 1];
+      const out = side || !i ? -1 : 1;
+      poly(shade(white, 0.72), [x - out * 3, y - 1], [x + out * 2, y - 2], [x + out * (side ? 7 : 8), y - 5], [x + out * 4, y + 3], [x - out * 2, y + 4]);
+      poly(white, [x - out * 3, y - 1], [x + out * 2, y - 2], [x + out * (side ? 7 : 8), y - 5], [x + out * 3, y + 1], [x - out * 2, y + 2]);
+    }
     if (s.weapon && GEAR[s.weapon].pair) {
       const way = side || i ? 1 : -1;
       const angle = Math.atan2(way * (hand[0] - elbow[0]), elbow[1] - hand[1]);
@@ -692,9 +700,9 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     if (s.weapon && i === right && (front || (side && !i)) && !inFront) {
       weaponInFront = () => holding(i, [x, y], true); // Over any hat, so it goes on last
     } else if (s.weapon && i === right) {
-      const { lean, leanSide = lean, ahead = 0 } = GEAR[s.weapon];
+      const { lean, leanSide = lean, ahead = 0, turned } = GEAR[s.weapon];
       const tilt = pose.lean ?? (side ? leanSide : lean);
-      drawWeapon(tools, s.weapon, x + (side && !gripped ? (GEAR[s.weapon].slab && still && pose.reach ? 0 : ahead) + (i ? 2 : 0) : 0), tip, side || i ? 1 : -1, tilt, undefined, pose.pull, GEAR[s.weapon].slab && side ? 0.45 : 1);
+      drawWeapon(tools, s.weapon, x + (side && !gripped ? (GEAR[s.weapon].slab && still && pose.reach ? 0 : ahead) + (i ? 2 : 0) : 0), tip, side || i ? 1 : -1, tilt, undefined, pose.pull, GEAR[s.weapon].slab && side ? 0.45 : turned && side && pose.lean === undefined ? -1 : 1);
       if (!back && !GEAR[s.weapon].slab) fingers(x, tip); // Round it
       if (gripped && !back) fingers(...gripArm(1 - i)[2]);
     }
@@ -778,6 +786,12 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       poly(trim, [l1, top], [r1, top], [r2, low], [(l2 + r2) / 2, low - 1.5], [l2, low + 0.5]);
       line(shade(trim, 0.75), r1 - 1, top + 2, r2 - 1, low - 2);
       line(legLight, from + 1 + sway, end - 1, to - 5 + sway, end - 1);
+    } else if (s.panel) {
+      // A bright cloth that widens to the hem, which is fringed
+      const [l1, r1, l2, r2] = side ? [19, 21, 18, b - 2] : [15, 17, 11, 21];
+      poly(s.panel, [l1, top + 2], [r1, top + 2], [r2 + sway, end], [l2 + sway, end]);
+      line(shade(s.panel, 1.35), l1, top + 5, l2 + 1 + sway, end - 3);
+      for (let x = Math.round(a); x < Math.round(b); x++) box(shade(trim, x > b - 5 ? 0.8 : 1), x, end - 1 - (x % 2), 1, 2 + (x % 2));
     } else box(s.torso === "Trimmed" ? trim : legDark, a, end - 2, Math.round(b) - Math.round(a), 1);
   }
 
@@ -890,6 +904,15 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     if (front) poly(shade(trim, 0.6), [12, 18], [20, 18], [16, 21]);
     box(shade(trim, 0.72), left, 30, wide, 3);
     box(shade(trim, 1.15), left, 30, wide, 1);
+  } else if (s.torso === "Mystic") {
+    // White lapels that meet at the waist
+    if (side) poly(trim, [18, 18], [22, 18], [22, 24], [20, 31]);
+    else if (front) {
+      poly(trim, [10, 18], [22, 18], [18, 31], [14, 31]);
+      poly(shade(trim, 0.8), [20, 18], [22, 18], [18, 31], [17, 31]);
+      poly(main, [14, 18], [18, 18], [16, 27]);
+    } else poly(trim, [10, 18], [22, 18], [16, 23]);
+    box(dark, left, 31, wide, 2);
   } else if (s.torso === "Tabard") {
     // A cloth over the head, hanging down in front and behind
     const cloth = (x, w) => {

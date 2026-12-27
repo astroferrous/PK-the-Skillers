@@ -21,11 +21,11 @@ SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not name
 TASKS_FOR_CAPE = 3
 # Counted after the skills. New ones go last, so that everyone keeps their old counts,
 # and "serpentine" has to stay although it no longer unlocks anything.
-STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain", "bounties", "untouched", "rightVotes", "reports", "repairs", "framed", "spoon", "ghostTasks", "goblin", "rangerboots", "wizardboots", "wildyWins", "skillerWins", "raceWins"]
+STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain", "bounties", "untouched", "rightVotes", "reports", "repairs", "framed", "spoon", "ghostTasks", "goblin", "rangerboots", "wizardboots", "wildyWins", "skillerWins", "raceWins", "arenaWins", "frozen", "nightKills", "chased"]
 WINS = len(SKILLS)  # Where the wins as a PKer are
 WINS_FOR_CAPE = 1
-# What can be wielded from the bank, by the count of which stat unlocks it. The
-# art is in static/gear.js.
+# What can be wielded from the bank, by the count of which stat unlocks it, or of
+# which skill's tasks. The art is in static/gear.js.
 ITEMS = {
     "dds": {"name": "Dragon dagger", "slot": "weapon", "stat": "backstabs", "needed": 1, "how": "Kill a skiller from behind"},
     "scimitar": {"name": "Dragon scimitar", "slot": "weapon", "stat": "kills", "needed": 1, "how": "Kill a skiller"},
@@ -45,6 +45,10 @@ ITEMS = {
     "maul": {"name": "Granite maul", "slot": "weapon", "stat": "doubles", "needed": 1, "how": "Kill 2 skillers in one game", "twoHanded": True},
     "warhammer": {"name": "Dragon warhammer", "slot": "weapon", "stat": "warhammer", "needed": 1, "how": "A drop from KBD, 1 time in 10"},
     "zaryte": {"name": "Zaryte crossbow", "slot": "weapon", "stat": "zaryte", "needed": 1, "how": "A drop from Jad, 1 time in 10"},
+    "dragonaxe": {"name": "Dragon axe", "slot": "weapon", "stat": "woodcutting", "needed": 5, "how": "Finish 5 woodcutting tasks"},
+    "harpoon": {"name": "Dragon harpoon", "slot": "weapon", "stat": "fishing", "needed": 5, "how": "Finish 5 fishing tasks"},
+    "darkbow": {"name": "Dark bow", "slot": "weapon", "stat": "nightKills", "needed": 1, "how": "Kill a skiller in a game at night", "twoHanded": True},
+    "shortbow": {"name": "Magic shortbow", "slot": "weapon", "stat": "chased", "needed": 1, "how": "Kill a skiller who is running away from you", "twoHanded": True},
     "dinhs": {"name": "Dinh's bulwark", "slot": "weapon", "stat": "survived", "needed": 5, "how": "Survive 5 games", "twoHanded": True},
     "antidragon": {"name": "Anti-dragon shield", "slot": "shield", "stat": "burned", "needed": 1, "how": "Get burned by Elvarg as a skiller"},
     "defender": {"name": "Dragon defender", "slot": "shield", "stat": "survived", "needed": 1, "how": "Survive a game"},
@@ -59,6 +63,7 @@ ITEMS = {
     "fury": {"name": "Amulet of fury", "slot": "neck", "stat": "jadSlain", "needed": 5, "how": "Help to beat Jad 5 times"},
     "barrowsgloves": {"name": "Barrows gloves", "slot": "gloves", "stat": "raceWins", "needed": 1, "how": "Win a Barrows Race"},
     "blackdhide": {"name": "Black d'hide armour", "slot": "body", "stat": "wildyWins", "needed": 1, "how": "Win a game in the Wilderness, as a skiller or a PKer"},
+    "mystic": {"name": "Mystic robes", "slot": "body", "stat": "frozen", "needed": 10, "how": "Freeze 10 skillers with ice barrage"},
     "neitiznot": {"name": "Helm of Neitiznot", "slot": "hat", "stat": "repairs", "needed": 5, "how": "Help to fix 5 sabotages"},
     "goblin": {"name": "Goblin mask", "slot": "hat", "stat": "goblin", "needed": 1, "how": "Enter a secret code in the Collection Log"},
     "rangerhat": {"name": "Ranger hat", "slot": "hat", "stat": "rangerhat", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
@@ -107,11 +112,13 @@ FIRE_CAPE = MAX_CAPE + 1
 ACHIEVEMENT_CAPE = FIRE_CAPE + 1
 QUEST_CAPE = FIRE_CAPE + 2
 # The capes of the gods, in order after those: Saradomin's for skillers who find
-# PKers, Zamorak's for PKers, and Guthix's for a balance of the two.
+# PKers, Zamorak's for PKers, and Guthix's for a balance of the two. Pete Kayer's
+# is made like them, and is for the arena.
 GOD_CAPES = {
     "Imbued Saradomin cape": {"needed": {"rightVotes": 5}, "how": "Vote for a PKer 5 times as a skiller"},
     "Imbued Guthix cape": {"needed": {"kills": 3, "rightVotes": 3}, "how": "Keep the balance: kill 3 skillers as a PKer, and vote for a PKer 3 times as a skiller"},
     "Imbued Zamorak cape": {"needed": {"kills": 10}, "how": "Kill 10 skillers"},
+    "Pete Kayer cape": {"needed": {"arenaWins": 10}, "how": "Win 10 games in the PvP arena"},
 }
 LAST_CAPE = QUEST_CAPE + len(GOD_CAPES)
 
@@ -161,8 +168,13 @@ def add(counts, activity):
     return skill, earned
 
 
+def index_of(stat):
+    """Where a stat is among the counts, or how many tasks of a skill"""
+    return SKILLS.index(stat) if stat in SKILLS else WINS + STATS.index(stat)
+
+
 def count_of(counts, stat):
-    return sum(counts[:WINS]) if stat == "tasks" else counts[WINS + STATS.index(stat)]
+    return sum(counts[:WINS]) if stat == "tasks" else counts[index_of(stat)]
 
 
 def titles_won(counts, stat):
@@ -170,13 +182,25 @@ def titles_won(counts, stat):
     return [f'title "{title["name"]}"' for title in TITLES.values() if title["stat"] == stat and title["needed"] == count_of(counts, stat)]
 
 
+def items_won(counts, stat):
+    """The things to put on that the last one of a stat unlocked"""
+    return [item["name"] for item in ITEMS.values() if item["stat"] == stat and item["needed"] == count_of(counts, stat)]
+
+
+def won_by_task(counts, skill):
+    """What else the last task of a skill unlocked, apart from the capes that add() gives"""
+    won = items_won(counts, skill)
+    weapons = [ITEMS[key]["name"] for key in QUEST_WEAPONS]
+    return won + (["Quest Cape"] if may_wear(counts, QUEST_CAPE) and any(name in weapons for name in won) else [])
+
+
 def achieve(counts, stat):
     """Counts one more of a stat. Gives the names of what that unlocked."""
-    at = WINS + STATS.index(stat)
+    at = index_of(stat)
     had = may_wear(counts, QUEST_CAPE)
     counts[at] += 1
     capes = ["Fire Cape"] if stat == "wins" and counts[at] == WINS_FOR_CAPE else []
-    won = [item["name"] for item in ITEMS.values() if item["stat"] == stat and item["needed"] == counts[at]]
+    won = items_won(counts, stat)
     for name, cape in GOD_CAPES.items():
         needed = cape["needed"]
         if needed.get(stat) == counts[at] and all(count_of(counts, other) >= n for other, n in needed.items()):
@@ -213,7 +237,7 @@ def unlock(counts, what):
 
 def unlock_all(counts):
     """Raises every count to what its rewards take, and leaves higher ones alone."""
-    needed = [TASKS_FOR_CAPE] * len(SKILLS)
+    needed = [max([TASKS_FOR_CAPE] + [item["needed"] for item in ITEMS.values() if item["stat"] == skill]) for skill in SKILLS]
     for stat in STATS:
         takes = [thing["needed"] for thing in (*ITEMS.values(), *TITLES.values()) if thing["stat"] == stat]
         takes += [cape["needed"][stat] for cape in GOD_CAPES.values() if stat in cape["needed"]]
@@ -246,7 +270,7 @@ def may_wield(counts, slot, item):
         title = TITLES.get(item) if type(item) is str else None
         return bool(title) and count_of(counts, title["stat"]) >= title["needed"]
     kind = ITEMS.get(item) if type(item) is str else None
-    return bool(kind) and kind["slot"] == slot and counts[WINS + STATS.index(kind["stat"])] >= kind["needed"]
+    return bool(kind) and kind["slot"] == slot and count_of(counts, kind["stat"]) >= kind["needed"]
 
 
 def bare():

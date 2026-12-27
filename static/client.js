@@ -281,7 +281,7 @@ if (!saved("gear")) {
 
 // How many tasks of each skill you have finished, as signed by the server.
 // The numbers can be read here, but not changed: it checks them when you join.
-const SKILLS = CAPE_NAMES.slice(1, -7); // After them come the Max, Fire, Achievement and Quest Capes, and the gods'.
+const SKILLS = CAPE_NAMES.slice(1, -8); // After them come the Max, Fire, Achievement and Quest Capes, the gods' and Pete Kayer's.
 let tasksForCape = 3; // As in progress.py, until the server says
 let winsForCape = 1;
 let progressKept = true;
@@ -308,7 +308,8 @@ function titleProgress(key) {
 const titleOf = ({ gear }) => (titles[gear?.title] ? " " + titles[gear.title].name : "");
 function itemProgress(key) {
   const { stat, needed } = items[key];
-  return [Math.min(myProgress()[SKILLS.length + stats.indexOf(stat)], needed), needed];
+  const skill = SKILLS.findIndex((name) => name.toLowerCase() === stat); // Some take tasks of one skill.
+  return [Math.min(myProgress()[skill < 0 ? SKILLS.length + stats.indexOf(stat) : skill], needed), needed];
 }
 // Another tab may have got further, so only the server's first word can go down.
 function keepProgress(token, always) {
@@ -3314,7 +3315,7 @@ function draw(now) {
     if ((kind in SHOT || kind === "whip" || kind === "flick") && attacker && !still) {
       const from = position(attacker, now);
       const spots = [from.x, from.y, x, y].map((n, i) => (i % 2 ? sy(n * TILE - 10) : sx(n * TILE)));
-      if (!roofOver(Math.round(from.x), Math.round(from.y))) ({ shadow: drawSun, twistedbow: drawTwistedArrow, bowfa: drawCrystalArrow, blowpipe: drawDart, trident: drawSwampBolt, whip: drawLash, flick: drawLash, cast: drawIceBolt, bolt: drawBolt, zaryte: drawBolt })[kind](c, age, ...spots, scale / FINE, attacker.dir, kind === "whip" || kind === "zaryte");
+      if (!roofOver(Math.round(from.x), Math.round(from.y))) ({ shadow: drawSun, twistedbow: drawTwistedArrow, bowfa: drawCrystalArrow, blowpipe: drawDart, trident: drawSwampBolt, darkbow: drawDragonArrows, shortbow: drawSnapshot, loose: (c, ...rest) => drawPlainArrow(c, kind, ...rest), nip: (c, ...rest) => drawPlainArrow(c, kind, ...rest), whip: drawLash, flick: drawLash, cast: drawIceBolt, bolt: drawBolt, zaryte: drawBolt })[kind](c, age, ...spots, scale / FINE, attacker.dir, kind === "whip" || kind === "zaryte");
     }
     if (kind === "voidwaker" && !still) drawVoid(c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE);
     hits.forEach((hit, i) => {

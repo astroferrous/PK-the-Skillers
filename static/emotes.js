@@ -37,6 +37,8 @@ const CAPES = {
   "Imbued Saradomin cape": { color: "#1d3496", trim: "#c9ccd6", collar: "#e4e6ec", torn: true, sign: "#eef0f6", icon: "...X...|...X...|..XXX..|XXXXXXX|..XXX..|...X...|...X...", pose: "pray", way: "rise" },
   "Imbued Guthix cape": { color: "#0f6a2e", trim: "#1f6f86", collar: "#2f8aa3", torn: true, sign: "#3aa3bd", icon: ".....X.|....XX.|...XXX.|..XXXX.|.XXXXX.|.XXXXX.|..XXX..", pose: "sway", way: "round" },
   "Imbued Zamorak cape": { color: "#2e2c30", trim: "#8f1a12", collar: "#b3241a", torn: true, sign: "#cf2c1e", icon: "X.....X|XX...XX|XX...XX|XXX.XXX|.XXXXX.|..XXX..|...X...", pose: "slash", way: "burst" },
+  // From the PvP arena's own teacher, with the sign of Zaros
+  "Pete Kayer cape": { color: "#302d30", trim: "#54337a", collar: "#6a4392", torn: true, sign: "#8a5cb8", icon: "X.....X|.XXXXX.|.XX.XX.|.X.X.X.|.XX.XX.|.XXXXX.|X.....X", pose: "guard", way: "round" },
 };
 const capeOf = (outfit) => CAPES[CAPE_NAMES[outfit.cape]];
 
@@ -166,13 +168,17 @@ const POSES = {
   },
   // The twisted bow, raised, drawn back and let go. pull: how far back the string is.
   twistedbow(t, dir) {
-    const pull = t < 0.12 || t > SHOT.twistedbow ? 0 : Math.min(1, (t - 0.12) / 0.24) * (dir === "up" ? 0.3 : 1); // Hidden behind them
-    const main = dir === "up" ? [6, 12, 16, 6] : [4, 25, 16, 27];
-    const pose = withRight(dir, main, [[6, 1], [13, 1]], { pull, lean: { up: -90, down: 90 }[dir] ?? 0 });
-    const i = dir === "up" || dir === "left" ? 0 : 1;
-    pose.arms[i] = dir === "up" ? [3, 17, 16, 14 + 8 * pull] : [3, 23, 16, 21 - 8 * pull];
-    pose.reach[i] = [[1 - 5 * pull, 3], [7 - 8 * pull, 1]];
-    return pose;
+    return archer(dir, drawnBack(t, 0.12, SHOT.twistedbow));
+  },
+  // The dark bow's special attack: aimed high, brought down over a long, slow draw, and two let go at once
+  darkbow(t, dir) {
+    const up = 1 - Math.max(0, Math.min(1, (t - 0.2) / 0.2));
+    return archer(dir, drawnBack(t, 0.1, SHOT.darkbow), { up: t > 0.05 ? up : 0, bob: t > SHOT.darkbow && t < SHOT.darkbow + 0.12 ? 2 : 0 });
+  },
+  // The magic shortbow's: two shots from the hip, one straight after the other
+  shortbow(t, dir) {
+    const [one, two] = SNAPS;
+    return archer(dir, t <= one ? drawnBack(t, 0.04, one) : drawnBack(t, one + 0.05, two), { hip: t < 0.8, bob: 1 });
   },
   // The Bowfa is drawn the same way.
   bowfa: (t, dir) => POSES.twistedbow(t, dir),
@@ -242,9 +248,10 @@ const POSES = {
 };
 const SPEC_SECONDS = 1.2; // For a special attack, as SPEC_LENGTH in game.py
 // When each hit of one lands, out of 1, by the weapon
-const SPEC_HITS = { maul: [0.27, 0.4], warhammer: [0.52], zaryte: [0.6], dinhs: [0.46], claws: [0.12, 0.3, 0.58, 0.8], dds: [0.22, 0.54], voidwaker: [0.52], godsword: [0.46], scythe: [0.4, 0.44, 0.48], shadow: [0.76], twistedbow: [0.62], bowfa: [0.62], blowpipe: [0.5], trident: [0.66], whip: [0.46], scimitar: [0.44] };
+const SPEC_HITS = { maul: [0.27, 0.4], warhammer: [0.52], zaryte: [0.6], darkbow: [0.68, 0.8], shortbow: [0.38, 0.6], dinhs: [0.46], claws: [0.12, 0.3, 0.58, 0.8], dds: [0.22, 0.54], voidwaker: [0.52], godsword: [0.46], scythe: [0.4, 0.44, 0.48], shadow: [0.76], twistedbow: [0.62], bowfa: [0.62], blowpipe: [0.5], trident: [0.66], whip: [0.46], scimitar: [0.44] };
 const JUST_ATTACKS = ["scythe", "shadow", "twistedbow", "bowfa", "blowpipe", "trident"]; // The ones without a special attack
-const SHOT = { zaryte: 0.4, shadow: 0.42, twistedbow: 0.42, bowfa: 0.42, blowpipe: 0.34, trident: 0.36 }; // When what they shoot sets off
+const SHOT = { darkbow: 0.46, shortbow: 0.18, zaryte: 0.4, shadow: 0.42, twistedbow: 0.42, bowfa: 0.42, blowpipe: 0.34, trident: 0.36 }; // When what they shoot sets off
+const SNAPS = [SHOT.shortbow, 0.4]; // When each arrow of the magic shortbow's does
 const LASH = [0.36, 0.66]; // When the whip is out straight
 // How far through its sweep the scimitar is
 function SEVER(t) {
@@ -262,6 +269,19 @@ const SPIN = [0.12, 0.56];
 const AROUND = ["down", "left", "up", "right"];
 const spun = (t) => Math.max(0, Math.min(1, (t - SPIN[0]) / (SPIN[1] - SPIN[0])));
 const leap = (t) => (t > SPIN[0] && t < 0.72 ? Math.round(18 * Math.sin(((t - SPIN[0]) / (0.72 - SPIN[0])) * Math.PI)) : 0);
+// How far back a bow is, from when it starts being drawn until it is let go
+const drawnBack = (t, from, shot) => (t < from || t > shot ? 0 : Math.min(1, (t - from) / ((shot - from) * 0.8)));
+// Someone with a bow. up: how much they aim over their target. hip: whether they hold it low and tilted.
+function archer(dir, pull, { up = 0, hip = false, ...more } = {}) {
+  if (dir === "up") pull *= 0.3; // Hidden behind them
+  const low = hip ? 4 : 0;
+  const main = dir === "up" ? [6, 12 + low, 16, 6 + 2 * low] : [4, 25 + low / 2, 16, 27 + low - 11 * up];
+  const pose = withRight(dir, main, [[6, 1 + low - 5 * up], [13 - 2 * up, 1 + low * 1.4 - 10 * up]], { pull, lean: ({ up: -90, down: 90 }[dir] ?? 0) + (hip ? (dir === "up" || dir === "down" ? 18 : 34) : -32 * up), ...more });
+  const i = dir === "up" || dir === "left" ? 0 : 1;
+  pose.arms[i] = dir === "up" ? [3, 17 + low, 16, 14 + low + 8 * pull] : [3, 23 + low / 2, 16, 21 + low - 8 * pull - 11 * up];
+  pose.reach[i] = [[1 - 5 * pull, 3 + low / 2], [7 - 8 * pull, 1 + low * 1.4 - 7 * up]];
+  return pose;
+}
 // A pose with one arm moving, the one with the weapon in it
 function withRight(dir, main, reach, more) {
   const i = dir === "up" || dir === "left" ? 1 : 0;
@@ -554,12 +574,15 @@ function drawLash(c, seconds, x, y, tx, ty, size, dir, coil = true) {
   c.globalAlpha = see;
 }
 // Where something shot from x, y towards tx, ty is. Both are like x and y above. up: how high its path curves.
-function flying(kind, t, x, y, tx, ty, size, dir, up) {
+// sets and lands: when it does, for the second of two.
+function flying(kind, t, x, y, tx, ty, size, dir, up, sets = SHOT[kind], lands = MOVES[kind][0]) {
   const starts = { zaryte: { right: [44, 20], left: [-12, 20], up: [19, -8], down: [13, 46] }, shadow: { right: [46, 14], left: [-14, 14], up: [31, -14], down: [0, 50] }, twistedbow: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, bowfa: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, blowpipe: { right: [41, 16], left: [-9, 16], up: [15, -7], down: [16, 44] }, trident: { right: [50, 17], left: [-18, 17], up: [28, -16], down: [20, 52] }, cast: { right: [48, 10], left: [-16, 10], up: [28, -14], down: [14, 50] } };
   starts.bolt = starts.zaryte;
+  starts.darkbow = starts.loose = starts.nip = starts.twistedbow;
+  starts.shortbow = { right: [38, 27], left: [-6, 27], up: [16, 8], down: [16, 48] };
   const [a, b] = starts[kind][dir] ?? starts[kind].down;
   const [from, to] = [[x + a * size, y + b * size], [tx + 16 * size, ty + 24 * size]];
-  const u = (t - SHOT[kind]) / (MOVES[kind][0] - SHOT[kind]);
+  const u = (t - sets) / (lands - sets);
   const far = Math.hypot(to[0] - from[0], to[1] - from[1]) / size;
   up *= Math.min(1, far / 200) ** 2; // Nearly flat from close by
   const at = (n) => [from[0] + (to[0] - from[0]) * n, from[1] + (to[1] - from[1]) * n - Math.sin(Math.PI * n) * up * size];
@@ -756,6 +779,130 @@ function drawTwistedArrow(c, seconds, x, y, tx, ty, size, dir) {
     }
     c.globalAlpha = see;
   }
+}
+// One plain arrow, for the usual shots of the dark bow and the magic shortbow
+const ARROWS = { loose: ["#4a4550", "#c0281c", "#241f28"], nip: ["#8a5a2c", "#4fc3c8", "#e9e1cf"] };
+function drawPlainArrow(c, kind, seconds, x, y, tx, ty, size, dir) {
+  const { line, box } = pen(c);
+  const t = seconds / SPEC_SECONDS;
+  const { u, at, to } = flying(kind, t, x, y, tx, ty, size, dir, kind === "loose" ? 7 : 3);
+  const [shaft, head, feather] = ARROWS[kind];
+  const see = c.globalAlpha;
+  if (u >= 0 && u < 1) {
+    const [px, py, dx, dy] = heading(at, u, size);
+    line(shaft, px - dx * 15, py - dy * 15, px, py, 1.6 * size);
+    line(feather, px - dx * 15, py - dy * 15, px - dx * 11, py - dy * 11, 3 * size);
+    line(head, px, py, px + dx * 4, py + dy * 4, 3 * size);
+  } else if (u >= 1) {
+    const age = (t - BASIC_HITS[kind][0]) / 0.18;
+    c.globalAlpha = see * Math.max(0, 1 - age);
+    if (age < 1) for (let i = 0; i < 7; i++) box(i % 2 ? head : "#ffffff", to[0] + Math.cos(i * 0.9) * (3 + age * 11) * size, to[1] + Math.sin(i * 0.9) * (3 + age * 11) * size, 2 * size, 2 * size);
+  }
+  c.globalAlpha = see;
+}
+// Where something in flight is, and one step of the way it is heading
+function heading(at, u, size) {
+  const [px, py] = at(u);
+  const [qx, qy] = at(u - 0.02);
+  const far = Math.hypot(px - qx, py - qy) || 1;
+  return [px, py, ((px - qx) / far) * size, ((py - qy) / far) * size];
+}
+// Descent of Dragons: two black dragons' heads out of a shroud of smoke, one on a
+// low path and one on a high path that lands after it
+function drawDragonArrows(c, seconds, x, y, tx, ty, size, dir) {
+  const { box, poly, oval, line } = pen(c);
+  const t = seconds / SPEC_SECONDS;
+  const see = c.globalAlpha;
+  const disc = (color, px, py, r) => oval(color, px - r * size, py - r * size, 2 * r * size, 2 * r * size);
+  if (t > 0.08 && t < SHOT.darkbow) {
+    // Darkness drawn in to the arrow
+    const near = (t - 0.08) / (SHOT.darkbow - 0.08);
+    const [px, py] = flying("darkbow", t, x, y, tx, ty, size, dir, 0).at(0);
+    for (let i = 0; i < 16; i++) {
+      const left = 1 - ((near * 2 + i / 16) % 1);
+      c.globalAlpha = see * near * 0.9;
+      box(["#17131b", "#3a3042", "#7d1a12"][i % 3], px + Math.cos(i * 2.4 + near * 3) * left * 24 * size, py + Math.sin(i * 2.4 + near * 3) * left * 24 * size, 3 * size, 3 * size);
+    }
+    c.globalAlpha = see;
+  }
+  [[-3, 0], [26, 0.03]].forEach(([up, late], i) => {
+    const lands = SPEC_HITS.darkbow[i];
+    const { u, at, to } = flying("darkbow", t, x, y, tx, ty, size, dir, up, SHOT.darkbow + late, lands);
+    if (u >= 0 && u < 1) {
+      for (let k = 11; k > 0; k--) {
+        const [ax, ay] = at(Math.max(0, u - k * 0.04));
+        c.globalAlpha = see * (1 - k / 12) * 0.75;
+        disc(k % 3 ? "#17131b" : "#3a3042", ax + Math.sin(k * 2.1 + t * 25) * 3 * size, ay + Math.cos(k * 1.7 + t * 25) * 3 * size, 7.5 - k * 0.4);
+      }
+      c.globalAlpha = see;
+      const [px, py, dx, dy] = heading(at, u, size);
+      const way = dx < 0 ? -1 : 1; // The right way up, whichever way it goes
+      const point = ([a, b]) => [px + dx * a - dy * b * way, py + dy * a + dx * b * way];
+      const face = (color, ...points) => poly(color, ...points.map(point));
+      const jaw = 2 + 2 * Math.sin(t * 40); // Snapping as it goes
+      face("#0d0b10", [-13, -7], [-3, -10], [6, -7], [17, -3], [17, 1], [5, 2], [14, 5 + jaw], [12, 8 + jaw], [-2, 8], [-13, 7]);
+      face("#36313c", [-11, -5], [-3, -8], [5, -5.4], [15, -2], [14, -0.4], [3, 0], [-11, 2]);
+      face("#232028", [-10, 2], [3, 3], [12, 5.6 + jaw], [11, 6.8 + jaw], [-2, 6.4]);
+      face("#8f1a12", [3, 0.8], [13, 0.4], [11, 3 + jaw], [3, 3]);
+      // Horns, teeth and an eye
+      for (const [a, b, e, f] of [[-4, -8, -17, -15], [-8, -5, -20, -7]]) face("#e6dfcc", [a, b], [a - 4, b + 3], [e, f]);
+      for (const a of [6, 9, 12]) face("#f4efe0", [a, 0], [a + 2, 0], [a + 1, 3]), face("#f4efe0", [a - 1, 4 + jaw * (a / 14)], [a + 1, 4 + jaw * (a / 14)], [a, 1.6 + jaw * (a / 14)]);
+      face("#ff3a2a", [1, -5.4], [5, -4], [1, -3]);
+    } else if (u >= 1) {
+      const age = (t - lands) / 0.2;
+      if (age >= 1) return;
+      c.globalAlpha = see * (1 - age) * 0.85;
+      for (let k = 0; k < 9; k++) disc(k % 2 ? "#17131b" : "#3a3042", to[0] + Math.cos(k * 0.7) * (4 + age * 17) * size, to[1] + Math.sin(k * 0.7) * (4 + age * 15) * size, 6 * (1 - age * 0.6));
+      c.globalAlpha = see * (1 - age);
+      for (let k = 0; k < 8; k++) {
+        const turn = k * 0.785 + i * 0.4;
+        line(k % 2 ? "#ff5a36" : "#8f1a12", to[0] + Math.cos(turn) * (4 + age * 12) * size, to[1] + Math.sin(turn) * (4 + age * 12) * size, to[0] + Math.cos(turn) * (9 + age * 20) * size, to[1] + Math.sin(turn) * (9 + age * 20) * size, 2 * size);
+      }
+    }
+    c.globalAlpha = see;
+  });
+}
+// Snapshot: sparks round the bow, and two arrows in a row, flat and fast
+function drawSnapshot(c, seconds, x, y, tx, ty, size, dir) {
+  const { box, line } = pen(c);
+  const t = seconds / SPEC_SECONDS;
+  const see = c.globalAlpha;
+  const colors = ["#fff3b0", "#5fd0b8", "#ffffff"];
+  if (t < 0.56) {
+    // They drift off the bow until just after the second shot.
+    const [px, py] = flying("shortbow", t, x, y, tx, ty, size, dir, 0).at(0);
+    for (let i = 0; i < 16; i++) {
+      const age = (t * 3.4 + i * 0.618) % 1;
+      c.globalAlpha = see * (1 - age) * Math.min(1, t * 12, (0.56 - t) * 12);
+      const s = i % 3 ? 1.5 : 2.5;
+      box(colors[i % 3], px + (Math.sin(i * 2.4) * (6 + age * 11)) * size, py + (Math.cos(i * 1.7) * 7 + age * 9) * size, s * size, s * size);
+    }
+    c.globalAlpha = see;
+  }
+  SNAPS.forEach((sets, i) => {
+    const lands = SPEC_HITS.shortbow[i];
+    const { u, at, to, far: whole } = flying("shortbow", t, x, y, tx, ty, size, dir, 2, sets, lands);
+    if (u >= 0 && u < 1) {
+      const [px, py, dx, dy] = heading(at, u, size);
+      for (let k = 1; k < 8 && 14 + k * 6 < u * whole + 16; k++) {
+        c.globalAlpha = see * (1 - k / 8) * 0.7;
+        line(k % 2 ? "#fff3b0" : "#5fd0b8", px - dx * (9 + k * 6), py - dy * (9 + k * 6), px - dx * (14 + k * 6), py - dy * (14 + k * 6), 1.5 * size);
+      }
+      c.globalAlpha = see;
+      line("#8a5a2c", px - dx * 14, py - dy * 14, px, py, 1.5 * size);
+      line("#e9e1cf", px - dx * 14, py - dy * 14, px - dx * 10, py - dy * 10, 3 * size);
+      line("#4fc3c8", px, py, px + dx * 4, py + dy * 4, 3 * size);
+    } else if (u >= 1) {
+      const age = (t - lands) / 0.18;
+      if (age >= 1) return;
+      c.globalAlpha = see * (1 - age);
+      for (let k = 0; k < 8; k++) {
+        const turn = k * 0.785 + i * 0.4;
+        line(colors[k % 3], to[0] + Math.cos(turn) * (3 + age * 9) * size, to[1] + Math.sin(turn) * (3 + age * 9) * size, to[0] + Math.cos(turn) * (6 + age * 14) * size, to[1] + Math.sin(turn) * (6 + age * 14) * size, 1.5 * size);
+      }
+    }
+    c.globalAlpha = see;
+  });
 }
 // The voidwaker's purple lightning, on whoever it is used on
 function drawVoid(c, seconds, x, y, size) {

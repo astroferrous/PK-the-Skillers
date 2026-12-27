@@ -514,6 +514,7 @@ SCYTHE_HITS = (50, 25, 12)  # Each half as hard as the one before
 MOST = {
     "dds": [48, 48], "voidwaker": [105], "godsword": [85], "shadow": [75], "twistedbow": [90], "bowfa": [66], "blowpipe": [40], "trident": [45],
     "whip": [50], "scimitar": [47], "maul": [55], "warhammer": [75], "zaryte": [55], "dinhs": [40], "claws": [48, 24, 12, 13], "scythe": [*SCYTHE_HITS], "staff": [30],
+    "darkbow": [48, 48], "shortbow": [32, 32],
 }  # fmt: skip
 # The weapons with a special attack for fun, and how hard each hits. How they
 # look is in static/emotes.js.
@@ -528,6 +529,9 @@ SPECS = {
     "warhammer": lambda: [random.randint(15, 75) if random.random() < 0.85 else 0],
     "zaryte": lambda: [random.randint(25, 55)],  # Which never misses either
     "dinhs": lambda: [random.randint(10, 40) if random.random() < 0.85 else 0],
+    # Two arrows each: dragons' heads that always hurt, and a pair shot as fast as they can
+    "darkbow": lambda: [random.randint(8, 48) for _ in range(2)],
+    "shortbow": lambda: [random.randint(1, 32) if random.random() < 0.85 else 0 for _ in range(2)],
     # These only have their usual attack.
     "scythe": lambda: [random.randint(1, most) if random.random() < 0.85 else 0 for most in SCYTHE_HITS],
     "shadow": lambda: [random.randint(1, 75) if random.random() < 0.9 else 0],
@@ -536,7 +540,7 @@ SPECS = {
     "blowpipe": lambda: [random.randint(1, 40) if random.random() < 0.85 else 0],
     "trident": lambda: [random.randint(1, 45) if random.random() < 0.85 else 0],
 }
-SPEC_REACH = {"zaryte": 10, "shadow": 8, "twistedbow": 10, "bowfa": 10, "blowpipe": 7, "trident": 8}  # In tiles. The others are for up close.
+SPEC_REACH = {"zaryte": 10, "shadow": 8, "twistedbow": 10, "bowfa": 10, "blowpipe": 7, "trident": 8, "darkbow": 10, "shortbow": 7}  # In tiles. The others are for up close.
 
 
 LAST_LOOK = 7  # Ticks that a boss is still shown for once the game is over
@@ -1081,6 +1085,9 @@ class Lobby:
                 self._achieve(p, "skillerWins")
             if self.race and winner == p.id:
                 self._achieve(p, "raceWins")
+            if self.arena and winner == f"team{p.team}" and p.id in self.arena.fighters:
+                self._achieve(p, "arenaWins")  # Even if they fell on the way
+                p.inbox.append({"name": None, "text": f"PvP arena wins: {progress.count_of(p.skills, 'arenaWins')}", "ghost": False})
             if self.map is WILDERNESS and winner == ("imposters" if p.imposter else "adventurers"):
                 self._achieve(p, "wildyWins")
             if not p.imposter:
@@ -1141,6 +1148,7 @@ class Lobby:
             victim.frozen = ticks(self.settings["freezeTime"])
             victim.path.clear()
             victim.goal = victim.errand = victim.following = None
+            self._achieve(player, "frozen")
             news = [(player, f"You froze {victim.name}!"), (victim, "You have been frozen!")]
         for p, text in news:
             p.inbox.append({"name": None, "text": text, "ghost": False})
@@ -1458,6 +1466,7 @@ class Lobby:
         victim = next((p for p in targets if chosen is None or p.id == chosen), None)
         if victim is None or player.kill_wait > 0:
             return
+        fleeing = victim.running and bool(victim.steps) and self._from_behind(player, victim)
         victim.alive = False
         victim.frozen = 0
         victim.visitor = None
@@ -1473,6 +1482,10 @@ class Lobby:
         self._find_clue(player, f"on {victim.name}")
         if self._from_behind(player, victim):
             self._achieve(player, "backstabs")
+        if fleeing:
+            self._achieve(player, "chased")
+        if self.weather.kind == "night":
+            self._achieve(player, "nightKills")
         if self.teleblock and self.teleblock == (self.hunt.crypt(victim) if self.hunt else self.map.room_at(*victim.tile)):
             self._achieve(player, "teleblocked")
         player.kill_wait = ticks(self.settings["killWait"])
@@ -2040,8 +2053,8 @@ class Lobby:
                 player.inbox.append({"name": None, "text": text, "ghost": False})
                 # Everyone else hears later, since only skillers can earn one.
                 self.earned.setdefault(player.name, []).append(cape)
-            for title in progress.titles_won(player.skills, "tasks"):
-                self._unlocked(player, title)
+            for thing in progress.won_by_task(player.skills, skill) + progress.titles_won(player.skills, "tasks"):
+                self._unlocked(player, thing)
             if not player.alive:
                 self._achieve(player, "ghostTasks")
             self._check_winner()
