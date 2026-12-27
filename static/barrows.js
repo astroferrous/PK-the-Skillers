@@ -217,6 +217,24 @@ function drawLockedDoor(c, left, top, unit, sideways) {
   for (const x of [5, 15, 25]) for (const y of [-5, 19]) part(box, "#7d8780", x, y, 2, 2);
 }
 
+// A loose slab in a crypt floor, with a secret passage under it
+function drawPassage(c, left, top, unit) {
+  const { box, slab } = pen(c);
+  const part = (kind, color, x, y, w, h) => kind(color, left + x * unit, top + y * unit, w * unit, h * unit);
+  part(box, "#1d1b10", 2, 3, 28, 27);
+  part(slab, "#6f6846", 4, 5, 24, 22);
+  part(box, "#867e58", 6, 7, 20, 2);
+  for (const [x, y, w, h] of [[15, 5, 2, 7], [13, 11, 3, 2], [12, 13, 2, 6], [17, 11, 4, 2], [20, 13, 2, 5]]) part(box, "#35321f", x, y, w, h);
+}
+
+// Fallen rock, over the top of a mound or a staircase
+function drawRubble(c, left, top, unit) {
+  const { box, slab } = pen(c);
+  const part = (kind, color, x, y, w, h) => kind(color, left + x * unit, top + y * unit, w * unit, h * unit);
+  part(box, "#00000060", -14, 20, 60, 12);
+  for (const [x, y, w, h, color] of [[-12, 8, 20, 18, "#6d6a5c"], [22, 6, 21, 20, "#5f5c50"], [2, -4, 26, 20, "#7d7a68"], [-4, 16, 18, 14, "#8d8a78"], [14, 14, 22, 16, "#736e52"]]) part(slab, color, x, y, w, h);
+}
+
 // ---------- The winner ----------
 
 // Whoever got to the chest first throws their loot about, and everyone else

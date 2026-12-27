@@ -138,6 +138,11 @@
         <button id="start" type="button">Start game</button>
         <p id="waiting"></p>
       </section>
+      <section id="map-pick" class="panel hud" aria-labelledby="map-title" hidden>
+        <div class="head"><h2 id="map-title"></h2><button class="fold" type="button" aria-label="Map choice"></button></div>
+        <div id="map-list" role="group" aria-label="Map"></div>
+        <p id="map-note"></p>
+      </section>
       <section id="corner" class="panel hud">
         <div class="head"><h2>Map</h2><button class="fold" type="button" aria-label="Map panel"></button></div>
         <canvas id="minimap" role="img" aria-label="Minimap"></canvas>

@@ -32,7 +32,7 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of. Two people who follow each other dance round and round, as in the real thing.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
 - Buildings have roofs, and the one you are in loses its roof. The host can turn roofs off for the whole lobby, which makes it easier for everyone. The front wall and doorways always stay in view.
-- The host picks the map: the town, the Wilderness around Ferox Enclave, or the Barrows, which is a different game (see below).
+- The host picks the map: the town, the Wilderness around Ferox Enclave, or the Barrows, which has two games of its own (see below). The choice is at the top of the screen in the lobby.
 - The table in the map room, on the corner of the bank (the watch room in the Wilderness), tells how many people are in each room (T). It cannot tell who they are, and counts bodies too.
 - Every player gets a different task list: one simple task, such as picking a lock in the market, and two in two parts, such as building a raft and then sailing it. The parts go in order. There is an activity for each of the 24 skills, each in a place of its own, and six or more players cover them all between them. The yellow arrows show where to go next (E). So do the blue exclamation points on the minimap. Walking away or a meeting cancels the task.
 - PKers get a list of their own to pretend with, but cannot do tasks.
@@ -62,7 +62,11 @@ In the lobby, everyone can pick an outfit that nobody else is wearing or design 
 
 ### The Barrows
 
-On this map everyone races for themselves. There are no PKers, tasks, meetings or group events, and no bots. One player is enough to start, to race the clock.
+The host picks between a race and a game with PKers. Bots can't play either, and there are no group events.
+
+#### Race
+
+Everyone is for themselves, with no PKers, tasks or meetings. One player is enough to start, to race the clock.
 
 - Six mounds stand around the camp, each with a brother's crypt under it. Right-click a mound and choose Dig, or stand on it and press E. The stairs lead back up.
 - Search the sarcophagus and that brother comes for you. You fight back by yourself, and step away or attack him again (A) as you like. Turn on the prayer that blocks him: Magic (S) for Ahrim, Missiles (D) for Karil and Melee (F) for the other four. It goes off when he is beaten.
@@ -73,12 +77,27 @@ On this map everyone races for themselves. There are no PKers, tasks, meetings o
 - If you die, you go back to the mound or the start of the tunnels, and keep the brothers you have beaten. Hitpoints come back slowly between fights.
 - The list of players shows how many brothers each has beaten. Everyone can chat all the way through. Nothing done here counts towards capes or weapons.
 
-`barrows.py` has the rules and `static/barrows.js` the brothers, mounds and winner's scene.
+#### PKers
+
+Roles, kills, ice barrage, bodies, meetings and voting work as on the other maps. It needs 4 players.
+
+- Everyone gets a route of four brothers instead of tasks, to beat in order. The yellow arrow shows the next mound. The routes cover the six crypts evenly. PKers get one to pretend with, which does not count.
+- Brothers fight as in the race, but only knock you out: you wake on top of the mound. So any body is a PKer's work. It stays where it fell until someone digs in and finds it.
+- Once every skiller has finished their route, everyone is told whose crypt the hidden tunnel is in, and it opens for all. The skillers win when one of them opens the chest, after beating the brother who guards it. PKers can't open it, and nor can ghosts, though ghosts can finish their routes.
+- Meetings take everyone back to the camp, where the bell and the magic ball are.
+- PKers can use the loose slab in each crypt (V), a secret passage to another: Verac's and Guthan's, Dharok's and Torag's, Ahrim's and Karil's.
+- PKers can sabotage once every 30 seconds between them:
+  - Snuff candles (1): skillers underground see only 2 tiles until both braziers at the camp are relit.
+  - Cave-in (2): pick a mound, and nobody can dig into it or climb out for 12 seconds. The passages still work.
+  - Restless brother (3): brothers come out of the ground for a skiller and one other person, who can be a PKer, so being attacked proves nothing. Beating one does not count.
+
+`barrows.py` has the rules of both and `static/barrows.js` the brothers, mounds and winner's scene.
 
 ### Lobby settings
 
 | Setting | Normally | Limits |
 |---|---|---|
+| Barrows game | Race | Race, PKers |
 | Roofs | On | On, Off |
 | PKers | Auto | Empty for Auto, or 1, 2 (needs 6 players), 3 (needs 8) |
 | Skiller vision | 7 tiles | 3 to 11 |
@@ -110,7 +129,7 @@ The server limits messages, chat, joining and connections. It tells visitors apa
 - `game.py`: the rules, with no networking
 - `static/sounds.js`: every sound, made in code, and when each one plays
 - `events.py`: the random events
-- `barrows.py`: the Barrows race
+- `barrows.py`: the Barrows, both the race and the game with PKers
 - `progress.py`: skill progress and other achievements, and what they unlock
 - `tasks.py`: the 24 activities, the tasks made from them, and the lists dealt to players
 - `server.py`: the web server and connections

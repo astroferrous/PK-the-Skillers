@@ -1,6 +1,7 @@
-"""The Barrows: a race to the chest in the middle of the tunnels.
+"""The Barrows, which has two games: a race to the chest in the middle of the
+tunnels, and one with PKers, for which see Hunt.
 
-Everyone is for themselves. You dig into the mound of each brother, wake him by
+In the race, everyone is for themselves. You dig into the mound of each brother, wake him by
 searching his sarcophagus, and beat him. One of the six is not in his crypt:
 there is a hidden tunnel there instead, which opens once the other five are
 beaten. It leads to a maze, where some doors are locked, with the chest in the
@@ -52,6 +53,7 @@ class Foe:
     wait: int = FIRST
     steps: list = field(default_factory=list)
     struck: int = -99  # The tick of his last attack
+    kind: str = "own"  # Or "restless", sent by a PKer, or "guard", of the chest. Only in a hunt
 
 
 @dataclass
@@ -68,9 +70,13 @@ class Runner:
     known: set = field(default_factory=set)  # Tiles of the locked doors they have seen
     hits: list = field(default_factory=list)  # The latest on either of the two
     deaths: int = 0
+    route: list = field(default_factory=list)  # The brothers to beat in a hunt, in order
+    guarded: bool = True  # Has yet to beat the one at the chest, in a hunt
 
 
 class Race:
+    hunting = False
+
     def __init__(self, lobby):
         self.lobby = lobby
         self.map = lobby.map
@@ -142,6 +148,12 @@ class Race:
         """One of those things, if they are where they can."""
         if action not in [what for what, _, _ in self.near(player)]:
             return
+        if player.frozen:
+            self.tell(player, "A magical force stops you from moving.")
+            return
+        if action in ("dig", "climb") and self.lobby.teleblock and self.lobby.teleblock in (self.mound(player.tile), self.crypt(player)):
+            self.tell(player, "A cave-in blocks the way. Wait for it to clear.")
+            return
         if action == "dig":
             self.send(player, self.place["brothers"][self.mound(player.tile)]["land"])
         elif action == "climb":
@@ -182,11 +194,11 @@ class Race:
             return
         self.lobby.win_race(player)
 
-    def wake(self, player, key, tile):
+    def wake(self, player, key, tile, kind="own"):
         """He comes for them, and they turn to face him."""
         self.lobby._stand_still(player)
         runner = self.runners[player.id]
-        runner.foe, runner.hits, runner.hardest = Foe(key, tuple(tile)), [], HARDEST
+        runner.foe, runner.hits, runner.hardest = Foe(key, tuple(tile), kind=kind), [], HARDEST
         player.swing_wait = SWING
         player.fighting = True
 
@@ -198,7 +210,7 @@ class Race:
     def tick(self):
         for player in list(self.lobby.players.values()):
             runner = self.runners.get(player.id)
-            if not runner or not player.alive:
+            if not runner or not (player.alive or self.hunting):  # Ghosts still have a route to finish.
                 continue
             self.look(player, runner)
             runner.hits = [hit for hit in runner.hits if self.lobby.tick_count - hit["at"] < SHOWN]
@@ -342,3 +354,185 @@ class Race:
 
     def summary(self):
         return {n: {"beaten": len(r.beaten), "deaths": r.deaths} for n, r in self.runners.items()}
+
+
+ROUTE = 4  # Brothers on each route
+
+
+def deal_routes(count):
+    """A route each, of different brothers, which between them visit every crypt as evenly as can be."""
+    routes, pool = [], []
+    for _ in range(count):
+        route = []
+        while len(route) < ROUTE:
+            if not set(pool) - set(route):
+                pool += random.sample(list(BROTHERS), len(BROTHERS))
+            key = next(k for k in pool if k not in route)
+            pool.remove(key)
+            route.append(key)
+        random.shuffle(route)
+        routes.append(route)
+    return routes
+
+
+class Hunt(Race):
+    """The Barrows with PKers among the players.
+
+    Everyone has a route of brothers to beat, in order. Once every skiller has
+    finished theirs, the hidden tunnel opens for all, and the skillers win when
+    one of them opens the chest. PKers get a route of their own to pretend
+    with, which counts for nothing. Roles, kills and meetings are in game.py.
+    """
+
+    hunting = True
+
+    def __init__(self, lobby):
+        super().__init__(lobby)
+        self.tunnel = None
+        self.opened = False
+
+    def start(self, players):
+        self.tunnel = random.choice(list(BROTHERS))
+        self.opened = False
+        self.runners = {p.id: Runner(self.tunnel, route=route) for p, route in zip(players, deal_routes(len(players)))}
+        self.lock()
+
+    def regroup(self):
+        """Everyone is back at the camp after a meeting."""
+        for runner in self.runners.values():
+            runner.foe, runner.hits, runner.hardest = None, [], HARDEST
+            runner.inside = False
+            runner.health = FULL
+
+    def progress(self):
+        """Brothers the skillers have beaten on their routes, out of how many. The dead count too."""
+        theirs = [r for n, r in self.runners.items() if (p := self.lobby.players.get(n)) and not p.imposter]
+        return sum(len(r.beaten) for r in theirs), ROUTE * len(theirs)
+
+    def next_on(self, runner):
+        return runner.route[len(runner.beaten)] if len(runner.beaten) < len(runner.route) else None
+
+    def below(self, player):
+        """Whether they are underground"""
+        return self.map.floor[player.y][player.x] in "tu"
+
+    def near(self, player):
+        found = [n for n in super().near(player) if n[0] != "search"]
+        crypt, runner = self.crypt(player), self.runners.get(player.id)
+        if not crypt or not runner or runner.foe or self.lobby.phase != "play":
+            return found
+        coffin = next((tuple(s) for s in self.place["brothers"][crypt]["coffin"] if apart(s, player.tile) <= 1), None)
+        if coffin:
+            ready = self.opened and crypt == self.tunnel
+            found.insert(0, ("search", coffin, "Enter the hidden tunnel" if ready else "Search the sarcophagus"))
+        return found
+
+    def search(self, player):
+        runner, key = self.runners[player.id], self.crypt(player)
+        due = self.next_on(runner)
+        if self.opened and key == self.tunnel:
+            runner.inside = True
+            self.send(player, self.entry)
+            self.tell(player, "You squeeze into the hidden tunnel. The chest is somewhere in the middle.")
+        elif self.opened:
+            self.tell(player, f"The hidden tunnel is in {self.tunnel}'s crypt.")
+        elif due is None:
+            self.tell(player, "Your route is finished. The hidden tunnel opens once everyone's is.")
+        elif key != due:
+            self.tell(player, f"He is not next on your route. Dig into {due}'s mound.")
+        else:
+            self.wake(player, key, self.place["brothers"][key]["rise"])
+
+    def open(self, player):
+        runner = self.runners[player.id]
+        if not player.alive:
+            self.tell(player, "Ghosts can't open the chest.")
+        elif runner.guarded:
+            self.wake(player, self.tunnel, self.place["rise"], "guard")
+        elif player.imposter:
+            self.tell(player, "The chest won't open for a PKer. Stop the skillers from getting to it.")
+        else:
+            self.lobby.open_chest(player)
+
+    def passage(self, player):
+        """The other end of the secret passage beside them"""
+        crypt = self.crypt(player)
+        if not crypt or apart(self.place["brothers"][crypt]["passage"], player.tile) > 1:
+            return None
+        other = next(b if a == crypt else a for a, b in self.place["joined"] if crypt in (a, b))
+        return tuple(self.place["brothers"][other]["passage"])
+
+    def disturb(self):
+        """Send a brother after a skiller, and one after someone else, who can be a PKer.
+
+        If it were only ever skillers, being attacked would prove you are one.
+        """
+        calm = [p for p in self.lobby._living() if p.id in self.runners and not self.runners[p.id].foe and p.away is None]
+        skillers = [p for p in calm if not p.imposter]
+        if not skillers:
+            return False
+        first = random.choice(skillers)
+        others = [p for p in calm if p is not first]
+        for player in [first, *random.sample(others, min(1, len(others)))]:
+            beside = [t for t in self.map.within_steps(player.tile, 1, self.locked) if t != player.tile]
+            key = random.choice(list(BROTHERS))
+            self.wake(player, key, random.choice(beside or [player.tile]), "restless")
+            self.tell(player, f"{BROTHERS[key]['name']} has come out of the ground for you!")
+        return True
+
+    def tick(self):
+        super().tick()
+        done, total = self.progress()
+        if not self.opened and total and done >= total:
+            self.opened = True
+            self.lobby._announce(f"Every route is finished! The hidden tunnel is open, in {self.tunnel}'s crypt. Skillers, get to the chest!")
+
+    def beat(self, player, runner):
+        foe = runner.foe
+        name = BROTHERS[foe.key]["name"]
+        runner.foe, runner.hardest = None, HARDEST
+        player.fighting = False
+        player.prayer = None
+        if foe.kind == "restless":
+            self.tell(player, f"{name} sinks back into the ground.")
+        elif foe.kind == "guard":
+            runner.guarded = False
+            self.tell(player, f"{name} is beaten. Open the chest!")
+        else:
+            runner.beaten.append(foe.key)
+            due = self.next_on(runner)
+            self.tell(player, f"{name} is beaten. Next on your route: {due}." if due else f"{name} is beaten, and your route is finished!")
+
+    def die(self, player, runner, him):
+        """Only knocked out. Nobody but a PKer can really kill anyone."""
+        runner.deaths += 1
+        crypt = self.crypt(player)
+        if self.map.floor[player.y][player.x] in "tu":
+            out = self.place["brothers"][crypt]["mound"] if crypt else self.entry
+        else:
+            out = self.map.spawns[player.seat]
+        self.send(player, out)
+        player.frozen = 0
+        runner.health = FULL
+        prayer = {"magic": "Magic", "ranged": "Missiles", "melee": "Melee"}[him["style"]]
+        self.tell(player, f"{him['name']} knocked you out! Pray Protect from {prayer} against him.")
+
+    def view(self, player, sight):
+        """How far others are stays out of it, as only skillers' routes fill the bar."""
+        lobby, runner = self.lobby, self.runners.get(player.id)
+        seen = super().view(player, sight)
+        seen["hunt"] = True
+        seen["standings"] = []
+        if seen["you"]:
+            seen["you"] |= {"route": runner.route, "found": self.tunnel if self.opened else None}
+        # The living can't see what ghosts are fighting.
+        seen["foes"] = [f for f in seen["foes"] if (p := lobby.players.get(f["id"])) and (p is player or p.alive or sight is None)]
+        shut = lobby.teleblock
+        told = shut and (
+            sight is None or player.imposter or self.crypt(player) == shut or tuple(self.place["brothers"][shut]["mound"]) in sight
+        )
+        seen["caveIn"] = {"key": shut, "seconds": -(-lobby.teleblock_left * 6 // 10)} if told else None
+        return seen
+
+    def summary(self):
+        return {n: {"done": len(r.beaten), "parts": ROUTE, "knocked": r.deaths} for n, r in self.runners.items()}

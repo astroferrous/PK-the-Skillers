@@ -513,7 +513,7 @@ function raceSounds(before, state, id) {
   const at = (s) => s.players.find((p) => p.id === id);
   const [from, to] = [at(before), at(state)];
   const [was, now] = [before.race.you, state.race.you];
-  if (from && to && Math.abs(from.x - to.x) + Math.abs(from.y - to.y) > 8) heard.push(!was?.inside && now?.inside ? "tunnel" : to.y > from.y ? "dig" : "climb");
+  if (from && to && Math.abs(from.x - to.x) + Math.abs(from.y - to.y) > 8 && state.you.trapdoorWait <= before.you.trapdoorWait) heard.push(!was?.inside && now?.inside ? "tunnel" : to.y > from.y ? "dig" : "climb");
   if (!was || !now) return heard;
   const mine = (s) => s.race.foes.some((f) => f.id === id);
   if (mine(state) && !mine(before)) heard.push("coffin");
@@ -551,6 +551,7 @@ function soundsFor(before, state, id) {
     }
     else if (now?.kind === "dragon" && state.tick % 3 === 0) heard.push("alarm");
     if (then && !now) heard.push("safe");
+    if (state.race?.caveIn && !before.race?.caveIn) heard.push("crash");
     const { boss } = state;
     if (boss && !before.boss) heard.push("roar");
     if (boss?.ending && !before.boss?.ending) heard.push(boss.ending === "slain" ? "slain" : "roar");

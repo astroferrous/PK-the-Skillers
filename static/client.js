@@ -803,6 +803,7 @@ function receive(state) {
   }
   showLobby(state);
   showWardrobe(state);
+  showMapPick(state);
   showSettings(state);
   showTaskList(state);
   showActions(state);
@@ -907,10 +908,12 @@ const facing = (dx, dy, otherwise) => (!dx && !dy ? otherwise : Math.abs(dx) >= 
 function raceMarks() {
   const { race, phase } = game.state;
   const place = game.map.barrows;
-  if (!race || !["lobby", "play"].includes(phase) || !game.you.alive) return [];
+  if (!race || !["lobby", "play"].includes(phase) || !(game.you.alive || race.hunt)) return [];
   const beaten = race.you?.beaten ?? [];
   const ready = beaten.length === 5; // Then the tunnel opens.
-  const left = Object.keys(BROTHERS).filter((key) => !beaten.includes(key) && (ready || race.you?.found !== key));
+  const left = race.hunt
+    ? [race.you?.found ?? (phase === "lobby" ? null : race.you?.route[beaten.length])].filter(Boolean) // Next on your route
+    : Object.keys(BROTHERS).filter((key) => !beaten.includes(key) && (ready || race.you?.found !== key));
   const me = game.state.players.find((p) => p.id === game.id);
   const mark = ([x, y], high, wide = 0) => ({ x: x + wide, y, high, kind: x + "," + y });
   if (game.area.top === 0) return left.map((key) => mark([place.brothers[key].mound[0], place.brothers[key].mound[1] - 1])); // The bare earth on top
@@ -976,7 +979,7 @@ function showLobby(state) {
     $("start").disabled = needed > 0;
     $("waiting").hidden = !waiting;
     $("waiting").textContent = needed
-      ? "Need " + needed + " more to start" + (hosting ? ", or add bots" : "")
+      ? "Need " + needed + " more to start" + (hosting && !racing ? ", or add bots" : "")
       : hosting
         ? ""
         : "Waiting for the host to start";
@@ -1060,17 +1063,55 @@ function fillBox(box, name, value) {
 }
 
 // The only ones that matter in a race, and what they are called there
-const RACE_SETTINGS = { map: "Map", vision: "Vision", energy: "Run energy" };
+const RACE_SETTINGS = { vision: "Vision", energy: "Run energy" };
+
+// And the ones that don't when there are PKers there
+const NOT_IN_HUNT = ["roofs", "boss", "bossOrder"];
+
+// The map comes first, so it is at the top of the screen, not in the list.
+const PICKS = [
+  { label: "Town", settings: { map: 0 }, note: "Tasks around the town, with PKers about." },
+  { label: "Wilderness", settings: { map: 1 }, note: "The same game, in the Wilderness." },
+  { label: "Barrows race", settings: { map: 2, barrows: 0 }, note: "Everyone for themselves: first to open the chest wins." },
+  { label: "Barrows PKers", settings: { map: 2, barrows: 1 }, note: "Follow your route of brothers, with PKers about." },
+];
+$("map-list").append(
+  ...PICKS.map(({ label, settings }) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    // Which Barrows game it is goes first, so that nobody sees the other one.
+    button.addEventListener("click", () => {
+      for (const name of ["barrows", "map"]) if (name in settings && settings[name] !== game.state.settings[name]) send({ type: "setting", name, value: settings[name] });
+    });
+    return button;
+  }),
+);
+function showMapPick({ phase, host, settings }) {
+  $("map-pick").hidden = phase !== "lobby";
+  const picked = PICKS.findIndex((pick) => Object.entries(pick.settings).every(([name, value]) => settings[name] === value));
+  when("map-pick", { host, picked }, () => {
+    const hosting = host === game.id;
+    $("map-title").textContent = "Map: " + PICKS[picked].label;
+    $("map-list").hidden = !hosting;
+    [...$("map-list").children].forEach((button, i) => button.setAttribute("aria-pressed", String(i === picked)));
+    $("map-note").textContent = PICKS[picked].note + (hosting ? "" : " The host picks the map.");
+  });
+}
+// On a small screen the other panels go under it.
+new ResizeObserver(() => $("game").style.setProperty("--picker", $("map-pick").offsetHeight + "px")).observe($("map-pick"));
 
 // The host gets boxes and menus to change, and everyone else sees the values.
-function showSettings({ phase, host, settings }) {
+function showSettings({ phase, host, settings, race }) {
   $("settings").hidden = phase !== "lobby";
   const hosting = host === game.id;
-  const racing = Boolean(game.map.barrows);
-  when("setting-list", { hosting, racing }, () => {
+  const hunt = Boolean(race?.hunt);
+  const racing = Boolean(race) && !hunt;
+  const shown = (name) => !["map", "barrows"].includes(name) && (racing ? name in RACE_SETTINGS : !hunt || !NOT_IN_HUNT.includes(name));
+  when("setting-list", { hosting, racing, hunt }, () => {
     delete game.shown.settings; // Fresh rows need filling in
     $("setting-list").replaceChildren(
-      ...Object.entries(game.settings).filter(([name]) => !racing || name in RACE_SETTINGS).map(([name, setting]) => {
+      ...Object.entries(game.settings).filter(([name]) => shown(name)).map(([name, setting]) => {
         const { choices } = setting;
         const label = racing ? RACE_SETTINGS[name] : setting.label;
         const row = document.createElement("label");
@@ -1138,9 +1179,47 @@ function showRaceList({ race, phase }) {
   });
 }
 
+// Your route in the Barrows with PKers, and how far all the skillers are
+function showRoute({ race, taskBar, you }) {
+  const mine = race.you;
+  $("tasks").hidden = !taskBar;
+  $("race-health").hidden = !mine;
+  if (!taskBar) return;
+  if (mine) game.route = mine; // It is not sent during meetings.
+  const { route = [], beaten = [], found = null, health = 99 } = mine ?? game.route ?? {};
+  when("tasks", { taskBar, route, beaten, found, health, imposter: you.imposter }, () => {
+    const text = "Brothers beaten: " + taskBar.done + " of " + taskBar.total;
+    $("tasks-title").textContent = text;
+    $("task-bar").setAttribute("aria-label", text);
+    $("task-bar").firstElementChild.style.width = (taskBar.total ? (100 * taskBar.done) / taskBar.total : 0) + "%";
+    $("race-health").textContent = "Your hitpoints: " + health;
+    const line = (text, note, name = "") => {
+      const row = document.createElement("li");
+      row.textContent = text;
+      row.className = name;
+      if (note) {
+        const small = document.createElement("small");
+        small.textContent = note;
+        row.append(small);
+      }
+      return row;
+    };
+    const steps = route.map((key, i) =>
+      line((you.imposter ? "Pretend: " : "") + (i + 1) + ". " + key, i === beaten.length && !found ? "Next: dig into his mound" : "", i < beaten.length ? "done" : ""),
+    );
+    if (found) steps.push(line(you.imposter ? "Stop them reaching the chest!" : "Get to the chest!", "Hidden tunnel in " + found + "'s crypt"));
+    else if (route.length && beaten.length === route.length) steps.push(line("Your route is finished", "Stay alive until everyone's is"));
+    $("task-list").replaceChildren(...steps);
+  });
+}
+
 function showTaskList(state) {
   const { you, taskBar, race } = state;
   $("race-health").hidden = !race;
+  if (race?.hunt) {
+    showRoute(state);
+    return;
+  }
   if (race) {
     showRaceList(state);
     return;
@@ -1750,7 +1829,7 @@ function showBossBar({ phase, boss, you, race }) {
 const PRAYERS = ["magic", "ranged", "melee"];
 function showActions({ phase, you, sabotage, teleblock }) {
   const playing = phase === "play";
-  const role = !playing ? "" : you.watching ? "Watching until the next game" : !you.alive ? "You are a ghost" : game.state.race ? "Race to the chest" : you.imposter ? "You are a PKer" : "You are a skiller";
+  const role = !playing ? "" : you.watching ? "Watching until the next game" : !you.alive ? "You are a ghost" : game.state.race && !game.state.race.hunt ? "Race to the chest" : you.imposter ? "You are a PKer" : "You are a skiller";
   $("role").textContent = role;
   $("role").classList.toggle("imposter", Boolean(you.imposter));
   $("kill").hidden = !(playing && you.alive && you.imposter);
@@ -1787,7 +1866,11 @@ function showActions({ phase, you, sabotage, teleblock }) {
   $("use").hidden = !you.station || Boolean(you.task);
   if (you.station) $("use").textContent = ACTIVITY_NAMES[you.station] + " (E)";
   $("sabotages").hidden = !you.canSabotage;
-  for (const [id, label] of [["lights", "Lights out (1)"], ["dragon", "Dragon (2)"], ["teleblock", "Teleblock (3)"], ["events", "Random events (4)"]]) {
+  $("dragon").hidden = Boolean(race?.hunt);
+  const sabotages = race?.hunt
+    ? [["lights", "Snuff candles (1)"], ["teleblock", "Cave-in (2)"], ["events", "Restless brother (3)"]]
+    : [["lights", "Lights out (1)"], ["dragon", "Dragon (2)"], ["teleblock", "Teleblock (3)"], ["events", "Random events (4)"]];
+  for (const [id, label] of sabotages) {
     $(id).disabled = you.sabotageWait > 0;
     $(id).textContent = label + (you.sabotageWait > 0 ? " " + you.sabotageWait + "s" : "");
   }
@@ -1805,7 +1888,13 @@ function showActions({ phase, you, sabotage, teleblock }) {
     : you.energy >= 100
       ? "Energy is full"
       : "Use the energy pool (C)";
-  $("alarm").hidden = !sabotage && !you.blocked && !you.frozen;
+  const cave = race?.caveIn;
+  const trapped = cave && you.alive && [cave.key + "'s crypt", cave.key + "'s mound"].includes($("place").textContent);
+  $("alarm").hidden = !sabotage && !(you.blocked && teleblock) && !you.frozen && !trapped;
+  if (trapped) {
+    $("alarm-text").textContent = "Cave-in! Nobody can get in or out of " + cave.key + "'s crypt.";
+    $("alarm-time").textContent = cave.seconds + "s";
+  }
   if (you.blocked && teleblock) {
     $("alarm-text").textContent = "Teleblocked! You can't get through until it wears off.";
     $("alarm-time").textContent = teleblock.seconds + "s";
@@ -1814,7 +1903,9 @@ function showActions({ phase, you, sabotage, teleblock }) {
   if (sabotage) {
     const left = sabotage.left.length;
     const text =
-      sabotage.kind === "lights"
+      race?.hunt
+        ? "The candles are out! Relight the braziers at the camp. " + left + " to go"
+        : sabotage.kind === "lights"
         ? "Lights out! Relight the lighthouse braziers. " + left + " to go"
         : "Dragon attack! " +
           (sabotage.helped
@@ -1832,7 +1923,7 @@ function showActions({ phase, you, sabotage, teleblock }) {
   $("report").hidden = !you.body;
   $("trapdoor").hidden = !you.trapdoor;
   $("trapdoor").disabled = you.trapdoorWait > 0;
-  $("trapdoor").textContent = you.trapdoorWait > 0 ? "Trapdoor in " + you.trapdoorWait + "s" : "Trapdoor to " + you.trapdoor + " (V)";
+  $("trapdoor").textContent = you.trapdoorWait > 0 ? (race ? "Passage in " : "Trapdoor in ") + you.trapdoorWait + "s" : (race ? "Passage to " : "Trapdoor to ") + you.trapdoor + " (V)";
   $("bell").hidden = !you.bell;
   $("bell").disabled = you.bellWait > 0 || Boolean(sabotage);
   $("bell").textContent = sabotage ? "No bell during a sabotage" : you.bellWait > 0 ? "Bell in " + you.bellWait + "s" : "Ring bell (B)";
@@ -1949,7 +2040,15 @@ function showBanner(state, before) {
     }
     if (phase === "play" && before.phase === "lobby") {
       const allies = roster.filter((r) => r.imposter && r.id !== game.id).map((r) => r.name);
-      if (state.race) {
+      if (state.race?.hunt) {
+        banner(
+          you.imposter ? "You are a PKer" : "You are a skiller",
+          you.imposter
+            ? "Kill skillers without being caught, and pretend to follow your route. The loose slabs in the crypts are passages only PKers can use." + (allies.length ? " With you: " + allies.join(" and ") + "." : "")
+            : "Beat the brothers on your route, in order. Once every route is finished the hidden tunnel opens, and opening the chest wins. Find the PKer before then!",
+          8,
+        );
+      } else if (state.race) {
         banner("Race to the chest!", "Right-click a mound to dig. Beat all six brothers, with the right prayer against each. One crypt hides your way into the tunnels, and the first to open the chest wins.", 9);
       } else if (you.imposter) {
         banner(
@@ -1959,14 +2058,14 @@ function showBanner(state, before) {
         );
       } else banner("You are a skiller", "Finish your tasks at the yellow arrows, or find the PKer and vote them out.", 6);
     } else if (phase === "play" && before.you.alive && !you.alive) {
-      banner("Oh dear, you are dead!", you.imposter ? "You are a ghost now." : "You are a ghost now, but your tasks still count, so keep going.", 6);
+      banner("Oh dear, you are dead!", you.imposter ? "You are a ghost now." : "You are a ghost now, but your " + (state.race ? "route still counts" : "tasks still count") + ", so keep going.", 6);
     } else if (phase !== before.phase || performance.now() > game.bannerEnds) $("banner").hidden = true;
   }
 }
 
 // What everyone did, with the best of each column in gold and the
 // most ticks wasted in red
-function showSummary({ seconds, players, boss }, roster) {
+function showSummary({ seconds, players, boss, hunt }, roster) {
   $("summary-time").textContent = "Time played: " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
   const role = new Map(roster.map((r) => [r.id, r]));
   // Title, what to show, and the number to compare
@@ -1977,13 +2076,13 @@ function showSummary({ seconds, players, boss }, roster) {
     ["Tiles walked", (p) => p.tiles, (p) => p.tiles],
     ["Wasted ticks", (p) => p.wasted, (p) => p.wasted],
   ] : [
-    ["Tasks", (p) => (role.get(p.id).imposter ? "-" : p.done + "/" + p.parts), (p) => p.done],
+    [hunt ? "Route" : "Tasks", (p) => (role.get(p.id).imposter ? "-" : p.done + "/" + p.parts), (p) => p.done],
     ["Tiles walked", (p) => p.tiles, (p) => p.tiles],
     ["Wasted ticks", (p) => p.wasted, (p) => p.wasted],
     ["Kills", (p) => (role.get(p.id).imposter ? p.kills : "-"), (p) => p.kills],
     ["Bodies reported", (p) => p.reports, (p) => p.reports],
     ["Sabotages fixed", (p) => p.repairs, (p) => p.repairs],
-    ["Random events", (p) => p.events, (p) => p.events],
+    ...(hunt ? [["Knocked out", (p) => p.knocked, (p) => p.knocked]] : [["Random events", (p) => p.events, (p) => p.events]]),
     ["Right votes", (p) => (p.votes ? p.rightVotes + "/" + p.votes : "-"), (p) => p.rightVotes],
     ...(boss ? [["Damage to " + (boss === "jad" ? "Jad" : "KBD"), (p) => p.boss, (p) => p.boss]] : []),
   ];
@@ -2005,7 +2104,7 @@ function showSummary({ seconds, players, boss }, roster) {
       ...columns.map(([title, show, value], i) => {
         const text = String(show(p));
         const top = most[i] > 0 && value(p) === most[i] && text !== "-";
-        return cell("td", text, top && (title === "Wasted ticks" || title === "Deaths" ? "slacker" : "best"));
+        return cell("td", text, top && (["Wasted ticks", "Deaths", "Knocked out"].includes(title) ? "slacker" : "best"));
       }),
     );
     return row;
@@ -2121,7 +2220,7 @@ function setFold(panel, folded) {
 // These stay how you left them. On a phone, the settings start out of
 // the way, and so does the chat on a small one.
 const folds = saved("folds") ?? (innerWidth <= 560 ? { settings: true, chat: innerHeight <= 600 } : {});
-for (const id of ["lobby", "corner", "settings", "chat", "meeting", "banner"]) {
+for (const id of ["lobby", "map-pick", "corner", "settings", "chat", "meeting", "banner"]) {
   const panel = $(id);
   setFold(panel, Boolean(folds[id]));
   panel.querySelector(".fold").addEventListener("click", () => {
@@ -2165,6 +2264,20 @@ showSizes();
 
 // ---------- The world map ----------
 
+// What it shows: the part of the map you are in. In a meeting in the Barrows,
+// it is always what is above ground, with you on top of the mound you were under.
+function worldArea() {
+  return game.map.barrows && game.state.phase === "meeting" ? partOf(game.map, 1, 1) : game.area;
+}
+function worldSpot(me) {
+  const area = worldArea();
+  if (inPart(area, me.x, me.y)) return me;
+  const key = Object.keys(BROTHERS).find((k) => inPart(game.area, ...game.map.barrows.brothers[k].land));
+  if (!key) return null; // The tunnels are under all of it.
+  const [x, y] = game.map.barrows.brothers[key].mound;
+  return { x, y: y - 2 }; // Clear of its name
+}
+
 function showWorld(open = $("world").hidden) {
   if (!game || game.you.task || game.you.visitor || !["lobby", "play", "meeting"].includes(game.state.phase)) open = false;
   if (open === !$("world").hidden) return;
@@ -2175,21 +2288,24 @@ function showWorld(open = $("world").hidden) {
   closePlan();
   // On a small screen the map is bigger than that, so start where you are.
   const box = $("world-scroll");
-  const { x, y } = game.state.players.find((p) => p.id === game.id);
+  game.world = null;
+  const area = worldArea();
+  const { x, y } = worldSpot(game.state.players.find((p) => p.id === game.id)) ?? { x: area.left, y: area.top };
   const tile = sizeWorld();
-  box.scrollTo((x - game.area.left) * tile - box.clientWidth / 2, (y - game.area.top) * tile - box.clientHeight / 2);
+  box.scrollTo((x - area.left) * tile - box.clientWidth / 2, (y - area.top) * tile - box.clientHeight / 2);
 }
 // Fits the map to the screen, and gives the size of a tile
 function sizeWorld() {
   const box = $("world-scroll");
-  const tile = Math.max(15, Math.min(60, box.clientWidth / game.area.width, box.clientHeight / game.area.height));
+  const area = worldArea();
+  const tile = Math.max(15, Math.min(60, box.clientWidth / area.width, box.clientHeight / area.height));
   const canvas = $("world-map");
   const ratio = devicePixelRatio || 1;
-  const [width, height] = [Math.round(tile * game.area.width * ratio), Math.round(tile * game.area.height * ratio)];
+  const [width, height] = [Math.round(tile * area.width * ratio), Math.round(tile * area.height * ratio)];
   if (canvas.width !== width || canvas.height !== height) {
     [canvas.width, canvas.height] = [width, height];
-    canvas.style.width = tile * game.area.width + "px";
-    canvas.style.height = tile * game.area.height + "px";
+    canvas.style.width = tile * area.width + "px";
+    canvas.style.height = tile * area.height + "px";
     game.world = null;
   }
   return tile;
@@ -2197,7 +2313,7 @@ function sizeWorld() {
 // The whole map, and the names of its buildings to go over the marks. Nobody
 // else is on it.
 function drawWorldPicture(width, height, tile) {
-  const { area } = game;
+  const area = worldArea();
   const all = newCanvas(area.width * TILE * FINE, area.height * TILE * FINE);
   const a = all.getContext("2d");
   a.translate(-area.left * TILE * FINE, -area.top * TILE * FINE);
@@ -2220,12 +2336,13 @@ function drawNames(width, height, tile) {
   c.textAlign = "center";
   c.textBaseline = "middle";
   c.lineJoin = "round";
+  const area = worldArea();
   const said = new Set(); // The tunnels are many rooms with one name.
   for (const part of game.map.rooms) {
     const { name } = part;
-    if (said.has(name) || !inPart(game.area, part.left, part.top)) continue;
+    if (said.has(name) || !inPart(area, part.left, part.top)) continue;
     said.add(name);
-    const [left, right, top, bottom] = [part.left - game.area.left, part.right - game.area.left, part.top - game.area.top, part.bottom - game.area.top];
+    const [left, right, top, bottom] = [part.left - area.left, part.right - area.left, part.top - area.top, part.bottom - area.top];
     const room = (right - left + 2) * tile;
     const lines = [];
     for (const word of name.split(" ")) {
@@ -2256,42 +2373,47 @@ $("world-map").addEventListener("click", (event) => walkOnMap(event, $("world-ma
 
 function showPlan({ you }) {
   if (!you.canSabotage || you.sabotageWait > 0) game.choosing = false;
+  const hunt = Boolean(game.state.race?.hunt);
+  const high = hunt ? game.map.barrows.areas[0][3] : game.height; // Only what is above ground
   const mode = game.choosing ? "teleblock" : you.table ? "table" : null;
   $("plan").hidden = !mode;
   when("plan-mode", mode, () => {
     if (!mode) return;
     delete game.shown.plan;
-    $("plan-title").textContent = mode === "table" ? "Map table" : "Teleblock";
+    $("plan-title").textContent = mode === "table" ? "Map table" : hunt ? "Cave-in" : "Teleblock";
     $("plan-help").textContent =
       mode === "table"
         ? "How many people are in each room. It can't tell who they are, or whether they are alive."
-        : "Pick a place. Nobody can walk in or out of it for 9 seconds.";
+        : hunt
+          ? "Pick a mound. Nobody can dig into it or climb out for 12 seconds."
+          : "Pick a place. Nobody can walk in or out of it for 9 seconds.";
     const map = $("plan-map");
     map.width = game.width * 8;
-    map.height = game.height * 8;
+    map.height = high * 8;
     const c = map.getContext("2d");
     c.imageSmoothingEnabled = false;
-    c.drawImage(game.minimap, 0, 0, map.width, map.height);
+    c.drawImage(game.minimap, 0, 0, game.width * MINI, high * MINI, 0, 0, map.width, map.height);
     c.fillStyle = "#1b171280";
     c.fillRect(0, 0, map.width, map.height);
     for (const spot of [...$("plan-board").children].slice(1)) spot.remove();
     for (const { name, left, top, right, bottom } of game.map.rooms) {
-      if (mode === "teleblock" && !game.doors[name]) continue;
+      const mound = hunt && Object.keys(BROTHERS).find((key) => name === key + "'s mound");
+      if (mode === "teleblock" && (hunt ? !mound : !game.doors[name])) continue;
       const spot = document.createElement(mode === "table" ? "div" : "button");
       spot.dataset.room = name;
       spot.title = name;
       Object.assign(spot.style, {
         left: (100 * (left - 0.5)) / game.width + "%",
-        top: (100 * (top - 0.5)) / game.height + "%",
+        top: (100 * (top - 0.5)) / high + "%",
         width: (100 * (right - left + 2)) / game.width + "%",
-        height: (100 * (bottom - top + 2)) / game.height + "%",
+        height: (100 * (bottom - top + 2)) / high + "%",
       });
       if (mode === "teleblock") {
         spot.type = "button";
-        spot.setAttribute("aria-label", "Teleblock the " + name);
+        spot.setAttribute("aria-label", hunt ? "Cave in " + name : "Teleblock the " + name);
         for (const event of ["pointerenter", "focus"]) spot.addEventListener(event, () => ($("plan-list").textContent = name));
         spot.addEventListener("click", () => {
-          send({ type: "sabotage", kind: "teleblock", place: name });
+          send({ type: "sabotage", kind: hunt ? "caveIn" : "teleblock", place: mound || name });
           game.choosing = false;
           $("plan").hidden = true;
           delete game.shown["plan-mode"];
@@ -2637,6 +2759,13 @@ function draw(now) {
   if (game.you.poolReady) {
     for (const { x, y } of game.pools) drawPool(c, sx(x * TILE), sy(y * TILE), scale / FINE, still ? 0 : now / 1000);
   }
+  if (game.state.race?.hunt) {
+    const { brothers } = game.map.barrows;
+    const at = ([x, y]) => [sx(x * TILE), sy(y * TILE), scale / FINE];
+    for (const { passage } of Object.values(brothers)) if (inPart(area, ...passage)) drawPassage(c, ...at(passage));
+    const { caveIn } = game.state.race;
+    if (caveIn) for (const [x, y] of [[brothers[caveIn.key].mound[0], brothers[caveIn.key].mound[1] - 1], brothers[caveIn.key].stairs]) if (inPart(area, x, y)) drawRubble(c, ...at([x, y]));
+  }
   const { boss } = game.state;
   const kbd = boss && game.boss && { x: sx((boss.x - 1) * TILE), y: sy((boss.y - 1) * TILE), unit: scale / FINE, flip: game.boss.flip };
   const breath = kbd && game.boss.breath;
@@ -2943,8 +3072,9 @@ function draw(now) {
     // In a meeting, it is only for saying where you were when it was called.
     const plain = game.state.phase === "meeting";
     w.save();
-    w.translate(-area.left * tile, -area.top * tile);
-    drawMarks(w, tile, Math.max(1, Math.min(tile, 30 * ratio) / 14), { marked: plain ? [] : marked, broken, pools: plain ? [] : game.pools, me, now, still, big: 2 });
+    const shows = worldArea();
+    w.translate(-shows.left * tile, -shows.top * tile);
+    drawMarks(w, tile, Math.max(1, Math.min(tile, 30 * ratio) / 14), { marked: plain ? [] : marked, broken, pools: plain ? [] : game.pools, me: worldSpot(me), now, still, big: 2 });
     w.restore();
     w.drawImage(game.world.names, 0, 0);
   }
@@ -3029,6 +3159,7 @@ function drawMarks(c, tile, unit, { marked, broken, pools = game.pools, me, now,
     c.fillStyle = "#ff4a3a";
     for (const { x, y } of broken) box((x + 0.5) * tile - 4 * unit, (y + 0.5) * tile - 4 * unit, 8 * unit, 8 * unit);
   }
+  if (!me) return;
   for (const [color, size] of [["#000", 6 * big + 2], ["#ff3030", 6 * big]]) {
     c.fillStyle = color;
     box((me.x + 0.5) * tile - (size / 2) * unit, (me.y + 0.5) * tile - (size / 2) * unit, size * unit, size * unit);
@@ -3074,6 +3205,9 @@ function thingAt({ x, y }) {
       if (kind === "1" || kind === "2") return wide("search", "Search", "Sarcophagus", "1");
       if (kind === "3") return thing("climb", "Climb-up", "Staircase");
       if (kind === "4" || kind === "5") return wide("open", "Open", "Chest", "4");
+      const passage = state.race?.hunt && row === Math.floor(y) && (!playing || (you.imposter && you.alive)) && Object.values(map.barrows.brothers).some((b) => b.passage[0] === column && b.passage[1] === row);
+      if (passage) return thing("trapdoor", "Climb into", "Secret passage");
+      if (playing && !state.race?.hunt && [ORB_LETTER, BELL_LETTER].includes(kind)) return undefined; // No use in a race
     }
     const station = ACTIVITY_OBJECTS[kind];
     if (station === "prayer" && needed.includes(station) && isDarkAltar(map, column, row)) return thing("task", "Pray-at", "Zamorak altar");
@@ -3272,18 +3406,18 @@ for (const [id, key, type = id] of [
   ["repair", "f"],
   ["lights", "1", "sabotage"],
   ["dragon", "2", "sabotage"],
-  ["teleblock", "3"],
-  ["events", "4", "sabotage"],
+  ["teleblock", () => (game.state.race?.hunt ? "2" : "3")],
+  ["events", () => (game.state.race?.hunt ? "3" : "4"), "sabotage"],
   ["table", "t"],
   ["orb", "t"],
   ["bank", "t"],
   ["pool", "c"],
 ]) {
   const message = type === "sabotage" ? { type, kind: id } : { type, on: true };
-  const act = id === "teleblock" ? chooseTeleblock : id === "kill" ? killPicked : id === "freeze" ? freezePicked : id === "race-act" ? raceAct : () => send(message);
+  const act = id === "teleblock" ? chooseTeleblock : id === "kill" ? killPicked : id === "freeze" ? freezePicked : id === "race-act" ? raceAct : id === "events" ? () => send({ ...message, kind: game.state.race?.hunt ? "restless" : "events" }) : () => send(message);
   $(id).addEventListener("click", act);
   addEventListener("keydown", (event) => {
-    if (!game || document.querySelector("dialog[open]") || event.key.toLowerCase() !== key || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!game || document.querySelector("dialog[open]") || event.key.toLowerCase() !== (typeof key === "function" ? key() : key) || event.ctrlKey || event.metaKey || event.altKey) return;
     if (["INPUT", "SELECT"].includes(event.target.tagName) || $(id).hidden || $(id).disabled || $(id).parentElement.hidden) return;
     act();
   });

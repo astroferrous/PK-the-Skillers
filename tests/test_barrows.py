@@ -49,7 +49,7 @@ def go(lobby, player, action, tile, limit=200):
 
 
 def win_fight(lobby, player, prays=True):
-    runner = lobby.race.runners[player.id]
+    runner = lobby.crypts.runners[player.id]
     for _ in range(400):
         if runner.foe is None:
             return
@@ -62,12 +62,12 @@ def win_fight(lobby, player, prays=True):
 def do_crypt(lobby, player, key):
     here = PLACE["brothers"][key]
     go(lobby, player, "dig", here["mound"])
-    assert lobby.race.crypt(player) == key
+    assert lobby.crypts.crypt(player) == key
     go(lobby, player, "search", here["coffin"][0])
     win_fight(lobby, player)
-    if not lobby.race.runners[player.id].inside:
+    if not lobby.crypts.runners[player.id].inside:
         go(lobby, player, "climb", here["stairs"])
-        assert lobby.race.mound(player.tile) == key
+        assert lobby.crypts.mound(player.tile) == key
 
 
 def into_tunnels(lobby, player):
@@ -87,7 +87,7 @@ def test_every_part_of_the_map_is_closed_off_from_the_rest():
     parts = [reachable(MAP.spawns[0]), *(reachable(b["land"]) for b in PLACE["brothers"].values()), reachable(PLACE["ring"][0])]
     assert sum(map(len, parts)) == len(set().union(*parts))
     everything = {(x, y) for y in range(MAP.height) for x in range(MAP.width) if MAP.is_open(x, y)}
-    assert len(everything - set().union(*parts)) <= 4  # Nothing to speak of is cut off by a pond
+    assert len(everything - set().union(*parts)) <= 4  # Nothing to speak of is cut off
     for part, (left, top, wide, high) in zip(parts, PLACE["areas"]):
         assert all(left < x < left + wide - 1 and top < y < top + high - 1 for x, y in part)
     assert set(MAP.spawns) <= parts[0] and len(set(MAP.spawns)) == 10
