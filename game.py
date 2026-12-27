@@ -171,6 +171,7 @@ class GameMap:
         self.pools = self._all("e")
         self.orbs = self._all("g")
         self.banks = self._all("B")
+        self.dummies = self._all("h")  # To try weapons out on in the lobby
         # Rooms with walls all round, which are the ones with a roof. Each is
         # everything from wall to wall.
         self.buildings = []
@@ -387,6 +388,9 @@ class Player:
     path: deque = field(default_factory=deque)
     following: int | None = None  # The id of the player they walk after
     specing: int | None = None  # And whom they will use their special attack on getting there, for fun in the lobby
+    sparring: tuple | None = None  # The dummy they are hitting
+    spar_special: bool = False  # Whether the next blow is a special attack
+    spar_ready: int = 0  # The tick from which they can strike again
     steps: list = field(default_factory=list)  # Tiles crossed in the last tick
     running: bool = True
     energy: float = MAX_ENERGY
@@ -459,12 +463,13 @@ class Spec:
 
     id: str
     by: int
-    target: int
+    target: int | None  # None if it is on a dummy
     kind: str  # The weapon
     hits: list
     at: int  # The tick
     special: bool = True
     best: list | None = None  # Which are the most it can do. Worked out from the hits, unless something changed those.
+    spot: tuple | None = None  # Where the dummy is
 
 
 def claw_hits():
@@ -486,10 +491,15 @@ def best_hits(kind, hits):
         return [top and hit >= 10 for hit in hits]
     if kind == "scythe":
         return [hit == most for hit, most in zip(hits, SCYTHE_HITS)]
-    return [hit == {"dds": 48, "voidwaker": 105, "godsword": 85, "shadow": 75, "twistedbow": 90, "bowfa": 66, "blowpipe": 40, "trident": 45, "whip": 50, "scimitar": 47, "maul": 55, "warhammer": 75, "zaryte": 55, "dinhs": 40}[kind] for hit in hits]
+    return [hit == MOST[kind][0] for hit in hits]
 
 
 SCYTHE_HITS = (50, 25, 12)  # Each half as hard as the one before
+# The hardest that each special attack can hit, as on a dummy. The staff's is ice barrage.
+MOST = {
+    "dds": [48, 48], "voidwaker": [105], "godsword": [85], "shadow": [75], "twistedbow": [90], "bowfa": [66], "blowpipe": [40], "trident": [45],
+    "whip": [50], "scimitar": [47], "maul": [55], "warhammer": [75], "zaryte": [55], "dinhs": [40], "claws": [48, 24, 12, 13], "scythe": [*SCYTHE_HITS], "staff": [30],
+}  # fmt: skip
 # The weapons with a special attack for fun, and how hard each hits. How they
 # look is in static/emotes.js.
 SPECS = {
@@ -986,7 +996,7 @@ class Lobby:
         player.emote = None
         player.goal = None
         player.errand = None
-        player.following = player.specing = None
+        player.following = player.specing = player.sparring = None
         player.path.clear()
         player.steps = []
 
@@ -1114,7 +1124,7 @@ class Lobby:
         if 0 <= x < self.map.width and 0 <= y < self.map.height:
             player.goal = (x, y)
             player.errand = None
-            player.following = player.specing = None
+            player.following = player.specing = player.sparring = None
             if self.arena:
                 self.arena.stop(player)
             player.task = None  # Walking away gives up on it.
@@ -1126,7 +1136,7 @@ class Lobby:
         What happens on arrival goes through the same checks as the buttons, so
         this never tells anyone whether something out of sight is there.
         """
-        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool", "orb", "bank", "boss", *RACE_ACTIONS, "look"):
+        if not isinstance(action, str) or action not in ("task", "repair", "report", "bell", "trapdoor", "table", "pool", "orb", "bank", "boss", "dummy", "dummySpec", *RACE_ACTIONS, "look"):
             return
         self.walk(player, x, y)
         if player.goal is not None:
@@ -1153,6 +1163,8 @@ class Lobby:
             self.use_pool(player)
         elif action == "boss":
             self.attack(player)
+        elif action in ("dummy", "dummySpec"):
+            self.spar(player, (x, y), action == "dummySpec")
         elif action in RACE_ACTIONS:
             if self.crypts:
                 self.crypts.do(player, action)
@@ -1167,7 +1179,7 @@ class Lobby:
         if self.phase in ("meeting", "result") or target in (None, player) or not self.can_see(player, target):
             return
         player.following = target.id
-        player.specing = None
+        player.specing = player.sparring = None
         if self.arena:
             self.arena.stop(player)
         player.goal = None
@@ -1211,6 +1223,45 @@ class Lobby:
         self._stand_still(player)
         player.frozen = 0
         self.bodies.append(Body(player.id, player.name, player.x, player.y, boss=True, at=self.tick_count))
+
+    def can_hit_dummy(self, player, dummy, tile):
+        """Whether what they hold reaches a dummy from a tile"""
+        reach = arena.WEAPONS.get(player.gear["weapon"], arena.FISTS).reach
+        return dummy in self.map.dummies and dummy in self.map.sight_from(*tile, reach) and apart(tile, dummy) <= reach and self.map.clear_shot(tile, dummy)
+
+    def spar(self, player, dummy, special=False):
+        """Start hitting a dummy, in the lobby. They keep at it until they do something else."""
+        if self.phase != "lobby" or not self.can_hit_dummy(player, dummy, player.tile):
+            return
+        self._stand_still(player)
+        player.sparring = dummy
+        player.spar_special = special and player.gear["weapon"] in MOST
+
+    def _tick_dummies(self):
+        for player in self.players.values():
+            if not player.sparring or player.steps or self.tick_count < player.spar_ready:
+                continue
+            if player.task or player.visitor or not self.can_hit_dummy(player, player.sparring, player.tile):
+                player.sparring = None
+                continue
+            item = player.gear["weapon"]
+            weapon = arena.WEAPONS.get(item, arena.FISTS)
+            special, player.spar_special = player.spar_special, False
+            if special:  # Always as hard as it can be
+                hits, best = list(MOST[item]), [hit >= 10 for hit in MOST[item]]
+            else:
+                hits = [random.randint(1, weapon.most) if random.random() < arena.HIT_CHANCE else 0]
+                best = [False]
+            player.spar_ready = self.tick_count + max(SPEC_LENGTH, weapon.speed)
+            (x, y), dummy = player.tile, player.sparring
+            dx, dy = dummy[0] - x, dummy[1] - y
+            player.facing = ((dx > 0) - (dx < 0), 0) if abs(dx) >= abs(dy) else (0, (dy > 0) - (dy < 0))
+            player.emote = None
+            if special and item == "staff":
+                player.emote, player.emote_at = "barrage", self.tick_count
+                number = self.casts[-1].id + 1 if self.casts else self.tick_count
+                self.casts.append(Cast(number, player.id, None, *dummy, False, self.tick_count))
+            self.specs.append(Spec(f"{self.tick_count}-{player.id}-dummy", player.id, None, item or "fists", hits, self.tick_count, special, best, dummy))
 
     def _tick_specs(self):
         self.specs = [spec for spec in self.specs if self.tick_count - spec.at < SPEC_LENGTH]
@@ -2143,6 +2194,7 @@ class Lobby:
                 self._finish_task_if_done(player)
         if self.phase == "lobby":
             self._tick_specs()
+            self._tick_dummies()
         for player in list(self.players.values()):
             if player.errand and not player.path and not player.steps:
                 try:
@@ -2225,6 +2277,8 @@ class Lobby:
                 path = self.map.path_where(player.tile, lambda t: apart(t, self.foe(player).tile) <= 1, self.in_the_way(player))
             elif player.errand and player.errand[0] == "boss" and self.boss:
                 path = self.map.path_where(player.tile, lambda t: self.boss.apart(t) <= self.boss_reach(player), self.lair())
+            elif player.errand and player.errand[0] in ("dummy", "dummySpec"):
+                path = self.map.path_where(player.tile, lambda t: self.can_hit_dummy(player, player.goal, t), self.in_the_way(player))
             if path is None:
                 find = self.map.path_beside if player.errand and player.errand[0] != "dig" else self.map.find_path
                 path = find(player.tile, player.goal, self.in_the_way(player))
@@ -2345,7 +2399,7 @@ class Lobby:
                 for cast in self.casts
                 if not closed and (sees_all or (cast.x, cast.y) in sight)
             ],
-            "specs": [{"id": spec.id, "by": spec.by, "target": spec.target, "kind": spec.kind, "hits": spec.hits, "best": spec.best or best_hits(spec.kind, spec.hits), "special": spec.special} for spec in self.specs] if self.phase == "lobby" or self.arena else [],
+            "specs": [{"id": spec.id, "by": spec.by, "target": spec.target, "kind": spec.kind, "hits": spec.hits, "best": spec.best or best_hits(spec.kind, spec.hits), "special": spec.special, "spot": spec.spot} for spec in self.specs] if self.phase == "lobby" or self.arena else [],
             "visitors": [
                 {"id": p.id, "kind": p.visitor.view()["kind"], "x": p.visitor_tile[0], "y": p.visitor_tile[1]}
                 for p in self.players.values()
@@ -2430,6 +2484,7 @@ class Lobby:
                 "table": self.head_count() if player.at_table else None,
                 "canOrb": not player.at_orb and self.orb_in_reach(player),
                 "vitals": self.vitals() if player.at_orb else None,
+                "sparring": player.sparring,
                 "canBank": not player.at_bank and self.at_booth(player),
                 "atBank": player.at_bank,
             },

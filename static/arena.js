@@ -32,6 +32,55 @@ function attackPlayer(player, spot) {
   send({ type: "fight", id: player.id });
 }
 
+// Has someone act out a blow on a tile. Gives when each of its hits lands.
+function strikeAt(attacker, { kind, special }, to, now, still) {
+  const move = special ? kind : (BASICS[kind] ?? kind);
+  const acts = !still && attacker && move in MOVES;
+  if (attacker && to) {
+    const from = attacker.route.at(-1);
+    const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+    if (dx || dy) attacker.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+    attacker.strike = acts ? { kind: move, start: now, x: to[0], y: to[1] } : null;
+    attacker.swungAt = acts ? -Infinity : now;
+  }
+  return (i) => now + (still ? 0 : acts ? (MOVES[move][i] ?? 0) * SPEC_SECONDS * 1000 : LUNGE_LANDS);
+}
+
+// The dummies by the bank, in the lobby
+const HIT_SPOTS = { 1: [[0, 0]], 2: [[-5, -3], [5, 3]], 3: [[0, -6], [-7, 3], [7, 3]], 4: [[0, -7], [-7, 0], [7, 0], [0, 7]] };
+const DUMMY_ICE = 2200; // Milliseconds
+const canSpec = () => { const { weapon } = myGear() ?? {}; return weapon in SPEC_HITS || weapon === "staff"; };
+function followDummies({ specs, phase }, before, now) {
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  game.dummyHits = phase === "lobby" ? (game.dummyHits ?? []).filter(({ at }) => now - at < 1200) : [];
+  if (phase !== "lobby") {
+    game.dummyIce = null;
+    for (const player of game.players.values()) player.dummy = undefined;
+  }
+  for (const { id, by, kind, hits, best, special, spot } of specs) {
+    if (!spot || before.specs.some((s) => s.id === id)) continue;
+    const [x, y] = spot;
+    const attacker = game.players.get(by);
+    const landing = strikeAt(attacker, { kind, special }, spot, now, still);
+    if (attacker) attacker.dummy = kind === "staff" ? undefined : { x, y };
+    if (kind === "staff" && special) game.dummyIce = { x, y, at: now };
+    hits.forEach((amount, i) => game.dummyHits.push({ x, y, amount, best: best[i], at: landing(i), i, of: hits.length }));
+  }
+}
+// It rocks when it is hit.
+function drawDummy(c, sprite, x, y, left, top, { scale, now, still }) {
+  const hit = game.dummyHits?.findLast((h) => h.x === x && h.y === y && h.amount && now >= h.at);
+  const age = hit ? (now - hit.at) / 1000 : 9;
+  const lean = still || age > 0.6 ? 0 : Math.sin(age * 26) * 0.14 * (1 - age / 0.6) * (hit.best ? 1.6 : 1);
+  c.save();
+  c.translate(left + 8 * scale, top + 22 * scale);
+  c.rotate(lean);
+  c.drawImage(sprite, -8 * scale, -22 * scale, 16 * scale, 24 * scale);
+  c.restore();
+  const { dummyIce: ice } = game;
+  if (ice && ice.x === x && ice.y === y && now - ice.at < DUMMY_ICE) drawIce(c, still ? 2 : (now - ice.at) / 1000, left, top, scale / FINE);
+}
+
 // New blows, to act out, and to show the hits once they land
 function followArena({ arena, phase, specs, bodies }, before, now) {
   if (!arena || !["play", "over"].includes(phase)) {
@@ -43,19 +92,11 @@ function followArena({ arena, phase, specs, bodies }, before, now) {
   for (const { id, by, target, kind, hits, best, special } of specs) {
     if (before.specs.some((s) => s.id === id)) continue;
     const [attacker, other] = [game.players.get(by), game.players.get(target)];
-    const move = special ? kind : (BASICS[kind] ?? kind);
-    const acts = !still && attacker && move in MOVES;
-    if (attacker && other) {
-      const [from, to] = [attacker.route.at(-1), other.route.at(-1)];
-      const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
-      if (dx || dy) attacker.dir = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
-      attacker.strike = acts ? { kind: move, start: now, x: to[0], y: to[1], target } : null;
-      attacker.swungAt = acts ? -Infinity : now;
-      attacker.lungeAt = kind === "staff" ? null : target; // With bare hands
-    }
+    const landing = strikeAt(attacker, { kind, special }, other?.route.at(-1), now, still);
+    if (attacker?.strike && other) attacker.strike.target = target;
+    if (attacker && other) attacker.lungeAt = kind === "staff" ? null : target; // With bare hands
     hits.forEach((amount, i) => {
-      const wait = acts ? (MOVES[move][i] ?? 0) * SPEC_SECONDS * 1000 : LUNGE_LANDS;
-      game.blows.push({ target, amount, best: best[i], at: now + (still ? 0 : wait), i, of: hits.length });
+      game.blows.push({ target, amount, best: best[i], at: landing(i), i, of: hits.length });
     });
   }
   // Nobody falls before the blow that beat them has landed.

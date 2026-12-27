@@ -223,6 +223,23 @@ const TALL = {
     oval("#d2402c", 12, 19, 8, 5);
     poly("#7d1b12", [20, 28], [23, 30], [19, 32]);
   },
+  // A sturdier dummy by the bank, in a dented helmet, with a target on its chest
+  h({ oval, box, slab, round, ball, line }) {
+    oval("#00000040", 4, 41, 24, 6);
+    slab("#6b4524", 13, 30, 6, 15);
+    slab("#54351a", 6, 42, 20, 4);
+    slab("#855a31", 1, 19, 30, 5);
+    for (const x of [1, 28]) box("#c0392b", x, 18, 3, 7);
+    ball("#c9a878", 6, 16, 20, 19);
+    for (const y of [21, 30]) line("#8a6a42", 7, y, 25, y);
+    [["#f4f1e8", 14], ["#d2402c", 10], ["#f4f1e8", 6], ["#d2402c", 3]].forEach(([color, s]) => oval(color, 16 - s / 2, 26 - s / 2, s, s));
+    ball("#d9bd8c", 9, 4, 14, 14);
+    round("#7f8796", 8, 2, 16, 8, 3);
+    box("#a9b2c2", 10, 3, 6, 2);
+    box("#4d5462", 8, 9, 16, 2);
+    box("#7f8796", 15, 10, 2, 5);
+    for (const x of [11, 19]) box(OUTLINE, x, 12, 3, 2);
+  },
   S: standing("boulder"),
   K({ oval, box, slab, round, line, poly }) {
     oval("#00000040", 4, 41, 24, 6);

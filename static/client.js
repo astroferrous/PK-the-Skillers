@@ -106,6 +106,7 @@ const TABLE_LETTER = "a";
 const POOL_LETTER = "e";
 const ORB_LETTER = "g";
 const BANK_LETTER = "B";
+const DUMMY_LETTER = "h";
 const TAKEN_OVER = 4001; // As in server.py
 const UPDATING = 4002; // The server is stopping, usually for a new version
 
@@ -860,13 +861,14 @@ function receive(state) {
     if (splash && !before.casts.some((c) => c.id === id)) game.splashes.push({ x, y, at: now });
   }
   game.splashes = game.splashes.filter(({ at }) => now - at < SPLASH_SHOWS * 1000);
-  for (const { id, by, target, kind, hits, best } of state.specs) {
-    if (!state.arena && !before.specs.some((s) => s.id === id)) game.specs.push({ by, target, kind, hits, best, at: now });
+  for (const { id, by, target, kind, hits, best, spot } of state.specs) {
+    if (!state.arena && !spot && !before.specs.some((s) => s.id === id)) game.specs.push({ by, target, kind, hits, best, at: now });
   }
   game.specs = game.specs.filter(({ at }) => now - at < 2600);
   followBoss(state, before, now);
   followRace(state, before, now);
   followArena(state, before, now);
+  followDummies(state, before, now);
   holdScene(state, before, now);
   if (state.progress) {
     keepProgress(state.progress);
@@ -2141,7 +2143,8 @@ function showActions({ phase, you, sabotage, teleblock }) {
   $("dig").hidden = !you.canDig;
   $("table").hidden = !you.canTable;
   $("orb").hidden = !you.canOrb;
-  $("bank").hidden = !you.canBank;
+  $("bank").hidden = !you.canBank || Boolean(you.sparring);
+  $("dummy-spec").hidden = !you.sparring || !canSpec();
   $("pool").hidden = !you.atPool;
   $("pool").disabled = !you.poolReady || you.energy >= 100;
   $("pool").textContent = !you.poolReady
@@ -3204,7 +3207,7 @@ function draw(now) {
       c.drawImage(roof.roof, sx(roof.left * TILE - ROOF_EDGE / FINE_ROOF), sy(roof.top * TILE), (w / FINE_ROOF) * scale, (h / FINE_ROOF) * scale);
       continue;
     }
-    const enemy = boss ?? (player && (game.race?.foes.get(player.id) ?? (game.state.arena && player.lungeAt ? (spotOf(player.lungeAt, now) ?? undefined) : undefined)));
+    const enemy = boss ?? (player && (game.race?.foes.get(player.id) ?? (game.state.arena && player.lungeAt ? (spotOf(player.lungeAt, now) ?? undefined) : player.dummy)));
     const swing = player && enemy && !still && !striking(player, now) ? Math.sin(Math.PI * Math.min(1, (now - (player.swungAt ?? -Infinity)) / 380)) * 4 : 0;
     const toward = swing > 0.1 ? Math.hypot(enemy.x - x, enemy.y - y) || 1 : 1; // A lunge at him with each blow
     const left = sx(x * TILE + (swing * (enemy ? enemy.x - x : 0)) / toward);
@@ -3236,7 +3239,8 @@ function draw(now) {
     } else if (player || visitor) {
       drawPerson(c, sprite, left, top - Math.round(visitor?.hop ?? 0) * (scale / FINE), scale / FINE);
       if (player && !still) drawParticles(c, player.outfit, player.dir, now / 1000 + player.id, left, top, scale / FINE);
-    } else c.drawImage(sprite, left, top, 16 * scale, 24 * scale);
+    } else if (sprite === tallSprites[DUMMY_LETTER]) drawDummy(c, sprite, x, y, left, top, { scale, now, still });
+    else c.drawImage(sprite, left, top, 16 * scale, 24 * scale);
     if (player?.frozenAt) drawIce(c, still ? 2 : (now - player.frozenAt) / 1000, left, top, scale / FINE);
   }
 
@@ -3306,9 +3310,14 @@ function draw(now) {
     hits.forEach((hit, i) => {
       const since = age - SPEC_HITS[kind][i] * SPEC_SECONDS;
       if (since < 0 || since >= 1.2) return;
-      const [a, b] = hits.length === 1 ? [0, 0] : hits.length === 2 ? [[-5, -3], [5, 3]][i] : hits.length === 3 ? [[0, -6], [-7, 3], [7, 3]][i] : [[0, -7], [-7, 0], [7, 0], [0, 7]][i];
+      const [a, b] = HIT_SPOTS[hits.length][i];
       drawHit(c, hit, sx(x * TILE + 8 + a), sy(y * TILE + 3 + b), (scale / FINE) * 0.75, since, best[i]);
     });
+  }
+  for (const { x, y, amount, best, at, i, of } of game.dummyHits ?? []) {
+    if (now < at || roofOver(x, y)) continue;
+    const [a, b] = HIT_SPOTS[of][i];
+    drawHit(c, amount, sx(x * TILE + 8 + a), sy(y * TILE + 3 + b), (scale / FINE) * 0.75, (now - at) / 1000, best);
   }
   c.globalAlpha = 1;
 
@@ -3620,6 +3629,7 @@ function thingAt({ x, y }) {
     if (station && needed.includes(station)) return thing("task", ...ACTIVITY_VERBS[station]);
     if (kind === TABLE_LETTER && (!playing || you.alive)) return thing("table", "Study", "Map table");
     if (kind === ORB_LETTER && (!playing || you.alive)) return thing("orb", "Look into", "Magic ball");
+    if (kind === DUMMY_LETTER && !playing) return thing("dummy", "Attack", "Combat dummy");
     if (kind === BANK_LETTER && !playing) return thing("bank", "Use", "Bank booth");
     if (kind === POOL_LETTER && (!playing || you.alive)) return thing("pool", "Drink", "Energy pool");
     if (kind === BELL_LETTER && playing && you.alive) return thing("bell", "Ring", "Bell");
@@ -3726,6 +3736,7 @@ $("game").addEventListener("contextmenu", (event) => {
     title,
     ...people.filter(canFight).map((player) => option("Attack", player.name, () => attackPlayer(player))),
     ...(thing ? [option(thing.verb, thing.name, () => goAndDo(thing, spot))] : []),
+    ...(thing?.action === "dummy" && canSpec() ? [option("Spec", thing.name, () => goAndDo({ ...thing, action: "dummySpec" }, spot))] : []),
     ...(game.you.killWait ? [] : people.filter((p) => game.you.targets.some(({ id }) => id === p.id))).map(({ id, name }) => option("Attack", name, () => send({ type: "kill", id }))),
     ...(!game.you.barrage || game.you.barrage.used || game.you.barrage.seconds ? [] : people.filter((p) => game.you.barrage.targets.some(({ id }) => id === p.id))).map(({ id, name }) => option("Ice barrage", name, () => send({ type: "freeze", id }))),
     ...(game.state.phase === "lobby" && myGear()?.weapon in SPEC_HITS ? people : []).map(({ id, name }) => option(JUST_ATTACKS.includes(myGear().weapon) ? "Attack" : "Spec", name, () => send({ type: "spec", id }))),
@@ -3826,10 +3837,11 @@ for (const [id, key, type = id] of [
   ["table", "t"],
   ["orb", "t"],
   ["bank", "t"],
+  ["dummy-spec", "t"],
   ["pool", "c"],
 ]) {
   const message = type === "sabotage" ? { type, kind: id } : { type, on: true };
-  const act = id === "teleblock" ? chooseTeleblock : id === "kill" ? killPicked : id === "freeze" ? freezePicked : id === "race-act" ? raceAct : id === "events" ? () => send({ ...message, kind: game.state.race?.hunt ? "restless" : "events" }) : () => send(message);
+  const act = id === "teleblock" ? chooseTeleblock : id === "kill" ? killPicked : id === "freeze" ? freezePicked : id === "race-act" ? raceAct : id === "events" ? () => send({ ...message, kind: game.state.race?.hunt ? "restless" : "events" }) : id === "dummy-spec" ? () => game.you.sparring && send({ type: "do", action: "dummySpec", x: game.you.sparring[0], y: game.you.sparring[1] }) : () => send(message);
   $(id).addEventListener("click", act);
   addEventListener("keydown", (event) => {
     if (!game || document.querySelector("dialog[open]") || event.key.toLowerCase() !== (typeof key === "function" ? key() : key) || event.ctrlKey || event.metaKey || event.altKey) return;

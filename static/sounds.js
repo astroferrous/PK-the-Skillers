@@ -741,10 +741,10 @@ function soundsFor(before, state, id) {
   }
   if (state.arena?.you && before.arena?.you && state.arena.you.sharks < before.arena.you.sharks) heard.push("pool");
   const struck = new Set(); // One blow can hit several people, and is still heard once.
-  for (const { id: spec, by, target, kind: weapon, special } of state.specs) {
+  for (const { id: spec, by, target, kind: weapon, special, spot } of state.specs) {
     if (weapon === "staff" && special) continue; // The ice is heard instead.
     const kind = blowSound(weapon, special);
-    const at = state.players.find((p) => p.id === target);
+    const at = spot ? { x: spot[0], y: spot[1] } : state.players.find((p) => p.id === target);
     if (at && !struck.has(by) && !before.specs.some((s) => s.id === spec)) {
       struck.add(by);
       from(kind, "blow", [[at.x, at.y]]);

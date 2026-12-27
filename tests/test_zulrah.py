@@ -198,3 +198,11 @@ def test_practice_does_not_count():
     for _ in range(5):
         lobby.tick()
     assert host.skills == progress.none()
+
+
+def test_the_collection_log_names_the_right_boss():
+    short = {"kbd": "KBD", "jad": "Jad", "zulrah": "Zulrah", "hunllef": "Hunllef"}
+    for kind, name in short.items():
+        for item in (*boss.DROPS[kind], "slayer" + kind):
+            assert [n for n in short.values() if n in progress.ITEMS[item]["how"]] == [name]
+        assert name in progress.ITEMS["slayer"]["how"]
