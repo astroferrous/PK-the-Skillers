@@ -252,16 +252,17 @@ class Bot(Delver):
     def fight(self):
         """Join in against the boss. Most skillers do, and PKers may, to blend in."""
         lobby, me, it = self.crew.lobby, self.me, self.crew.lobby.boss
+        practice = lobby.phase == "lobby"
         if not it or it.ending:
             self.joining = None
             return False
         if self.joining is None:
-            self.joining = random.random() < (0.5 if me.imposter else 0.75)
+            self.joining = practice or random.random() < (0.5 if me.imposter else 0.75)
         if it.attack and it.attack["ticks"] <= 3 and self.dodged is not it.attack:
             self.dodged = it.attack
             if me.prayer != it.attack["kind"] and random.random() < 0.8:
                 lobby.pray(me, it.attack["kind"])
-            if me.jad_hits == it.deadly - 1 and random.random() < 0.6:
+            if not practice and me.jad_hits == it.deadly - 1 and random.random() < 0.6:
                 self.joining = me.fighting = False  # Too close for comfort
         if not self.joining or me.task:
             return False  # They finish what they are doing first.
@@ -706,6 +707,9 @@ class Crew:
                 if lobby.phase != "play":
                     break  # One of them just found a body.
                 bot.play()
+        elif lobby.phase == "lobby":
+            for bot in bots:
+                bot.fight()  # If the host has brought something in for practice
         elif lobby.phase == "meeting":
             self.meeting_ticks += 1
             self.talk()

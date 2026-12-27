@@ -192,6 +192,8 @@ async def handle(client, app, message):
         who = message.get("who")
         if who is None or type(who) is int:
             (lobby.add_bot if message.get("add") is True else lobby.remove_bot)(player, who)
+    elif kind == "practise":
+        lobby.practise(player, message.get("boss"))
     elif kind == "start":
         lobby.start(player)
     elif kind == "again":

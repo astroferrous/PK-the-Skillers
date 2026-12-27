@@ -127,15 +127,6 @@ def test_it_leaves_in_the_end():
     assert any("got bored" in line["text"] for line in a.inbox)
 
 
-def test_the_host_can_choose_any_order():
-    lobby = game.Lobby("TEST", game.MAPS[0])
-    kinds = list(boss.NAMES)
-    for order, expected in {1: [0, 1, 2, 0], 2: [1, 2, 0, 1], 5: [2, 0, 1, 2], 3: [0] * 4, 4: [1] * 4, 6: [2] * 4}.items():
-        lobby.settings["bossOrder"] = order
-        for lobby.boss_games, kind in enumerate(expected):
-            assert lobby.next_boss() == kinds[kind], order
-
-
 def slay(kind, lucky, monkeypatch):
     lobby, players = with_dragon(6, kind=kind)
     monkeypatch.setattr(boss, "DROP_CHANCE", 1 if lucky else 0)

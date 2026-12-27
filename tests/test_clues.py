@@ -79,7 +79,8 @@ def test_a_whole_clue(monkeypatch):
 def test_the_wrong_place_does_nothing_and_walking_off_stops_the_digging():
     random.seed(1)
     lobby, (_, a, *_) = started()
-    a.clue = clues.Clue(lobby.map)
+    while not a.clue or not any(step["kind"] == "bearings" for step in a.clue.steps):
+        a.clue = clues.Clue(lobby.map)
     a.clue.at = next(i for i, step in enumerate(a.clue.steps) if step["kind"] == "bearings")
     at = a.clue.at
     x, y = a.clue.step["spot"]

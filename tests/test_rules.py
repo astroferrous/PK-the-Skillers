@@ -1574,16 +1574,22 @@ def jad_attacks(lobby, kind, before=lambda: None):
         lobby.tick()
 
 
-def test_the_bosses_take_turns():
+@pytest.mark.parametrize("first", range(len(boss.NAMES)))
+def test_the_bosses_take_turns_from_the_first(first):
     lobby = Lobby("TEST", MAP)
     players = [lobby.join(f"P{i}") for i in range(5)]
-    kinds = []
-    for _ in range(6):
-        lobby.start(players[0])
-        kinds.append(lobby.boss_kind)
-        lobby._finish("adventurers", "x")
-        lobby.play_again(players[0])
-    assert kinds[:3] == kinds[3:] and set(kinds) == set(boss.NAMES)
+    lobby.change_setting(players[0], "firstBoss", first)
+    kinds, names = [], list(boss.NAMES)
+    for n in range(2 * len(names)):
+        for came in (False, True):  # A game too short for it does not use up its turn.
+            lobby.start(players[0])
+            if came:
+                lobby._land_boss()
+                kinds.append(lobby.boss.kind)
+            lobby._finish("adventurers", "x")
+            lobby.play_again(players[0])
+        lobby.practise(players[0], random.choice(names))  # Nor does practice.
+    assert kinds == (names[first:] + names[:first]) * 2
 
 
 def test_two_hits_off_prayer_kill_and_everyone_hears():

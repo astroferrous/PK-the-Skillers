@@ -73,7 +73,7 @@ SETTINGS = {
     "freezeWait": {"label": "Freeze cooldown", "default": 15, "min": 0, "max": 60},
     "freezeReach": {"label": "Freeze distance", "default": 5, "min": 1, "max": 10},
     "boss": {"label": "Group event after", "default": 90, "min": 0, "max": 300},  # 0 is never
-    "bossOrder": {"label": "Group event order", "default": 0, "choices": [0, 1, 2, 5, 3, 4, 6]},  # See next_boss
+    "firstBoss": {"label": "First Boss", "default": 0, "choices": list(range(len(boss.NAMES)))},  # The rest follow in the order of boss.NAMES
     "bellWait": {"label": "Meeting cooldown", "default": 15, "min": 0, "max": 120},
     "discussion": {"label": "Discussion time", "default": 30, "min": 0, "max": 120},
     "voting": {"label": "Voting time", "default": 45, "min": 15, "max": 180},
@@ -513,8 +513,8 @@ class Lobby:
     """
 
     def __init__(self, code, game_map):
-        self.boss_kind = random.choice(list(boss.NAMES))  # The last one to come
-        self.boss_games = 0  # How many have started since the host chose their order
+        self.boss_kind = next(iter(boss.NAMES))  # The one for this game
+        self.boss_games = 0  # How many have come since the host chose the first
         self.code = code
         self.map = game_map
         self.players = {}
@@ -729,12 +729,13 @@ class Lobby:
         if setting and type(value) is int and value in allowed(setting):
             if name == "map" and value != self.settings["map"]:
                 self.map = MAPS[value]
+                self._end_practice()
                 self.crypts = self._new_crypts()
                 self._dismiss_bots()
                 for p in self.players.values():
                     p.emote = None
                     self._to_spawn(p)
-            if name == "bossOrder" and value != self.settings[name]:
+            if name == "firstBoss" and value != self.settings[name]:
                 self.boss_games = 0
             changed = value != self.settings[name]
             self.settings[name] = value
@@ -750,18 +751,29 @@ class Lobby:
                 self.players.pop(bot.id)
             self._announce("The bots have left. They can't play in the race.")
 
-    def next_boss(self):
-        """Which boss comes in the next game, by the order the host chose.
+    def practise(self, player, kind):
+        """The host brings in a group event for fun, or sends it away with None."""
+        if self.phase != "lobby":
+            return
+        if player.id != self.host:
+            raise GameError("Only the host can bring in a group event.")
+        if self.crypts or not (kind is None or (type(kind) is str and kind in boss.NAMES)):
+            return
+        self._end_practice()
+        if kind:
+            self._land_boss(kind)
 
-        The page names them in that order.
-        """
+    def _end_practice(self):
+        if self.boss:
+            self.boss = None
+            for p in self.players.values():
+                p.fighting = False
+                p.prayer, p.jad_hits, p.frozen = None, 0, 0
+
+    def next_boss(self):
+        """Which boss comes next: the one the host chose, then the others in turn, with no repeats until all have come."""
         kinds = list(boss.NAMES)
-        order = self.settings["bossOrder"]
-        if order == 0:  # They take turns, whichever came first.
-            return kinds[(kinds.index(self.boss_kind) + 1) % len(kinds)]
-        if order in (3, 4, 6):  # Only that one
-            return kinds[(3, 4, 6).index(order)]
-        return kinds[(self.boss_games + (1, 2, 5).index(order)) % len(kinds)]
+        return kinds[(self.settings["firstBoss"] + self.boss_games) % len(kinds)]
 
     def players_needed(self):
         """Enough that one kill can never win the game. Anyone can race alone, against the clock."""
@@ -798,7 +810,6 @@ class Lobby:
         self.play_ticks = 0
         self.boss = None
         self.boss_kind = self.next_boss()
-        self.boss_games += 1
         self.boss_came = self.boss_slain = False
         if self.crypts:
             self.crypts.start(everyone)
@@ -1167,6 +1178,9 @@ class Lobby:
     def _can_act(self, player):
         return self.phase == "play" and player.alive
 
+    def _can_fight(self, player):
+        return self.phase == "lobby" or self._can_act(player)  # In the lobby it is only practice.
+
     def kill_target(self, player):
         """Who an imposter would kill if they did not choose: the nearest."""
         return next(iter(self.kill_targets(player)), None)
@@ -1474,19 +1488,23 @@ class Lobby:
         """The tiles it stands on, which nobody can walk through"""
         return self.boss.tiles if self.boss else ()
 
-    def _land_boss(self):
+    def _land_boss(self, kind=None):
         """It lands somewhere out in the open, but never on top of a body."""
         clear = [spot for spot in self.map.lairs if all(apart(spot, (b.x, b.y)) > 3 for b in self.bodies)]
         if not clear:
             return
+        kind = kind or self.boss_kind
         tile = random.choice(clear)
         believed = sum(not p.known_dead for p in self.players.values())  # Nobody learns who is dead from its health.
-        self.boss = {"kbd": Boss, "jad": Jad, "zulrah": Zulrah}[self.boss_kind](tile, self.map.place_near(*tile), max(60, boss.HEALTH_EACH * believed - boss.HEALTH_OFF), self.tick_count)
-        self.boss_came = True
+        self.boss = {"kbd": Boss, "jad": Jad, "zulrah": Zulrah}[kind](tile, self.map.place_near(*tile), max(60, boss.HEALTH_EACH * believed - boss.HEALTH_OFF), self.tick_count)
+        if self.phase == "play":
+            self.boss_came = True
+            self.boss_games += 1  # One that a short game never got to still has its turn.
         self._clear_lair()
         for p in self.players.values():
             p.prayer, p.jad_hits = None, 0
-        self._announce(f"{boss.NAMES[self.boss_kind]} has {'risen' if self.boss_kind == 'zulrah' else 'landed'} near the {self.boss.place}!")
+        for_fun = " It's just for practice." if self.phase == "lobby" else ""
+        self._announce(f"{boss.NAMES[kind]} has {'risen' if kind == 'zulrah' else 'landed'} near the {self.boss.place}!{for_fun}")
 
     def _clear_lair(self):
         """Everyone gets out of its way."""
@@ -1536,7 +1554,7 @@ class Lobby:
         if self.crypts:
             return self.foe(player) is not None
         it = self.boss
-        return bool(self._can_act(player) and it and it.kind in ("jad", "zulrah") and not it.ending and (player.fighting or it.apart(player.tile) <= boss.GIVE_UP))
+        return bool(self._can_fight(player) and it and it.kind in ("jad", "zulrah") and not it.ending and (player.fighting or it.apart(player.tile) <= boss.GIVE_UP))
 
     def _land_attack(self):
         """Jad's attack reaches everyone he started it on, unless they are praying against it."""
@@ -1558,6 +1576,11 @@ class Lobby:
         left = it.deadly - player.jad_hits
         if left > 0:
             player.inbox.append({"name": None, "text": f"{how} {left} more and you die.", "ghost": False})
+            return
+        if self.phase == "lobby":
+            player.jad_hits, player.prayer = 0, None
+            self._to_spawn(player)
+            player.inbox.append({"name": None, "text": f"{how} That would have killed you, but this is practice. Try again!", "ghost": False})
             return
         player.alive = False
         player.known_dead = True
@@ -1597,7 +1620,7 @@ class Lobby:
     def boss_in_reach(self, player):
         if self.crypts:
             return self.foe(player) is not None
-        return bool(self._can_act(player) and self.boss and not self.boss.ending and not self.boss.under and self.boss.apart(player.tile) <= boss.REACH)
+        return bool(self._can_fight(player) and self.boss and not self.boss.ending and not self.boss.under and self.boss.apart(player.tile) <= boss.REACH)
 
     def attack(self, player):
         """Keep hitting it, for as long as they stay near. Stepping aside is no reason to stop."""
@@ -1636,22 +1659,25 @@ class Lobby:
             it.hits = [hit for hit in it.hits if self.tick_count - hit["at"] < 3]
             if it.health <= 0:
                 it.end("slain")
-                self.boss_slain = True
-                self._drop_loot()
-                self._announce(f"{boss.NAMES[it.kind]} is dead! Your task bar leaps ahead.")
+                if self.phase == "lobby":
+                    self._announce(f"{boss.NAMES[it.kind]} is dead! Well practised.")
+                else:
+                    self.boss_slain = True
+                    self._drop_loot()
+                    self._announce(f"{boss.NAMES[it.kind]} is dead! Your task bar leaps ahead.")
                 self._check_winner()
-        if self.phase != "play":
+        if self.phase not in ("play", "lobby"):
             return
         near = [p for p in self._living() if it.apart(p.tile) <= boss.REACH + 1]
         ending = it.ending
         if it.kind == "jad":
             if it.tick([p.id for p in self._living() if p.fighting and not p.task and not p.visitor]):
                 self._land_attack()
-                if self.phase != "play":
+                if self.phase not in ("play", "lobby"):
                     return
         elif it.kind == "zulrah":
             self._tick_zulrah(near)
-            if self.phase != "play":
+            if self.phase not in ("play", "lobby"):
                 return
         elif it.tick([p.tile for p in near]):
             for p in near:
@@ -1910,6 +1936,8 @@ class Lobby:
                     self._arrive(player)
                 except GameError as error:  # Nobody to raise it to, as this is the clock.
                     player.inbox.append({"name": None, "text": str(error), "ghost": False})
+        if self.phase == "lobby" and self.boss:
+            self._tick_boss()
         if self.phase == "play":
             self.play_ticks += 1
             self.crypts.tick() if self.crypts else self._tick_boss()

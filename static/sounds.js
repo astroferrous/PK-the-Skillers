@@ -590,21 +590,7 @@ function soundsFor(before, state, id) {
     if (votes(state) > votes(before)) heard.push("vote");
     if (state.voting && !you.voted && you.alive && state.seconds <= 5 && state.seconds < before.seconds) heard.push("hurry");
   }
-  if (phase === "play" && before.phase === "play") {
-    if (was.alive && !you.alive) heard.push("death");
-    else {
-      const fallen = state.bodies.filter((b) => before.players.some((p) => p.id === b.id && !p.ghost) && !before.bodies.some((o) => o.id === b.id));
-      if (fallen.length) from("kill", "kill", fallen.map((b) => [b.x, b.y]));
-    }
-    const [now, then] = [state.sabotage, before.sabotage];
-    if (now && !then) heard.push(now.kind === "dragon" ? "roar" : "lights");
-    else if (now && now.left.length < then.left.length) {
-      const fixed = then.left.filter(([x, y]) => !now.left.some(([a, b]) => a === x && b === y));
-      from(now.kind === "dragon" ? "smithing" : "firemaking", "repair", fixed);
-    }
-    else if (now?.kind === "dragon" && state.tick % 3 === 0) heard.push("alarm");
-    if (then && !now) heard.push("safe");
-    if (state.race?.caveIn && !before.race?.caveIn) heard.push("crash");
+  if (phase === before.phase && (phase === "play" || phase === "lobby")) {
     const { boss } = state;
     if (boss && !before.boss) heard.push("roar");
     if (boss?.ending && !before.boss?.ending) heard.push(boss.ending === "slain" ? "slain" : "roar");
@@ -627,6 +613,22 @@ function soundsFor(before, state, id) {
       return weapon in SPEC_HITS ? weapon : "attack";
     };
     for (const kind of new Set(swung.map(soundOf))) from(kind, "blow", swung.filter((p) => soundOf(p) === kind).map((p) => [p.x, p.y]));
+  }
+  if (phase === "play" && before.phase === "play") {
+    if (was.alive && !you.alive) heard.push("death");
+    else {
+      const fallen = state.bodies.filter((b) => before.players.some((p) => p.id === b.id && !p.ghost) && !before.bodies.some((o) => o.id === b.id));
+      if (fallen.length) from("kill", "kill", fallen.map((b) => [b.x, b.y]));
+    }
+    const [now, then] = [state.sabotage, before.sabotage];
+    if (now && !then) heard.push(now.kind === "dragon" ? "roar" : "lights");
+    else if (now && now.left.length < then.left.length) {
+      const fixed = then.left.filter(([x, y]) => !now.left.some(([a, b]) => a === x && b === y));
+      from(now.kind === "dragon" ? "smithing" : "firemaking", "repair", fixed);
+    }
+    else if (now?.kind === "dragon" && state.tick % 3 === 0) heard.push("alarm");
+    if (then && !now) heard.push("safe");
+    if (state.race?.caveIn && !before.race?.caveIn) heard.push("crash");
   }
   if (phase === before.phase) {
     for (const { id: cast, x, y, splash } of state.casts) {

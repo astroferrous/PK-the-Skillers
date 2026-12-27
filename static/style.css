@@ -814,8 +814,21 @@ button.fold {
   font-size: 16px;
   line-height: 1;
 }
-#wardrobe {
+#wardrobe,
+#practice {
   margin-top: 8px;
+}
+#practice-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+#practice-list button {
+  min-width: 0;
+  padding: 4px;
+}
+#practice-list button:last-child {
+  grid-column: 1 / -1;
 }
 #lobby summary {
   color: #ffff00;
@@ -1491,6 +1504,16 @@ select {
 }
 #boss:not([hidden]) ~ #alarm {
   top: 130px;
+}
+@media (max-width: 560px) {
+  /* Below the panels in the corners, and wide enough for fewer lines */
+  #boss {
+    top: 106px;
+    width: calc(100vw - 20px);
+  }
+  #boss:not([hidden]) ~ #alarm {
+    top: 194px;
+  }
 }
 #prayers {
   display: grid;

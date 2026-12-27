@@ -50,20 +50,11 @@ def test_settings_survive_a_rematch():
     assert lobby.phase == "lobby" and lobby.settings["killWait"] == 60
 
 
-@pytest.mark.parametrize("order, expected", [(1, "kjzk"), (2, "jzkj"), (5, "zkjz"), (3, "kkkk"), (4, "jjjj"), (6, "zzzz")])
-def test_the_host_chooses_the_order_of_group_events(order, expected):
+def test_choosing_the_first_boss_starts_the_order_again():
     lobby, (host, *_) = waiting(4)
-    lobby.start(host)  # Games before the choice do not count.
-    lobby._finish("adventurers", "")
-    lobby.play_again(host)
-    lobby.change_setting(host, "bossOrder", order)
-    came = ""
-    for _ in range(4):
-        lobby.start(host)
-        came += lobby.boss_kind[0]
-        lobby._finish("adventurers", "")
-        lobby.play_again(host)
-    assert came == expected
+    lobby.boss_games = 2
+    lobby.change_setting(host, "firstBoss", 1)
+    assert lobby.boss_games == 0 and lobby.next_boss() == "jad"
 
 
 def test_numbers_can_be_anything_within_their_limits():

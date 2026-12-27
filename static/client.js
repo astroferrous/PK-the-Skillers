@@ -973,8 +973,9 @@ function showLobby(state) {
   const { phase, host, needed } = state;
   const people = state.roster.map(({ id, name, outfit, out, imposter, away, watching, bot }) => ({ id, name, outfit, out: out && !watching, imposter, away, watching, bot }));
   const racing = Boolean(state.race) && !state.race.hunt;
+  const practising = (phase === "lobby" && state.boss?.kind) || null;
   const beaten = phase === "lobby" ? {} : Object.fromEntries((state.race?.standings ?? []).map((s) => [s.id, s.inside && s.beaten < 6 ? "tunnels" : s.beaten + "/6"]));
-  when("lobby", { phase, host, needed, people, racing, beaten }, () => {
+  when("lobby", { phase, host, needed, people, racing, beaten, practising, crypts: Boolean(state.race) }, () => {
     $("count").textContent = people.length + (people.length === 1 ? " player" : " players");
     $("players").replaceChildren(
       ...people.map((entry) => {
@@ -994,6 +995,11 @@ function showLobby(state) {
     const hosting = host === game.id;
     $("start").hidden = !waiting || !hosting;
     $("bots").hidden = !waiting || !hosting || racing; // They can't play there.
+    $("practice").hidden = !waiting || !hosting || Boolean(state.race); // The Barrows has no group events.
+    for (const button of $("practice-list").children) {
+      if (button.dataset.boss) button.setAttribute("aria-pressed", String(button.dataset.boss === practising));
+      else button.disabled = !practising;
+    }
     $("add-bot").disabled = people.length >= 10; // MAX_PLAYERS in game.py
     $("remove-bot").disabled = !people.some((p) => p.bot);
     [...$("bot-list").children].forEach((button, i) => {
@@ -1056,7 +1062,7 @@ function showWardrobe({ phase, roster }) {
 
 function settingText(name, value) {
   if (name === "map") return ["Town", "Wilderness", "Barrows"][value];
-  if (name === "bossOrder") return ["Take turns", "KBD, Jad, Zulrah", "Jad, Zulrah, KBD", "KBD only", "Jad only", "Zulrah, KBD, Jad", "Zulrah only"][value];
+  if (name === "firstBoss") return ["KBD", "Jad", "Zulrah"][value]; // Then the others, in this order
   if (name === "roofs") return value ? "On" : "Off";
   if (name === "energy" || name === "imposterEnergy") return value ? "Infinite" : "Normal";
   if (name === "imposters") return value ? String(value) : "Auto";
@@ -1091,7 +1097,7 @@ function fillBox(box, name, value) {
 const RACE_SETTINGS = { vision: "Vision", energy: "Run energy" };
 
 // And the ones that don't when there are PKers there
-const NOT_IN_HUNT = ["roofs", "boss", "bossOrder"];
+const NOT_IN_HUNT = ["roofs", "boss", "firstBoss"];
 
 // The map comes first, so it is at the top of the screen, not in the list.
 const PICKS = [
@@ -1113,7 +1119,7 @@ $("map-list").append(
   }),
 );
 function showMapPick({ phase, host, settings }) {
-  $("map-pick").hidden = phase !== "lobby";
+  $("map-pick").hidden = phase !== "lobby" || Boolean(game.state.boss); // Its bar goes there.
   const picked = PICKS.findIndex((pick) => Object.entries(pick.settings).every(([name, value]) => settings[name] === value));
   when("map-pick", { host, picked }, () => {
     const hosting = host === game.id;
@@ -1902,22 +1908,29 @@ function showBossBar({ phase, boss, you, race }) {
     $("boss-note").textContent = you.prayer === prayer ? "Blocked! Your hitpoints: " + race.you.health : "He uses " + says + ". Your hitpoints: " + race.you.health;
     return;
   }
-  $("boss").hidden = !boss || phase !== "play";
+  const practice = phase === "lobby";
+  // On a small screen the panels would cover a practice fight. They go back as they were after it.
+  if (innerWidth <= 760 && (practice && Boolean(boss)) !== Boolean(game.tidied)) {
+    game.tidied = practice && Boolean(boss);
+    for (const id of ["lobby", "corner", "chat"]) setFold($(id), game.tidied || Boolean(folds[id]));
+  }
+  $("boss").hidden = !boss || !(practice || phase === "play");
   if (!boss) return;
   const jad = boss.kind === "jad";
   const hurt = " Hits taken: " + you.jadHits + " of " + boss.deadly + ".";
+  const prize = practice ? "It's just for practice" : "Kill it together and the task bar leaps ahead";
   $("boss-name").textContent = BOSS_NAMES[boss.kind];
   $("boss-health").style.width = boss.health + "%";
   $("boss-bar").setAttribute("aria-label", "Health: " + boss.health + "%");
   $("boss-note").textContent =
-    boss.ending === "slain" ? "Slain! The task bar leaps ahead."
+    boss.ending === "slain" ? (practice ? "Slain! Well practised." : "Slain! The task bar leaps ahead.")
     : boss.ending ? "He got away."
     : jad && you.fighting ? "Fire in his mouth: pray Magic. Up on his hind legs: pray Missiles. Hits taken: " + you.jadHits + " of " + boss.deadly + "."
-    : boss.kind === "zulrah" && boss.seconds > 69 ? "It has risen near the " + boss.place + "! Kill it together and the task bar leaps ahead, but 3 hits kill you."
+    : boss.kind === "zulrah" && boss.seconds > 69 ? "It has risen near the " + boss.place + "! " + prize + ", but 3 hits " + (practice ? "send you back to the bank." : "kill you.")
     : boss.kind === "zulrah" && boss.under ? "It has gone under! It comes back up nearby. Leaves in " + boss.seconds + "s." + hurt
     : boss.kind === "zulrah" ? { green: "Green: pray Missiles.", blue: "Blue: pray Magic.", red: "Red: prayers don't help. Get off the tiles its tail is about to hit!" }[boss.form] + (boss.form === "red" ? "" : " Stay out of the venom.") + hurt
-    : jad && boss.seconds > 52 ? "He has landed near the " + boss.place + "! Kill him together and the task bar leaps ahead, but 2 hits without the right prayer kill you."
-    : boss.seconds > 52 ? "He has landed near the " + boss.place + "! Kill him together and the task bar leaps ahead."
+    : jad && boss.seconds > 52 ? "He has landed near the " + boss.place + "! " + prize.replace("it ", "him ") + ", but 2 hits without the right prayer " + (practice ? "send you back to the bank." : "kill you.")
+    : boss.seconds > 52 ? "He has landed near the " + boss.place + "! " + prize.replace("it ", "him ") + "."
     : "Near the " + boss.place + ". Leaves in " + boss.seconds + "s" + (you.fighting ? ". You're fighting!" : "");
 }
 
@@ -3500,6 +3513,16 @@ addEventListener("keydown", (event) => {
   if (game && !document.querySelector("dialog[open]") && !["INPUT", "SELECT"].includes(event.target.tagName)) act();
 });
 $("start").addEventListener("click", () => send({ type: "start" }));
+$("practice-list").append(
+  ...[["kbd", "KBD"], ["jad", "Jad"], ["zulrah", "Zulrah"], ["", "Send it away"]].map(([boss, label]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    if (boss) button.dataset.boss = boss;
+    button.addEventListener("click", () => send({ type: "practise", boss: boss || null }));
+    return button;
+  }),
+);
 $("add-bot").addEventListener("click", () => send({ type: "bot", add: true }));
 $("remove-bot").addEventListener("click", () => send({ type: "bot", add: false }));
 $("again").addEventListener("click", () => send({ type: "again" }));
