@@ -1577,7 +1577,7 @@ class Lobby:
         player.jad_hits += 1
         left = it.deadly - player.jad_hits
         if left > 0:
-            player.inbox.append({"name": None, "text": f"{how} {left} more and you die.", "ghost": False})
+            player.inbox.append({"name": None, "text": f"{how} {left} more and you {'go back to the bank' if self.phase == 'lobby' else 'die'}.", "ghost": False})
             return
         if self.phase == "lobby":
             player.jad_hits, player.prayer = 0, None

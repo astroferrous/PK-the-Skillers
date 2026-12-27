@@ -1954,8 +1954,9 @@ function showBossBar({ phase, boss, you, race }) {
     : jad && you.fighting ? "Fire in his mouth: pray Magic. Up on his hind legs: pray Missiles. Hits taken: " + you.jadHits + " of " + boss.deadly + "."
     : boss.kind === "zulrah" && boss.seconds > 69 ? "It has risen near the " + boss.place + "! " + prize + ", but 3 hits " + (practice ? "send you back to the bank." : "kill you.")
     : boss.kind === "zulrah" && boss.under ? "It has gone under! It comes back up nearby. Leaves in " + boss.seconds + "s." + hurt
+    : boss.storms.some(({ yours }) => yours) ? "A tornado is after you! Keep moving until it fades." + hurt
     : boss.kind === "hunllef" && boss.seconds > 72 ? "It has appeared near the " + boss.place + "! " + prize + ", but 3 hits " + (practice ? "send you back to the bank." : "kill you.")
-    : boss.kind === "hunllef" ? (boss.storms.some(({ yours }) => yours) ? "A tornado is after you! Keep moving until it fades." : { ranged: "Green glow: pray Missiles.", magic: "Purple glow: pray Magic." }[boss.form] + " Get off the tiles where crystals are coming up.") + hurt
+    : boss.kind === "hunllef" ? { ranged: "Green glow: pray Missiles.", magic: "Purple glow: pray Magic." }[boss.form] + " Get off the tiles where crystals are coming up." + hurt
     : boss.kind === "zulrah" ? { green: "Green: pray Missiles.", blue: "Blue: pray Magic.", red: "Red: prayers don't help. Get off the tiles its tail is about to hit!" }[boss.form] + (boss.form === "red" ? "" : " Stay out of the venom.") + hurt
     : jad && boss.seconds > 52 ? "He has landed near the " + boss.place + "! " + prize.replace("it ", "him ") + ", but 2 hits without the right prayer " + (practice ? "send you back to the bank." : "kill you.")
     : boss.seconds > 52 ? "He has landed near the " + boss.place + "! " + prize.replace("it ", "him ") + "."
@@ -2949,7 +2950,7 @@ function draw(now) {
     }),
     ...game.splashes.filter(({ at }) => now - at < SPLASH_SHOWS * 1000).map(({ x, y, at }) => ({ x, y: y + 0.01, splash: (now - at) / 1000 })),
     ...(kbd ? [{ x: boss.x, y: boss.y + 1, kbd }] : []),
-    ...(kbd ? [...game.boss.storms.values()].map((storm) => ({ ...position(storm, now), storm })) : []),
+    ...(kbd ? [...game.boss.storms.values()].map((storm) => ({ ...position(storm, now), storm, depth: Math.max(storm.y, boss.y + 1) + 0.1 })) : []),
     ...game.buildings.filter((b) => b.shown > 0).map((b) => ({ x: b.left, y: b.bottom - 0.5, roof: b })),
   ].sort((a, b) => (a.depth ?? a.y) - (b.depth ?? b.y));
   for (const { x, y, sprite, player, dying, roof, visitor, splash, kbd: dragon, foe, locked, puzzle, storm } of things) {
