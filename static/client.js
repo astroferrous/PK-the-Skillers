@@ -1646,6 +1646,7 @@ function showActions({ phase, you, sabotage, teleblock }) {
   $("attack").hidden = !you.canFight;
   $("attack").textContent = "Attack " + (game.state.boss?.kind === "jad" ? "Jad" : "the dragon") + " (A)";
   $("prayers").hidden = !you.canPray;
+  $("prayers").classList.toggle("close", Boolean(you.canFight || you.fighting)); // Then draw() puts them by you.
   for (const kind of ["magic", "ranged"]) {
     if (you.canPray) drawPicture($("pray-" + kind).firstElementChild, kind);
     $("pray-" + kind).setAttribute("aria-pressed", String(you.prayer === kind));
@@ -2424,6 +2425,18 @@ function draw(now) {
     return Math.max(0, Math.min(size - span, (tile + 0.5) * TILE - span / 2));
   };
   camera = { x: follow(game.eye.x, width, game.width), y: follow(game.eye.y, height, game.height), scale };
+  if ($("prayers").classList.contains("close")) {
+    // Just below your character, or above if he stands below you. They go by the
+    // tile you are heading for, so that they hold still to be clicked.
+    const [column, row] = game.players.get(game.id).route.at(-1);
+    const tile = (TILE * scale) / ratio;
+    const middle = (n, screen, tiles) => (((n + 0.5) * TILE - follow(n, screen, tiles)) * scale) / ratio;
+    const [x, y] = [middle(column, width, game.width), middle(row, height, game.height)];
+    const { offsetWidth: w, offsetHeight: h } = $("prayers");
+    const top = game.state.boss?.y > row ? Math.max(y - 2.2 * tile - h, $("boss").getBoundingClientRect().bottom + 6) : Math.min(y + 1.2 * tile, innerHeight - h - 8);
+    $("prayers").style.left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)) + "px";
+    $("prayers").style.top = top + "px";
+  }
   const sx = (x) => Math.round((x - camera.x) * scale);
   const sy = (y) => Math.round((y - camera.y) * scale);
 

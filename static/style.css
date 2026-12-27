@@ -1406,6 +1406,12 @@ select {
 #actions #prayers[hidden] {
   display: none;
 }
+/* In a fight, by your character. client.js says where. */
+#prayers.close {
+  position: fixed;
+  width: 330px;
+  max-width: calc(100vw - 16px);
+}
 #actions #prayers button {
   display: flex;
   align-items: center;
