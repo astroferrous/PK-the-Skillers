@@ -206,11 +206,15 @@ def test_a_race_from_start_to_finish(seed):
     assert sorted(runner.beaten) == sorted(BROTHERS)
     go(lobby, a, "open", PLACE["chest"][0])
     assert lobby.phase == "over" and lobby.winner == a.id
+    assert [p for p in lobby.players.values() if server.progress.may_wield(p.skills, "gloves", "barrowsgloves")] == [a]
     state = lobby.state_for(b)
     assert a.name in state["winReason"]
     rows = {row["id"]: row for row in state["summary"]["players"]}
     assert rows[a.id]["beaten"] == 6 and rows[b.id]["beaten"] == 0
-    assert not any(p.skills[i] for p in (a, b) for i in range(len(p.skills)))  # It unlocks nothing.
+    # Winning is all that counts, and only for the gloves.
+    won = server.progress.none()
+    won[server.progress.WINS + server.progress.STATS.index("raceWins")] = 1
+    assert a.skills == won and b.skills == server.progress.none()
     lobby.play_again(a)
     assert lobby.phase == "lobby" and lobby.race.runners == {}
     lobby.start(a)

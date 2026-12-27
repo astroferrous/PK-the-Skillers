@@ -385,6 +385,7 @@ class GameMap:
 
 
 MAPS = [GameMap.load(), *(GameMap.load(Path(__file__).with_name(name)) for name in ("wilderness.json", "barrows.json", "prifddinas.json", "arena.json"))]
+WILDERNESS = MAPS[1]
 
 
 @dataclass
@@ -815,7 +816,7 @@ class Lobby:
             self._unlocked(player, name)
 
     def _unlocked(self, player, name):
-        player.inbox.append({"name": None, "text": f"You have unlocked the {name}! Put {'them' if name.endswith(('boots', 'robes')) else 'it'} on at the bank.", "ghost": False})
+        player.inbox.append({"name": None, "text": f"You have unlocked the {name}! Put {'them' if name.endswith(('boots', 'gloves', 'robes')) else 'it'} on at the bank.", "ghost": False})
         # Everyone else hears later, since it can give away what someone is.
         self.earned.setdefault(player.name, []).append(name)
 
@@ -1068,6 +1069,12 @@ class Lobby:
                 if not p.stats["against"]:
                     self._achieve(p, "untouched")
                 p.inbox.append({"name": None, "text": f"PKer wins: {p.skills[progress.WINS]}", "ghost": False})
+            if winner == "adventurers" and not p.imposter:
+                self._achieve(p, "skillerWins")
+            if self.race and winner == p.id:
+                self._achieve(p, "raceWins")
+            if self.map is WILDERNESS and winner == ("imposters" if p.imposter else "adventurers"):
+                self._achieve(p, "wildyWins")
             if not p.imposter:
                 # Not before now, as it would tell them that they were right.
                 for _ in range(p.stats["rightVotes"]):

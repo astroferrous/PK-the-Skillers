@@ -62,7 +62,7 @@ const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "band
 // Everything drawBody needs to know, for either kind of outfit
 function styleOf(outfit) {
   if (outfit.base !== undefined) {
-    const { base, weapon, shield, headgear, robes, boots, cape } = outfit; // See dress in gear.js.
+    const { base, weapon, shield, headgear, robes, boots, gloves, neck, cape } = outfit; // See dress in gear.js.
     const style = styleOf(base);
     if (headgear) {
       const { hat, main, trim, full, beast, glow } = GEAR[headgear];
@@ -70,8 +70,10 @@ function styleOf(outfit) {
       if (full) Object.assign(style, { hairStyle: "Bald", jaw: "Clean-shaven", glasses: false, monocle: false });
       if (["Spiky", "Mohawk", "Topknot", "Big", "Tuft"].includes(style.hairStyle)) style.hairStyle = "Short";
     }
-    if (robes) Object.assign(style, { sleeve: undefined, cuff: undefined, belt: undefined, collar: undefined, ruff: undefined }, GEAR[robes].robes);
+    if (robes) Object.assign(style, { sleeve: undefined, cuff: undefined, belt: undefined, collar: undefined, ruff: undefined, armMain: GEAR[robes].robes.arms ? undefined : style.main }, GEAR[robes].robes);
     if (boots) Object.assign(style, { glove: style.glove ?? style.shoe, feet: "Boots", shoe: GEAR[boots].boots.main, boots: GEAR[boots].boots });
+    if (gloves) Object.assign(style, { hands: "Gloves", glove: GEAR[gloves].gloves.main, gloves: GEAR[gloves].gloves });
+    if (neck) style.amulet = GEAR[neck].amulet;
     return { ...style, weapon, shield, cape: CAPE_NAMES[cape] ?? style.cape };
   }
   if (outfit >= OUTFITS.length) {
@@ -539,6 +541,8 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     const eased = (1 - Math.cos(Math.PI * part)) / 2;
     return { x: reach * (2 * eased - 1), up, tilt: part < 0.5 ? -2 : part > 0.8 ? 1 : 0, forward, bend: 1 + Math.sin(Math.PI * part) * (running ? 4 : 2.5) };
   });
+  // One scale of dragonhide
+  const drawScale = (color, x, y) => (box(color, x + 1, y - 1, 1, 5), box(color, x, y, 3, 3), box(shade(color, 0.7), x + 2, y + 1, 1, 2));
   const drawLeg = (i) => {
     const { x, up, tilt, forward, bend } = feet[i];
     const tone = side && i ? 0.72 : 1;
@@ -548,6 +552,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       const ankle = [16 + x, 44 - up];
       const middle = [(hip[0] + ankle[0]) / 2 + (gown ? 0 : bend), (hip[1] + ankle[1]) / 2 - bend / 4];
       if (s.legs !== "Robe") limb([hip, middle, ankle], 7, legColor(tone));
+      if (s.legs === "Scaled" && !i) for (const q of s.boots ? [0.45] : [0.4, 1]) drawScale(s.scale, Math.round(hip[0] + (middle[0] - hip[0]) * q) - 1, Math.round(hip[1] + (middle[1] - hip[1]) * q) - 1);
       if (s.legs === "Patched" && !i) {
         round(legLight, middle[0] - 2, middle[1] - 2, 4, 4, 0);
         for (const d of [-2, 0]) box(legDark, middle[0] + d, middle[1] - 3, 1, 1), box(legDark, middle[0] + d + 1, middle[1] + 2, 1, 1);
@@ -574,6 +579,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     const foot = Math.round(44 + (still ? 0 : near) - up);
     limb([[x0 + 3.5, 33 + bob], [x0 + 3.5, foot]], 7, legColor(1));
     if (!gown && s.feet !== "Boots" && s.legs !== "Shorts") box(shade(leg, 0.82), x0 + 2, Math.round((33 + bob + foot) / 2) + 1, 3, 1);
+    if (s.legs === "Scaled") for (const [x, y] of [[1, 36], [4, 39]]) if (!s.boots || y < 38) drawScale(s.scale, x0 + x, y);
     if (s.legs === "Patched") {
       box(legLight, x0 + 1 + i, 36, 4, 3);
       for (const d of [0, 2]) box(legDark, x0 + 1 + i + d, 35, 1, 1), box(legDark, x0 + 2 + i + d, 39, 1, 1);
@@ -592,15 +598,16 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
 
   // ----- Arms, which swing against the legs -----
   const armColor = (tone) => (q) => {
+    if (s.gloves && q > 0.62) return shade(q < 0.77 ? s.gloves.cuff : s.gloves.main, tone);
     if (s.hands === "Gloves" && q > 0.74) return shade(s.glove ?? s.shoe, (q < 0.82 ? 1.35 : 1) * tone);
     if (s.hands === "Long gloves" && q > 0.42) return shade(s.glove ?? s.shoe, (q < 0.5 ? 1.35 : 1) * tone);
     if (s.hands === "Bracers" && q > 0.48 && q < 0.76) return shade(s.bracer ?? "#a3a3b0", (q < 0.56 ? 1.25 : q > 0.69 ? 0.66 : 1) * tone);
     const sleeve = s.sleeve ?? { "Short sleeves": 0.4, Bare: 0 }[s.arms] ?? 0.76;
     if (q >= sleeve) return shade(flesh, tone);
     if (s.cuff && q > sleeve - 0.2) return shade(s.cuff, tone);
-    if (q > sleeve - 0.08) return shade(main, 0.58 * tone);
+    if (q > sleeve - 0.08) return shade(s.armMain ?? main, 0.58 * tone);
     if (s.arms === "Striped" && Math.floor(q * 14) % 3 === 2) return shade(trim, tone);
-    return shade(main, tone);
+    return shade(s.armMain ?? main, tone);
   };
   // A two-handed sword is held in front, unless an emote needs the arms.
   const gripped = s.weapon && GEAR[s.weapon].bothHands && !(still && pose.arms);
@@ -867,6 +874,11 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       box(trim, 12, 32, 8, 9);
       box(shade(trim, 0.75), 18, 32, 2, 9);
     }
+  } else if (s.torso === "Scaled") {
+    // Rows of scales, each between those above, and a belt
+    for (const [row, y] of [20, 24, 28].entries()) for (let x = left + (row % 2 ? 3 : 1); x < left + wide - 3; x += 4) drawScale(shade(s.scale, x > left + wide - 6 ? 0.75 : 1), x, y);
+    box(trim, left, 32, wide, 2);
+    box(shade(trim, 0.7), left + wide - 3, 32, 3, 2);
   } else if (s.torso === "Ghostly") {
     // A darker panel down the front and back, and a sash
     if (side) box(trim, 18, 19, 3, 16);
@@ -902,6 +914,30 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
 
   shift(-lean, -bob);
   if (cape && side) solidly(drawCape);
+  if (s.amulet) {
+    const { chain, main: metal, gem, drop } = s.amulet;
+    const drawAmulet = () => {
+      if (back) return box(chain, 11, 18 + bob, 10, 1);
+      if (side) {
+        line(chain, 17 + lean, 18 + bob, 21 + lean, 22 + bob);
+        box(metal, 21 + lean, 22 + bob, 2, drop ? 6 : 4);
+        return box(gem, 22 + lean, (drop ? 22 : 23) + bob, 1, 2);
+      }
+      line(chain, 11, 18 + bob, 14, 22 + bob), line(chain, 20, 18 + bob, 17, 22 + bob);
+      if (drop) {
+        // A long black stone under a red one
+        box(metal, 14, 21 + bob, 4, 7), box(metal, 15, 28 + bob, 2, 1);
+        box(gem, 14, 21 + bob, 4, 2), box(shade(gem, 1.5), 14, 21 + bob, 2, 1);
+        return box(chain, 14, 24 + bob, 1, 3);
+      }
+      box(metal, 13, 22 + bob, 6, 4), box(metal, 14, 21 + bob, 4, 6);
+      box(shade(metal, 0.7), 18, 23 + bob, 1, 3), box(shade(metal, 0.7), 15, 26 + bob, 3, 1);
+      box(gem, 14, 22 + bob, 4, 3), box(gem, 15, 25 + bob, 2, 1);
+      box(shade(gem, 1.5), 14, 22 + bob, 1, 1);
+    };
+    if (veil) held.push(drawAmulet);
+    else drawAmulet();
+  }
   const nearArms = () => {
     for (const i of [0, 1]) if (!armBehind(i)) drawArm(i);
   };

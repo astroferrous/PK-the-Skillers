@@ -35,10 +35,12 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Bow of Faerdhinen: 1 in 10 from another, for everyone who fought in it and lived.
   - Slayer helmet: help to beat each of the four group events. Black, molten, toxic and crystal slayer helmets: help to beat one of them 10 times each. Hitting it once is enough, and practice doesn't count.
   - Helm of Neitiznot: help to fix 5 sabotages.
+  - Amulet of glory: win 5 games as a skiller. Amulet of fury: help to beat the second group event 5 times. Barrows gloves: win a Barrows race.
+  - Black d'hide armour: win a game in the Wilderness, as a skiller or a PKer.
   - Dragon boots: win 10 games as a PKer.
   - Ghostly robes: finish 10 tasks as a ghost.
   - Dragon claws: enter a secret code in the Collection Log. Scythe of vitur, Tumeken's shadow and twisted bow: enter another. Goblin mask: enter a third.
-- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield, one hat, one set of robes, one pair of boots and one cape. The godsword, greataxe, maul, bulwark, claws, scythe, shadow, twisted bow, Bow of Faerdhinen and blowpipe take both hands, so they rule out a shield.
+- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield, one hat, one set of robes, one amulet, one pair of gloves, one pair of boots and one cape. The godsword, greataxe, maul, bulwark, claws, scythe, shadow, twisted bow, Bow of Faerdhinen and blowpipe take both hands, so they rule out a shield.
 - Titles go after your name for everyone to see, one at a time, and are put on at the bank too. Four take a secret code, and there are eleven others, such as the Skiller for 25 tasks and the Survivor for surviving 10 games. The Collection Log has the rest and how far along you are, and `TITLES` in `progress.py` sets what they take. Each player picks the colour of their own under Customise.
 - A combat dummy stands by every bank, to try weapons out on in the lobby. Click it to keep hitting it as hard as in the arena, from 6 tiles away with a staff or bow. Right-click it for a special attack (or T while hitting it), which always hits as hard as it can.
 - All of that counts in games with bots. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress, and so does raising `EDITION` in `progress.py`. An admin code, typed in in the Collection Log, unlocks everything, and another code empties the log of whoever types it in. Only hashes of the codes are kept, in `progress.py`.

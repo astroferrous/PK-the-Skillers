@@ -6,12 +6,12 @@
 const dressed = new Map();
 function dress(outfit, gear) {
   // A browser can still have something saved that is no longer in the game.
-  if (gear) gear = { ...gear, weapon: GEAR[gear.weapon] ? gear.weapon : null, shield: GEAR[gear.shield] ? gear.shield : null, hat: GEAR[gear.hat] ? gear.hat : null, body: GEAR[gear.body] ? gear.body : null, boots: GEAR[gear.boots] ? gear.boots : null };
-  if (!gear || !(gear.weapon || gear.shield || gear.hat || gear.body || gear.boots || gear.cape)) return outfit;
-  const name = JSON.stringify([outfit, gear.weapon, gear.shield, gear.hat, gear.body, gear.boots, gear.cape]);
+  if (gear) gear = { ...gear, weapon: GEAR[gear.weapon] ? gear.weapon : null, shield: GEAR[gear.shield] ? gear.shield : null, hat: GEAR[gear.hat] ? gear.hat : null, body: GEAR[gear.body] ? gear.body : null, boots: GEAR[gear.boots] ? gear.boots : null, gloves: GEAR[gear.gloves] ? gear.gloves : null, neck: GEAR[gear.neck] ? gear.neck : null };
+  if (!gear || !(gear.weapon || gear.shield || gear.hat || gear.body || gear.boots || gear.gloves || gear.neck || gear.cape)) return outfit;
+  const name = JSON.stringify([outfit, gear.weapon, gear.shield, gear.hat, gear.body, gear.boots, gear.gloves, gear.neck, gear.cape]);
   if (!dressed.has(name)) {
     if (dressed.size > 500) dressed.clear();
-    dressed.set(name, { base: outfit, weapon: gear.weapon, shield: gear.shield, headgear: gear.hat, robes: gear.body, boots: gear.boots, cape: gear.cape, toString: () => name });
+    dressed.set(name, { base: outfit, weapon: gear.weapon, shield: gear.shield, headgear: gear.hat, robes: gear.body, boots: gear.boots, gloves: gear.gloves, neck: gear.neck, cape: gear.cape, toString: () => name });
   }
   return dressed.get(name);
 }
@@ -94,15 +94,15 @@ const GEAR = {
   staff: {
     lean: 4,
     leanSide: 20,
-    icon: [11, 21, 45, 0.7],
+    icon: [9.5, 22.5, 45, 0.64],
     draw({ shape, line, ring }) {
       line("#77757c", [-11, 0], [23, 0], 2);
       line("#a3a1a8", [-9, -0.4], [21, -0.4], 1);
       shape("#5c1a66", [-13, -1.6], [-10, -1.6], [-10, 1.6], [-13, 1.6]);
-      line("#7a2a86", [23, 0], [34, 0], 1);
-      line("#7a2a86", [28.5, -5], [28.5, 5], 1);
-      ring("#5c1a66", 28.5, 0, 5);
-      for (const [a, w] of [[34.5, 0], [28.5, -6], [28.5, 6]]) shape("#8f3a9c", [a - 1, w - 1], [a + 1, w - 1], [a + 1, w + 1], [a - 1, w + 1]);
+      line("#7a2a86", [23, 0], [39.5, 0], 1.5);
+      line("#7a2a86", [31, -7.5], [31, 7.5], 1.5);
+      ring("#5c1a66", 31, 0, 7.5, 3);
+      for (const [a, w] of [[40, 0], [31, -9], [31, 9]]) shape("#8f3a9c", [a - 1.5, w - 1.5], [a + 1.5, w - 1.5], [a + 1.5, w + 1.5], [a - 1.5, w + 1.5]);
     },
   },
   voidwaker: {
@@ -538,6 +538,21 @@ const GEAR = {
   slayerjad: slayerHelm("#8c1c2a", "#e0561c", "#ffd23f", "jad"),
   slayerzulrah: slayerHelm("#56751f", "#c4dc22", "#ff7a2a", "zulrah"),
   slayerhunllef: slayerHelm("#2b8584", "#a8ece4", "#f2ffff", "hunllef"),
+  blackdhide: {
+    // The body and chaps in one, over your own sleeves and shoes. Worn, they are drawn by drawBody in characters.js.
+    robes: { torso: "Scaled", main: "#2b282c", trim: "#24582c", leg: "#2b282c", legs: "Scaled", scale: "#6a6670" },
+    picture({ box, poly }) {
+      const scale = (x, y, w = 2, h = 3) => (poly("#6a6670", [x, y - h], [x + w, y], [x, y + h], [x - w, y]), poly("#4a474f", [x, y - h], [x + w, y], [x, y + h]));
+      poly("#2b282c", [2, 4], [6, 2], [13, 2], [17, 4], [16, 11], [17, 24], [14, 27], [5, 27], [2, 24], [3, 11]);
+      poly("#1a181b", [14, 3], [17, 4], [16, 11], [17, 24], [14, 27], [13, 27]);
+      box("#0f0d10", 7, 2, 5, 2);
+      for (const [x, y] of [[9.5, 8], [5.5, 12], [13.5, 12], [9.5, 16], [5.5, 20], [13.5, 20]]) scale(x, y);
+      poly("#2b282c", [19, 6], [31, 6], [31, 18], [29.5, 30], [26, 30], [25.5, 15], [24.5, 15], [24, 30], [20.5, 30], [19, 18]);
+      poly("#1a181b", [29, 6], [31, 6], [31, 18], [29.5, 30], [28, 30]);
+      box("#24582c", 19, 5, 12, 2);
+      for (const [x, y] of [[22, 12], [28, 12], [22.5, 19], [27.8, 19], [22.5, 25.5], [27.8, 25.5]]) scale(x, y, 1.5, 3);
+    },
+  },
   ghostly: {
     // Top and bottom in one. Worn, they are drawn by drawBody in characters.js. sheer: how solid they are, up to 1.
     robes: { torso: "Ghostly", main: "#9b9b92", trim: "#4b4b46", leg: "#8d8d84", legs: "Robe", arms: "Long sleeves", hands: "Bare", feet: "Shoes", sheer: 0.62 },
@@ -555,6 +570,46 @@ const GEAR = {
       box("#a5a59b", 10, 4, 1, 12);
       poly("#3b3b36", [12, 1.5], [20, 1.5], [16, 5]);
       box("#484842", 10, 15, 12, 3);
+    },
+  },
+  // Worn, amulets and gloves are drawn by drawBody in characters.js.
+  glory: {
+    amulet: { chain: "#d3cfd8", main: "#d9cf1f", gem: "#6a0f9c" },
+    picture({ box, poly, line }) {
+      const chain = [[12, 21], [7, 15], [8, 6], [13, 2], [20, 2], [24, 6], [23, 15], [17, 21]];
+      for (const [color, thick] of [["#918c99", 3], ["#d3cfd8", 2]]) chain.slice(1).forEach(([x, y], i) => line(color, ...chain[i], x, y, thick));
+      poly("#d9cf1f", [11, 17], [18, 17], [22, 22], [20, 28], [15, 31], [10, 28], [8, 22]);
+      poly("#968f12", [18, 17], [22, 22], [20, 28], [15, 31], [17, 26]);
+      poly("#6a0f9c", [12, 20], [18, 20], [19, 24], [15, 28], [11, 25]);
+      box("#a34fd6", 13, 21, 2, 2);
+    },
+  },
+  fury: {
+    amulet: { chain: "#5d6078", main: "#1f1e27", gem: "#b3241a", drop: true },
+    picture({ box, poly, line }) {
+      const chain = [[13, 21], [7, 14], [9, 5], [15, 2], [22, 3], [25, 9], [21, 17], [18, 21]];
+      for (const [color, thick] of [["#33354a", 4], ["#5d6078", 2]]) chain.slice(1).forEach(([x, y], i) => line(color, ...chain[i], x, y, thick));
+      poly("#3a3b48", [11, 18], [20, 18], [20, 23], [18, 30], [13, 30], [11, 23]);
+      poly("#1a1920", [16, 21], [20, 21], [18, 30], [15, 30]);
+      poly("#b3241a", [11, 18], [20, 18], [19, 22], [12, 22]);
+      box("#e0564a", 13, 19, 3, 1);
+      box("#8b8da3", 13, 24, 1, 4);
+    },
+  },
+  barrowsgloves: {
+    gloves: { main: "#4b4e3f", cuff: "#cdb863" },
+    picture({ box, poly, line }) {
+      // Two open hands, one each way
+      for (const [x, y, way] of [[1, 1, 1], [31, 11, -1]]) {
+        const at = (...points) => points.map(([a, b]) => [x + way * a, y + b]);
+        const palm = way > 0 ? "#565a48" : "#434638";
+        for (const [a, b] of [[1, 5], [4, 1], [8, 0], [12, 2]]) line(palm, ...at([a, b])[0], ...at([a * 0.5 + 5, 9])[0], 3);
+        line(palm, ...at([17, 8])[0], ...at([11, 12])[0], 3);
+        poly(palm, ...at([4, 7], [12, 7], [13, 13], [10, 16], [6, 15]));
+        poly("#2f3127", ...at([9, 9], [12, 8], [13, 13], [10, 16]));
+        poly("#cdb863", ...at([6, 14], [11, 15], [12, 20], [6, 20]));
+        poly("#8d7c38", ...at([9, 15], [11, 15], [12, 20], [9.5, 20]));
+      }
     },
   },
   rangerboots: { ...softBoots("#3d6b12", false) },
@@ -647,9 +702,10 @@ function drawWeapon({ poly, line }, key, x, y, way, lean = GEAR[key].lean, size 
     shape: (color, ...points) => poly(color, ...points.map(at)),
     line: stroke,
     pull,
-    ring(color, a, w, r) {
+    ring(color, a, w, r, thick = 2) {
       const round = Array.from({ length: 9 }, (_, i) => [a + r * Math.cos((i * Math.PI) / 4), w + r * Math.sin((i * Math.PI) / 4)]);
-      round.slice(1).forEach((to, i) => stroke(color, round[i], to, 2));
+      if (size < 0.8) thick /= 2; // So that the middle stays open in a small picture
+      round.slice(1).forEach((to, i) => stroke(color, round[i], to, thick));
     },
   });
 }

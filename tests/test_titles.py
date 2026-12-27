@@ -181,3 +181,31 @@ def test_ten_wins_as_a_pker_earn_the_dragon_boots():
     assert not progress.may_wield(counts, "hat", "dragonboots") and not progress.may_wield(counts, "boots", "rangerboots")
     worn = {**progress.bare(), "weapon": "godsword", "boots": "dragonboots"}
     assert progress.wield({**worn, "boots": None}, "boots", "dragonboots") == worn  # Whatever is in their hands
+
+
+@pytest.mark.parametrize("winner", ["adventurers", "imposters"])
+def test_winning_in_the_wilderness_earns_black_dhide_for_that_side(winner):
+    for m in MAPS[:2]:
+        lobby = Lobby("TEST", m)
+        players = [lobby.join(f"P{i}") for i in range(6)]
+        lobby.start(players[0])
+        lobby._resume()
+        won = [p for p in players if p.imposter == (winner == "imposters")]
+        won[0].alive = False  # It still counts.
+        lobby._finish(winner, "x")
+        have = [p for p in players if progress.may_wield(p.skills, "body", "blackdhide")]
+        assert have == (won if m is MAPS[1] else [])
+        assert all(any("d'hide armour" in line["text"] for line in p.inbox) for p in have)
+
+
+def test_five_wins_as_a_skiller_earn_the_glory_and_five_jads_the_fury():
+    lobby, (pker, a, *_) = started(6)
+    for n in range(1, 6):
+        lobby._finish("imposters", "x")
+        lobby._finish("adventurers", "x")
+        assert progress.may_wield(a.skills, "neck", "glory") == (n == 5)
+    assert tally(a, "skillerWins") == 5 and tally(pker, "skillerWins") == 0
+    counts = progress.none()
+    for n in range(1, 6):
+        assert ("Amulet of fury" in progress.achieve(counts, "jadSlain")) == (n == 5)
+    assert progress.may_wield(counts, "neck", "fury") and not progress.may_wield(counts, "neck", "glory")
