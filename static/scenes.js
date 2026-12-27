@@ -553,8 +553,28 @@ function drawPkVictory(canvas, skillers, pkers, t, burning) {
   c.setTransform(1, 0, 0, 1, 0, 0);
 }
 
+// Jad bounding to the left. x is his middle, and y the ground under him.
+function drawJadRunning(c, x, y, t) {
+  const { box, oval } = pen(c);
+  const stride = (t * 1.7) % 1; // Up off his front legs, then down on them
+  const rear = Math.round(Math.max(0, Math.sin(stride * 2 * Math.PI)) * 5) / 10;
+  const hop = Math.round(Math.abs(Math.sin(stride * Math.PI)) * 7);
+  oval("#00000060", x - 62, y - 7, 124, 14);
+  // Dust, kicked up behind him as he lands
+  for (let i = 0; i < 9; i++) {
+    const age = (stride + i / 9) % 1;
+    const see = c.globalAlpha;
+    c.globalAlpha = see * (1 - age) * 0.8;
+    box(i % 2 ? "#a08a62" : "#c2ab7c", x + 42 + age * 46 + (i % 3) * 9, y - 3 - Math.sin(age * Math.PI) * (8 + (i % 4) * 4), 4, 4);
+    c.globalAlpha = see;
+  }
+  const roar = Math.round(Math.max(0, Math.sin(t * 1.3)) * 5) / 5;
+  const frame = kbdFrame({ sway: Math.round(Math.sin(stride * 2 * Math.PI) * 2), rear, roar, glow: roar > 0.5 ? JAD_FIRE : null }, drawJad);
+  c.drawImage(frame, x - 48 - KBD.left, y - KBD.floor - KBD.over - hop);
+}
+
 // The title screen: outside the bank at night, where a PKer chases some
-// skillers past, and then has to run back the other way.
+// skillers past, and then all of them come back with Jad behind them.
 function drawTitle(canvas, t) {
   const { c, width, height, box, oval, poly } = stage(canvas, 440);
   const ground = Math.round(height * 0.72);
@@ -630,22 +650,22 @@ function drawTitle(canvas, t) {
     box("#8b8478", x - 15, ground - 27, 30, 2);
   }
 
-  // The chase
-  const lap = 11;
-  const turn = Math.floor(t / lap) % 2;
-  const across = (t % lap) / lap;
-  const span = width + 400;
+  // The chase: to the right, a PKer after some skillers. Then back to the left,
+  // still after them, with Jad after the PKer.
+  const speed = 90;
+  const there = (width + 420) / speed; // Seconds each way takes, until the last of them is out of sight
+  const back = (width + 620) / speed;
+  const at = t % (there + back);
+  const turn = at >= there;
+  const gone = (turn ? at - there : at) * speed;
   const dir = turn ? "left" : "right";
-  const runners = [[6, 0], [1, 68], [9, 112], [2, 160], [5, 208]]; // Outfit, and how far ahead of the PKer
-  for (const [outfit, ahead] of runners) {
-    const x = Math.round(turn ? width + 120 - across * span + (ahead ? ahead - 20 : 0) : -320 + across * span + ahead);
-    const y = path - 12 + (ahead % 3) * 6;
+  const place = (ahead) => Math.round(turn ? width + 240 - gone - ahead : -260 + gone + ahead); // How far ahead of the PKer
+  if (turn) drawJadRunning(c, place(-112), path + 36, t);
+  for (const [outfit, ahead] of [[6, 0], [1, 68], [9, 112], [2, 160], [5, 208]]) {
+    const [x, y] = [place(ahead), path - 12 + (ahead % 3) * 6];
     oval("#00000050", x + 5, y + 42, 22, 6);
     drawPerson(c, spriteOf(outfit, dir, t * 3.4 + ahead / 40, true), x, y);
-    if (!ahead) {
-      // Skulled
-      drawSkull({ box, oval }, x, y);
-    }
+    if (!ahead) drawSkull({ box, oval }, x, y);
   }
   c.setTransform(1, 0, 0, 1, 0, 0);
 }
