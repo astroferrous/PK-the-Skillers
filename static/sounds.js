@@ -3,7 +3,9 @@
 // tools, so it can be played live or checked without speakers.
 
 // from and to are pitches in hertz, at and long are in seconds.
-function soundTools(audio, out, start) {
+// speed: slower than 1 is longer and deeper too.
+function soundTools(audio, out, start, speed = 1) {
+  const deep = speed ** 0.5;
   const shape = (at, long, volume, attack = 0.005) => {
     const gain = audio.createGain();
     gain.gain.setValueAtTime(0.0001, start + at);
@@ -13,7 +15,8 @@ function soundTools(audio, out, start) {
     return gain;
   };
   return {
-    tone(type, from, to, at, long, volume = 0.2, attack) {
+    tone(type, from, to, at, long, volume = 0.2, attack = 0.005) {
+      [from, to, at, long, attack] = [from * deep, to * deep, at / speed, long / speed, attack / speed];
       const wave = audio.createOscillator();
       wave.type = type;
       wave.frequency.setValueAtTime(from, start + at);
@@ -23,7 +26,8 @@ function soundTools(audio, out, start) {
       wave.stop(start + at + long);
     },
     // Hiss, muffled or thinned out by a filter
-    noise(filter, from, to, at, long, volume = 0.2, attack) {
+    noise(filter, from, to, at, long, volume = 0.2, attack = 0.005) {
+      [from, to, at, long, attack] = [from * deep, to * deep, at / speed, long / speed, attack / speed];
       const length = Math.ceil(audio.sampleRate * long);
       const buffer = audio.createBuffer(1, length, audio.sampleRate);
       const data = buffer.getChannelData(0);
@@ -305,6 +309,12 @@ const SOUNDS = {
     noise("lowpass", 1800, 300, 0.2, 0.35, 0.4);
   },
   death: ({ tone }) => tune(tone, "triangle", [392, 370, 349, 262], 0.2, 0.22),
+  // The one that ends a fight in the arena
+  finalBlow({ tone, noise }) {
+    tone("sine", 150, 34, 0, 1.3, 0.9);
+    tone("triangle", 90, 40, 0, 0.5, 0.4);
+    noise("lowpass", 900, 90, 0, 0.7, 0.7);
+  },
   trapdoor({ tone, noise }) {
     tone("sawtooth", 130, 210, 0, 0.25, 0.08, 0.05);
     noise("lowpass", 700, 150, 0.25, 0.15, 0.6);
@@ -505,12 +515,12 @@ const sound = {
     }
     if (this.audio.state === "suspended") this.audio.resume();
   },
-  play(name, volume = 1) {
+  play(name, volume = 1, speed = 1) {
     if (!this.on || volume <= 0 || this.audio?.state !== "running") return null;
     const out = this.audio.createGain();
     out.gain.value = volume * 0.7;
     out.connect(this.master);
-    SOUNDS[name](soundTools(this.audio, out, this.audio.currentTime + 0.01));
+    SOUNDS[name](soundTools(this.audio, out, this.audio.currentTime + 0.01, speed));
     return out;
   },
   scene(name) {
@@ -598,6 +608,9 @@ function raceSounds(before, state, id) {
   return heard;
 }
 
+// What a blow in the arena sounds like
+const blowSound = (weapon, special) => (weapon === "staff" ? "trident" : weapon in SPEC_HITS && (special || SAME_MOVE.includes(weapon)) ? weapon : "attack");
+
 function soundsFor(before, state, id) {
   const heard = [];
   const { you, phase } = state;
@@ -665,7 +678,7 @@ function soundsFor(before, state, id) {
   if (state.arena?.you && before.arena?.you && state.arena.you.sharks < before.arena.you.sharks) heard.push("pool");
   for (const { id: spec, target, kind: weapon, special } of state.specs) {
     if (weapon === "staff" && special) continue; // The ice is heard instead.
-    const kind = weapon === "staff" ? "trident" : weapon in SPEC_HITS && (special || SAME_MOVE.includes(weapon)) ? weapon : "attack";
+    const kind = blowSound(weapon, special);
     const at = state.players.find((p) => p.id === target);
     if (at && !before.specs.some((s) => s.id === spec)) from(kind, "blow", [[at.x, at.y]]);
   }
@@ -688,6 +701,11 @@ function soundsFor(before, state, id) {
 }
 
 function playSounds(before, state) {
+  if (game.killCam && before.phase === "play") {
+    // Everyone is right beside it, so to speak.
+    const { kind, special } = state.specs.findLast((s) => s.target === game.lastKill.id) ?? {};
+    return killCamSounds(blowSound(kind, special));
+  }
   for (const heard of soundsFor(before, state, game.id)) sound.play(...[heard].flat());
   const me = state.players.find((p) => p.id === game.id);
   const walk = ({ steps }, volume) =>

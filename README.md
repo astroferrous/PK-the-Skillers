@@ -74,6 +74,7 @@ Two teams fight until only one has anyone left. The host picks who is on which, 
 - Click someone on the other team to attack them, and keep at it until you walk away. Melee reaches 1 tile, and staves and bows 6.
 - Everyone has every weapon, unlocked or not, but only for the fight. Swap by clicking one, or with 1 for melee, 2 for magic and 3 for ranged. Press again for the next of the same kind.
 - A special attack (Q) makes your next attack hit as hard as it does in the lobby. It uses 50% of your special attack energy, which comes back at 2% a second. With the ancient staff it is ice barrage, which can freeze. Other attacks hit much lower.
+- Everyone sees the final kill in slow motion, from close up, before the end scene.
 - After 10 minutes the team with the most people standing wins, or the most health if that is even.
 - Nothing you do there counts towards the Collection Log.
 

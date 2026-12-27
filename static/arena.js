@@ -214,3 +214,65 @@ function teamRows(people, rowOf, hosting) {
     ];
   });
 }
+
+// ----- The final kill cam -----
+
+// The blow that ends it is shown in slow motion, from close up. at: when it
+// began. lands: when the blow does, and slow: how much is slowed down, both in
+// milliseconds as they would be at full speed. fit: how many tiles to show.
+const SLOW_MOTION = 0.35; // How fast it goes
+const AFTER_BLOW = 450; // How much of what follows the blow is slow too
+const CAM_ZOOMS = 450; // How long the camera takes to close in
+
+// Starts it, and says how much longer it takes than it would have
+function startKillCam(fallen, specs, now, still) {
+  const spec = specs.findLast((s) => s.target === fallen.id && s.hits.some((hit) => hit > 0));
+  const name = (id) => game.state.roster.find((r) => r.id === id)?.name ?? "Someone";
+  const killer = spec && game.players.get(spec.by);
+  $("kill-who").textContent = spec ? name(spec.by) + " defeats " + name(fallen.id) : name(fallen.id) + " falls";
+  $("kill-how").textContent = spec ? (items[spec.kind]?.name ?? "Bare hands") + (spec.special ? " special attack" : "") : "";
+  $("kill-cam").hidden = false;
+  $("game").classList.add("filming");
+  const lands = game.deaths.get(fallen.id) - now;
+  const at = killer ? position(killer, now) : fallen;
+  game.lastKill = { ...fallen, x: (fallen.x + at.x) / 2, y: (fallen.y + at.y) / 2 };
+  game.killCam = { at: now, lands, slow: still ? 0 : lands + AFTER_BLOW, still, fit: [Math.abs(fallen.x - at.x) + 4, Math.abs(fallen.y - at.y) + 5] };
+  return still ? 1200 : game.killCam.slow / SLOW_MOTION - game.killCam.slow;
+}
+function endKillCam() {
+  game.killCam = null;
+  $("kill-cam").hidden = true;
+  $("game").classList.remove("filming");
+}
+
+// The time as far as everything on the map goes
+function clock(now) {
+  const cam = holding() ? game.killCam : null;
+  if (!cam) return now;
+  const gone = now - cam.at;
+  const slowed = cam.slow / SLOW_MOTION;
+  return cam.at + (gone < slowed ? gone * SLOW_MOTION : cam.slow + gone - slowed);
+}
+
+function camScale({ at, fit, still }, scale, width, height, now) {
+  const [across, down] = fit;
+  // Clear of the bars, no farther out than usual, and with square pixels
+  const close = Math.floor(Math.min(width / across, (height * 0.76) / down) / TILE / FINE) * FINE;
+  const goal = Math.max(scale, Math.min(scale * 2.5, close));
+  const u = still ? 1 : Math.max(0, Math.min(1, (now - at) / CAM_ZOOMS));
+  return scale + (goal - scale) * (1 - (1 - u) ** 3);
+}
+// A jolt as the blow lands, in map pixels
+function camShake({ at, lands, still }, now) {
+  const since = now - at - lands;
+  if (still || since < 0 || since > 160) return [0, 0];
+  const much = 1.6 * (1 - since / 160);
+  return [Math.sin(since / 6) * much, Math.cos(since / 8) * much * 0.6];
+}
+
+// The blow as it sounds that slowly, and a boom as it lands
+function killCamSounds(kind) {
+  const { lands, still } = game.killCam;
+  sound.play(kind, 1, still ? 1 : SLOW_MOTION);
+  setTimeout(() => game?.killCam && sound.play("finalBlow"), still ? 0 : lands / SLOW_MOTION);
+}
