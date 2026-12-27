@@ -41,6 +41,8 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Dragon boots: win 10 games as a PKer.
   - Dragon axe: finish 5 woodcutting tasks. Dragon harpoon: finish 5 fishing tasks. Osmumten's fang: finish 5 attack tasks.
   - Dark bow: kill a skiller in a game at night. Magic shortbow: kill a skiller who is running away from you. Both have a special attack that shoots two arrows.
+  - Void knight gloves: win a game in the PvP arena. Void knight robes: win 3. Void melee, ranger and mage helms: finish 10 attack, ranged or magic tasks.
+  - Elder chaos hood: win 3 games in the Wilderness, on either side. Elder chaos druid robes: win 5.
   - Mystic robes: freeze 10 skillers.
   - Ghostly robes: finish 10 tasks as a ghost.
   - Dragon claws: enter a secret code in the Collection Log. Scythe of vitur, Tumeken's shadow and twisted bow: enter another. Goblin mask: enter a third.

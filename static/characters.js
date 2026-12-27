@@ -274,6 +274,99 @@ function drawOtherHat({ box, oval, round, poly, line }, { hat, hatMain: main, ha
     }
     box(light, 11, 2, 6, 1);
     box(light, 8, 6, 1, 8);
+  } else if (hat === "elder") {
+    // Tall, up to a blunt point, with points on the shoulders and only the dark inside
+    if (side) {
+      poly(main, [12, -4], [17, -5], [22, 1], [25, 7], [25, 18], [21, 23], [12, 22], [5, 20], [7, 8]);
+      poly(dark, [12, -4], [9, 2], [9, 19], [5, 20], [7, 8]);
+      poly(dark, [21, 6], [25, 7], [25, 18], [20, 19], [19, 11]);
+      poly(trim, [23, 8], [25, 8], [25, 16], [23, 17], [21, 12]);
+      line(light, 15, -2, 19, 4);
+      line(dark, 9, 20, 20, 21);
+    } else {
+      poly(main, [13, -4], [19, -4], [24, 3], [25, 13], [29, 20], [16, 24], [3, 20], [7, 13], [8, 3]);
+      poly(dark, [19, -4], [24, 3], [25, 13], [29, 20], [23, 22], [22, 12], [21, 4]);
+      line(light, 12, 0, 10, 6);
+      if (back) line(dark, 15, 0, 15, 20);
+      else {
+        poly(dark, [11, 6], [21, 6], [24, 11], [22, 18], [16, 21], [10, 18], [8, 11]);
+        poly(trim, [12.5, 7.5], [19.5, 7.5], [22, 11.5], [20, 16], [16, 17.5], [12, 16], [10, 11.5]);
+        line(light, 5, 20, 16, 23);
+      }
+    }
+  } else if (hat === "voidmelee") {
+    // A black dome with silver streaks, and a silver mask round the eyes with straps down to the jaw
+    const grey = shade(trim, 0.68);
+    if (side) {
+      poly(dark, [7, 8], [14, 8], [13, 13], [12, 19], [8, 18]);
+      poly(main, [7, 7], [8, 0], [12, -4], [18, -4], [22, -1], [24, 7]);
+      poly(trim, [9, 0], [13, -4], [15, -4], [12, 3]), poly(trim, [16, -4], [19, -3], [18, 2]);
+      box(trim, 7, 6, 18, 2), box(grey, 7, 8, 18, 1);
+      box(trim, 16, 9, 3, 5), box(trim, 22, 9, 3, 5), box(grey, 18, 13, 6, 1), box(trim, 10, 9, 6, 2);
+      line(trim, 11, 11, 13, 16, 2), line(trim, 13, 16, 20, 19, 2);
+    } else {
+      for (const x of [6, 23]) box(dark, x, 8, 3, 10);
+      if (back) box(dark, 7, 8, 18, 10);
+      poly(main, [6, 7], [7, 1], [11, -4], [21, -4], [25, 1], [26, 7]);
+      poly(dark, [21, -4], [25, 1], [26, 7], [22, 7]);
+      poly(trim, [9, 1], [12, -4], [14, -4], [12, 3]), poly(trim, [23, 1], [20, -4], [18, -4], [20, 3]);
+      box(trim, 6, 6, 20, 2), box(grey, 6, 8, 20, 1);
+      if (back) line(grey, 16, 9, 16, 17);
+      else {
+        box(trim, 7, 9, 4, 5), box(trim, 21, 9, 4, 5), box(trim, 14, 9, 4, 5);
+        box(grey, 9, 13, 14, 1), box(grey, 15, 14, 2, 1);
+        for (const way of [-1, 1]) line(trim, 16 + way * 8 - (way > 0 ? 1 : 0), 14, 16 + way * 4 - (way > 0 ? 1 : 0), 19, 2);
+      }
+    }
+  } else if (hat === "voidranger") {
+    // A silver hat with a wide brim, and three bars across the face
+    const grey = shade(main, 0.8);
+    if (side) {
+      poly(trim, [8, 7], [13, 7], [13, 18], [9, 17]), box("#3d2f10", 10, 8, 2, 9);
+      for (const [y, x] of [[13, 25], [16, 25], [19, 23]]) box(main, 12, y, x - 12, 1), box(dark, 12, y + 1, x - 12, 1);
+      box(main, 24, 13, 1, 4), box(main, 12, 8, 1, 12);
+      poly(main, [8, 5], [10, -1], [13, -4], [19, -4], [22, 0], [24, 5]);
+      poly(light, [11, 0], [14, -3], [17, -3], [14, 2]);
+      poly(grey, [1, 8], [8, 3], [23, 3], [31, 8], [24, 7], [8, 7]);
+      line(light, 9, 4, 22, 4);
+    } else {
+      if (back) box(trim, 8, 7, 16, 11), box("#3d2f10", 11, 8, 2, 9), box("#3d2f10", 19, 8, 2, 9);
+      else {
+        for (const x of [8, 23]) box(main, x, 7, 1, 11);
+        for (const [y, x] of [[13, 8], [16, 8], [19, 10]]) box(main, x, y, 32 - 2 * x, 1), box(dark, x, y + 1, 32 - 2 * x, 1);
+      }
+      poly(main, [7, 5], [9, -1], [13, -4], [19, -4], [23, -1], [25, 5]);
+      poly(light, [10, 0], [13, -3], [17, -3], [13, 2]);
+      poly(dark, [19, -4], [23, -1], [25, 5], [22, 5]);
+      poly(grey, [2, 8], [7, 3], [25, 3], [30, 8], [23, 7], [9, 7]);
+      line(light, 8, 4, 21, 4);
+    }
+  } else if (hat === "voidmage") {
+    // A black hood with jagged edges and a horn that curls back off the top, lined with silver
+    if (side) {
+      poly(main, [13, -2], [11, -7], [6, -9], [2, -6], [2, -2], [5, -5], [8, -4], [9, 1]);
+      line(trim, 9, 0, 13, -2);
+      poly(main, [9, -1], [15, -5], [20, -4], [24, 1], [25, 6], [20, 6], [17, 9], [16, 20], [12, 22], [6, 19], [7, 14], [2, 10], [7, 7], [5, 3]);
+      poly(dark, [9, -1], [11, 6], [11, 21], [6, 19], [7, 14], [2, 10], [7, 7], [5, 3]);
+      line(light, 14, -3, 19, -2);
+      line(trim, 24, 6, 20, 6, 1.5), line(trim, 20, 6, 17, 9, 1.5), line(trim, 17, 9, 16, 20, 1.5);
+    } else {
+      poly(main, [12, -3], [10, -7], [13, -10], [18, -9], [15, -7], [19, -3]);
+      line(trim, 12, -3, 18, -3);
+      const outer = [[10, -3], [21, -4], [25, 0], [25, 5], [29, 9], [26, 12], [27, 19], [23, 22]];
+      const other = [[9, 22], [5, 19], [6, 12], [3, 9], [7, 5], [7, 0]];
+      if (back) poly(main, ...outer, [16, 23], ...other), line(dark, 16, -2, 16, 21), poly(dark, [21, -4], [25, 0], [25, 5], [29, 9], [26, 12], [27, 19], [23, 22], [22, 8]);
+      else {
+        poly(main, ...outer, [23, 9], [20, 6], [12, 6], [9, 9], ...other);
+        poly(dark, [21, -4], [25, 0], [25, 5], [29, 9], [26, 12], [27, 19], [23, 22], [23, 5]);
+        for (const way of [-1, 1]) {
+          const x = (n) => 16 + way * n - (way > 0 ? 1 : 0);
+          line(trim, x(7), 21, x(7), 9, 1.5), line(trim, x(7), 9, x(4), 6, 1.5);
+        }
+        line(trim, 12, 6, 20, 6, 1.5);
+      }
+      line(light, 11, -1, 15, -2);
+    }
   } else if (hat === "chef") {
     // A puffy top on a tall band
     for (const [x, y, w] of [[5, -4, 11], [16, -4, 11], [10, -7, 12]]) oval(main, x, y, w, 9);
@@ -670,6 +763,19 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       line(shade(main, 1.2 * tone), ...at(0, 1.5), ...at(end - 1, 3));
       poly(shade(main, 0.3 * tone), at(end - 0.5, 4.5), at(end + 1.5, 3), at(end + 1.5, -3), at(end - 0.5, -4.5));
     }
+    if (s.drape) {
+      // Wide sleeves, whose ends hang down from the wrist
+      const length = Math.hypot(hand[0] - elbow[0], hand[1] - elbow[1]) || 1;
+      const [dx, dy] = [(hand[0] - elbow[0]) / length, (hand[1] - elbow[1]) / length];
+      const at = (along, across, drop = 0) => [elbow[0] + dx * along - dy * across, elbow[1] + dy * along + dx * across + drop];
+      const end = length * 0.72;
+      const hang = Math.abs(dx) * 5;
+      const [one, other] = dx < 0 ? [0, hang] : [hang, 0]; // Which edge is below
+      poly(shade(main, 0.94 * tone), at(-3, 2.5), at(end, 4.5, one), at(end, -4.5, other), at(-3, -2.5));
+      line(shade(main, 1.2 * tone), ...at(-1, 1.5), ...at(end - 1, 3, one * 0.7));
+      if (s.band) poly(shade(s.band, tone), at(end - 3, 4, one * 0.7), at(end, 4.7, one), at(end, -4.7, other), at(end - 3, -4, other * 0.7));
+      poly(shade(main, 0.42 * tone), at(end - 1, 4.5, one), at(end + 1, 3, one), at(end + 1, -3, other), at(end - 1, -4.5, other));
+    }
     if (s.arms === "Shoulder guards") {
       const metal = shade(s.guard ? s.guard : s.torso === "Platebody" ? main : "#a3a3b0", tone);
       const [x, y] = [Math.round(shoulder[0] - 3.5), Math.round(shoulder[1]) - 1];
@@ -786,7 +892,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     const [top, end] = [32 + bob, veil ? 44 : robe ? 45 : 41];
     const share = robe ? 1 : 0.6;
     const xs = feet.map(({ x }) => x * share);
-    const [from, to] = side ? [10 + Math.min(-2, Math.min(...xs) + 1), 22 + Math.max(2, Math.max(...xs) - 0.5)] : veil ? [4, 28] : [robe ? 7 : 6, robe ? 25 : 26];
+    const [from, to] = side ? [10 + Math.min(-2, Math.min(...xs) + 1), 22 + Math.max(2, Math.max(...xs) - 0.5)] : veil || s.drape ? [4, 28] : [robe ? 7 : 6, robe ? 25 : 26];
     const [l, r] = side ? [10, 22] : [8, 24];
     const sway = side || still ? 0 : Math.sin(step * 2 * Math.PI);
     poly(leg, [l, top], [r, top], [to + sway, end], [from + sway, end]);
@@ -809,6 +915,11 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       poly(s.panel, [l1, top + 2], [r1, top + 2], [r2 + sway, end], [l2 + sway, end]);
       line(shade(s.panel, 1.35), l1, top + 5, l2 + 1 + sway, end - 3);
       for (let x = Math.round(a); x < Math.round(b); x++) box(shade(trim, x > b - 5 ? 0.8 : 1), x, end - 1 - (x % 2), 1, 2 + (x % 2));
+    } else if (s.blocks) {
+      // A darker hem, with pale blocks along it
+      const [l1, r1] = wide(end - 6);
+      poly(legDark, [l1, end - 6], [r1, end - 6], [to + sway, end], [from + sway, end]);
+      for (let x = Math.round(a) + 1; x < b - 2; x += 6) box(shade(s.blocks, x > b - 7 ? 0.78 : 1), x, end - 3, Math.min(4, b - x), 3);
     } else box(s.torso === "Trimmed" ? trim : legDark, a, end - 2, Math.round(b) - Math.round(a), 1);
   }
 
@@ -921,6 +1032,33 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     if (front) poly(shade(trim, 0.6), [12, 18], [20, 18], [16, 21]);
     box(shade(trim, 0.72), left, 30, wide, 3);
     box(shade(trim, 1.15), left, 30, wide, 1);
+  } else if (s.torso === "Druid") {
+    // Gathered at the waist, with a flap in front and two cords
+    box(dark, left, 31, wide, 2);
+    box(light, left + 2, 30, wide - 6, 1);
+    if (side) {
+      box(trim, 18, 33, 4, 6);
+      box(s.cord, 17, 33, 1, 6), box(shade(s.cord, 1.15), 16, 38, 2, 2);
+    } else {
+      box(trim, 12, 33, 8, 7);
+      box(shade(trim, 0.75), 18, 33, 2, 7);
+      if (front) for (const x of [10, 21]) box(s.cord, x, 33, 1, 6), box(shade(s.cord, 1.15), x - (x > 16 ? 0 : 1), 38, 2, 2);
+    }
+  } else if (s.torso === "Void") {
+    // Black over the chest, down to a pale edge that rises in the middle, and two long cords
+    if (side) {
+      poly(s.chest, [left, 18], [left + wide, 18], [left + wide, 24], [left, 26]);
+      line(trim, left, 26, left + wide, 24, 1.5);
+      line(s.cord, 19, 32, 20, 40), box(shade(s.cord, 1.2), 19, 40, 2, 2);
+    } else {
+      poly(s.chest, [left, 18], [left + wide, 18], [left + wide, 27], [16, 25], [left, 27]);
+      line(trim, left, 27, 16, 25, 1.5), line(trim, 16, 25, left + wide, 27, 1.5);
+      if (front) {
+        drawVoidSign(tools, shade(trim, 1.25), 16, 21.5);
+        for (const way of [-1, 1]) line(s.cord, 15.5 + way * 2, 32, 15.5 + way * 4, 40), box(shade(s.cord, 1.2), 15 + way * 4, 40, 2, 2);
+      }
+    }
+    box(dark, left, 31, wide, 1);
   } else if (s.torso === "Mystic") {
     // White lapels that meet at the waist
     if (side) poly(trim, [18, 18], [22, 18], [22, 24], [20, 31]);
@@ -1189,6 +1327,11 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
 // their feet keep pace with the ground.
 const sprites = new Map();
 const STRIDE = { walk: 1.25, run: 2 }; // Tiles in a full stride
+// What the Void Knights wear on the chest: a bent stroke with its ends hooked back
+function drawVoidSign({ line }, color, x, y) {
+  const bends = [[-2, 2], [-4, 0], [-2, -2], [2, 2], [4, 0], [2, -2]];
+  bends.slice(1).forEach(([a, b], i) => line(color, x + bends[i][0], y + bends[i][1], x + a, y + b, 1.4));
+}
 // The Void cape, like the voids that Ocellus calls up: a jagged tear with a violet
 // edge, and stars in the dark of it. They stay put as it moves, as if seen through
 // it. blown: how far it swings, to the side from behind and backwards from the side.

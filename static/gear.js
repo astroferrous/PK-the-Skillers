@@ -701,6 +701,47 @@ const GEAR = {
       box("#7a5654", 19.5, 12, 11, 2);
     },
   },
+  elderrobes: {
+    // Top and bottom in one. drape: sleeves and a skirt that open out wide. cord: what hangs from the waist.
+    robes: { torso: "Druid", main: "#a02014", trim: "#7c160d", cord: "#d9d3cb", leg: "#961c11", legs: "Robe", arms: "Long sleeves", hands: "Bare", feet: "Shoes", drape: true },
+    picture({ box, poly, line }) {
+      poly("#961c11", [11, 17], [21, 17], [28, 30], [16, 31], [4, 30]);
+      poly("#611009", [19, 17], [21, 17], [28, 30], [23, 30.5]);
+      line("#611009", 12, 21, 9, 29), line("#b8281a", 10, 21, 6, 28);
+      for (const way of [-1, 1]) {
+        const at = (...points) => points.map(([x, y]) => [16 + way * x, y]);
+        poly(way < 0 ? "#a02014" : "#7c160d", ...at([4, 2], [8, 3], [12, 11], [15.5, 20], [13.5, 19], [12, 21], [10.5, 19], [9, 20], [6, 10]));
+        line("#4a0b06", ...at([9, 19])[0], ...at([15, 19])[0], 1);
+      }
+      poly("#a02014", [9, 2], [23, 2], [21.5, 17], [10.5, 17]);
+      poly("#7c160d", [20, 2], [23, 2], [21.5, 17], [19, 17]);
+      line("#c2301f", 11, 4, 11.5, 14);
+      poly("#8c1a10", [12, 17], [20, 17], [20, 25], [12, 25]), box("#611009", 18, 17, 2, 8);
+      box("#611009", 10, 16, 12, 2);
+      for (const x of [10, 21]) box("#d9d3cb", x, 18, 1, 5), box("#f4f0ea", x - 0.5, 22, 2, 2);
+    },
+  },
+  voidrobes: {
+    // Top and bottom in one. chest: the black over it. band: the ends of the sleeves. blocks: what is along the hem.
+    robes: { torso: "Void", main: "#4c4948", trim: "#a89e9e", chest: "#232122", cord: "#a89e9e", band: "#6b6463", blocks: "#a89e9e", leg: "#454241", legs: "Robe", arms: "Long sleeves", hands: "Bare", feet: "Shoes", drape: true },
+    picture({ box, poly, line }) {
+      poly("#454241", [11, 17], [21, 17], [28, 30], [4, 30]);
+      poly("#2c2a2b", [6, 26], [26, 26], [28, 30], [4, 30]);
+      poly("#2c2a2b", [19, 17], [21, 17], [28, 30], [24, 30]);
+      for (const x of [5, 11, 17, 23]) box("#a89e9e", x, 28, 4, 2);
+      for (const way of [-1, 1]) {
+        const at = (...points) => points.map(([x, y]) => [16 + way * x, y]);
+        poly(way < 0 ? "#4c4948" : "#383635", ...at([4, 2], [8, 3], [12, 11], [15, 17], [9, 18], [6, 10]));
+        poly(way < 0 ? "#a89e9e" : "#7d7575", ...at([14, 15], [15.5, 18.5], [9.5, 20], [8.5, 17]));
+      }
+      poly("#4c4948", [9, 2], [23, 2], [21.5, 18], [10.5, 18]);
+      poly("#232122", [9, 2], [23, 2], [22.5, 12], [16, 10], [9.5, 12]);
+      line("#a89e9e", 9.5, 12, 16, 10, 1.5), line("#a89e9e", 16, 10, 22.5, 12, 1.5);
+      drawVoidSign({ line }, "#cfc6c6", 16, 6.3);
+      box("#2c2a2b", 10, 17, 12, 1);
+      for (const x of [13, 18]) box("#a89e9e", x, 18, 1, 7), box("#cfc6c6", x - 0.5, 24, 2, 2);
+    },
+  },
   mystic: {
     // The blue ones. panel: the bright cloth down the skirt. wings: what stands up off the shoulders.
     robes: { torso: "Mystic", main: "#5d79b4", trim: "#e4e7ee", panel: "#1f6cf0", wings: "#e4e7ee", leg: "#5d79b4", legs: "Robe", arms: "Long sleeves", cuff: "#1f6cf0" },
@@ -744,6 +785,18 @@ const GEAR = {
       poly("#b3241a", [11, 18], [20, 18], [19, 22], [12, 22]);
       box("#e0564a", 13, 19, 3, 1);
       box("#8b8da3", 13, 24, 1, 4);
+    },
+  },
+  voidgloves: {
+    gloves: { main: "#1d1b47", cuff: "#121130" },
+    picture({ poly, line }) {
+      // Two mittens, one each way
+      for (const [x, y, way] of [[1, 2, 1], [31, 12, -1]]) {
+        const at = (...points) => points.map(([a, b]) => [x + way * a, y + b]);
+        poly(way > 0 ? "#24225a" : "#1d1b47", ...at([2, 2], [7, 0], [11, 3], [12, 7], [16, 5], [17, 8], [13, 12], [13, 18], [5, 18], [3, 11]));
+        poly("#121130", ...at([10, 9], [13, 12], [13, 18], [9, 18]));
+        line("#3a3884", ...at([4, 4])[0], ...at([5, 10])[0]);
+      }
     },
   },
   barrowsgloves: {
@@ -799,6 +852,18 @@ const GEAR = {
       );
     },
   },
+  elderhood: {
+    // Nobody can see who is under it. Worn, it is drawn by drawOtherHat in characters.js, and so is its picture.
+    hat: "elder",
+    main: "#a02014",
+    trim: "#3d2509",
+    full: true,
+    picture: (tools) => wornPicture(tools, "elderhood", 6.5),
+  },
+  // The three void helms, all drawn as the hood above is
+  voidmelee: { hat: "voidmelee", main: "#2c2a2b", trim: "#a89e9e", picture: (tools) => wornPicture(tools, "voidmelee", 8) },
+  voidranger: { hat: "voidranger", main: "#a89e9e", trim: "#2c2a2b", picture: (tools) => wornPicture(tools, "voidranger", 8) },
+  voidmage: { hat: "voidmage", main: "#2c2a2b", trim: "#a89e9e", picture: (tools) => wornPicture(tools, "voidmage", 9.5) },
   neitiznot: {
     // Worn, it is drawn by drawHat in characters.js.
     hat: "neitiznot",
@@ -839,6 +904,21 @@ const GEAR = {
     },
   },
 };
+
+// A picture of a hat just as it looks when worn, that far down
+function wornPicture({ box, oval, round, poly, line }, key, down) {
+  drawOtherHat(
+    {
+      box: (color, x, y, w, h = w) => box(color, x, y + down, w, h),
+      oval: (color, x, y, ...rest) => oval(color, x, y + down, ...rest),
+      round: (color, x, y, ...rest) => round(color, x, y + down, ...rest),
+      poly: (color, ...points) => poly(color, ...points.map(([x, y]) => [x, y + down])),
+      line: (color, a, b, x, y, thick) => line(color, a, b + down, x, y + down, thick),
+    },
+    { hat: GEAR[key].hat, hatMain: GEAR[key].main, hatTrim: GEAR[key].trim },
+    "down",
+  );
+}
 
 // A weapon in a hand at x, y. way: 1 with outwards to the right, -1 to the left.
 function drawWeapon({ poly, line }, key, x, y, way, lean = GEAR[key].lean, size = GEAR[key].size ?? 1, pull = 0, thin = 1, long = 1) {

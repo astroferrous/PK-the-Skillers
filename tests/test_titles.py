@@ -275,6 +275,28 @@ def test_the_bows_take_a_kill_at_night_and_one_who_runs_away(weather, runs, behi
     assert progress.may_wield(pker.skills, "weapon", "shortbow") == (runs and behind)
 
 
+def test_more_wins_in_the_wilderness_earn_the_elder_chaos_hood_and_robes():
+    counts = progress.none()
+    for n in range(1, 6):
+        progress.achieve(counts, "wildyWins")
+        assert progress.may_wield(counts, "body", "blackdhide")
+        assert progress.may_wield(counts, "hat", "elderhood") == (n >= 3)
+        assert progress.may_wield(counts, "body", "elderrobes") == (n >= 5)
+
+
+def test_arena_wins_earn_void_and_tasks_earn_its_helms():
+    counts = progress.none()
+    won = [progress.achieve(counts, "arenaWins") for _ in range(3)]
+    assert won == [["Void knight gloves"], [], ["Void knight robes"]]
+    assert progress.may_wield(counts, "gloves", "voidgloves") and progress.may_wield(counts, "body", "voidrobes")
+    for skill, helm, name in (("attack", "voidmelee", "Void melee helm"), ("ranged", "voidranger", "Void ranger helm"), ("magic", "voidmage", "Void mage helm")):
+        for n in range(1, 11):
+            assert not progress.may_wield(counts, "hat", helm)
+            progress.add(counts, skill)
+            assert (name in progress.won_by_task(counts, skill)) == (n == 10)
+        assert progress.may_wield(counts, "hat", helm)
+
+
 def test_freezing_ten_skillers_earns_mystic_robes(monkeypatch):
     lobby, (pker, a, *_) = started(6)
     lobby.settings["freezeTime"] = 9
