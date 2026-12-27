@@ -1,7 +1,7 @@
 """The bosses. One turns up once a game, for everyone to fight together.
 
 The King Black Dragon never kills anyone. TzTok-Jad does, if he hits someone
-three times without the right prayer on. Everyone is told at once, so that it is
+twice without the right prayer on. Everyone is told at once, so that it is
 never taken for a PKer's doing. PKers can hit a boss as hard as anyone, and get
 hit like anyone, or they would be easy to pick out in the crowd around it.
 """
@@ -23,7 +23,7 @@ NAMES = {"kbd": "The King Black Dragon", "jad": "TzTok-Jad"}
 STYLES = ("magic", "ranged")  # Jad's attacks, and the prayers against them
 WIND_UP = 4  # Ticks from him starting an attack to it landing
 JAD_REST = 4  # Ticks between two of them
-DEADLY = 3  # Hits off prayer that kill
+DEADLY = 2  # Hits off prayer that kill
 BREATHS = ["fire", "ice", "shock"]
 FROZEN = 5  # Ticks its icy breath holds you for
 SHOCKED = 8  # Ticks until you can hit it again

@@ -1614,8 +1614,8 @@ function showBossBar({ phase, boss, you }) {
   $("boss-note").textContent =
     boss.ending === "slain" ? "Slain! The task bar leaps ahead."
     : boss.ending ? "He got away."
-    : jad && you.fighting ? "Fire in his mouth: pray Magic. Up on his hind legs: pray Missiles. Hits taken: " + you.jadHits + " of 3."
-    : jad && boss.seconds > 52 ? "He has landed near the " + boss.place + "! Kill him together and the task bar leaps ahead, but 3 hits without the right prayer kill you."
+    : jad && you.fighting ? "Fire in his mouth: pray Magic. Up on his hind legs: pray Missiles. Hits taken: " + you.jadHits + " of 2."
+    : jad && boss.seconds > 52 ? "He has landed near the " + boss.place + "! Kill him together and the task bar leaps ahead, but 2 hits without the right prayer kill you."
     : boss.seconds > 52 ? "He has landed near the " + boss.place + "! Kill him together and the task bar leaps ahead."
     : "Near the " + boss.place + ". Leaves in " + boss.seconds + "s" + (you.fighting ? ". You're fighting!" : "");
 }

@@ -1586,15 +1586,17 @@ def test_the_bosses_take_turns():
     assert kinds[0] != kinds[1] and kinds[:2] == kinds[2:] and set(kinds) == set(boss.NAMES)
 
 
-def test_three_hits_off_prayer_kill_and_everyone_hears():
+def test_two_hits_off_prayer_kill_and_everyone_hears():
     lobby, (imp, a, b, c, *_) = with_jad(1, 2)
-    for hits in (1, 2):
-        jad_attacks(lobby, "magic", lambda: setattr(b, "prayer", "magic"))
-        assert a.alive and a.jad_hits == hits and b.jad_hits == 0
-        assert {x["id"]: x["blocked"] for x in lobby.state_for(a)["boss"]["attack"]["on"]} == {a.id: False, b.id: True}
+    for _ in range(2):  # Blocking never adds up.
+        jad_attacks(lobby, "ranged", lambda: [setattr(p, "prayer", "ranged") for p in (a, b)])
+    a.prayer = None
+    jad_attacks(lobby, "magic", lambda: setattr(b, "prayer", "magic"))
+    assert a.alive and a.jad_hits == 1 and b.jad_hits == 0
+    assert {x["id"]: x["blocked"] for x in lobby.state_for(a)["boss"]["attack"]["on"]} == {a.id: False, b.id: True}
     a.inbox.clear()
     jad_attacks(lobby, "ranged", lambda: lobby.pray(a, "ranged"))
-    assert a.jad_hits == 2 and b.jad_hits == 1  # The wrong prayer is no better than none.
+    assert a.jad_hits == 1 and b.jad_hits == 1  # The wrong prayer is no better than none.
     jad_attacks(lobby, "magic")
     assert not a.alive and a.known_dead and b.alive
     assert any(line["text"] == f"{a.name} was killed by TzTok-Jad!" for line in c.inbox)
@@ -1659,14 +1661,14 @@ def test_prayers_are_only_for_jad():
 
 def test_jad_hits_pkers_too_and_that_can_end_the_game():
     lobby, (imp, *_) = with_jad(0)
-    imp.jad_hits = 2
+    imp.jad_hits = 1
     jad_attacks(lobby, "magic")
     assert not imp.alive and lobby.phase == "over" and lobby.winner == "adventurers"
 
 
 def test_a_meeting_calls_off_jads_attack():
     lobby, (_, a, b, *_) = with_jad(1)
-    a.jad_hits = 2
+    a.jad_hits = 1
     lobby.boss.rest = 1
     lobby.tick()
     assert lobby.boss.attack

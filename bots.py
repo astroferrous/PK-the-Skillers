@@ -9,6 +9,7 @@ import random
 import re
 from collections import Counter, defaultdict
 
+from boss import DEADLY
 from tasks import ACTIVITIES, TASKS
 
 NAMES = ["Hans", "Aubury", "Zaff", "Oziach", "Duradel", "Nieve", "WOM", "Romeo", "Konar"]  # In the order of BOTS in characters.js
@@ -242,7 +243,7 @@ class Bot:
             self.dodged = it.attack
             if me.prayer != it.attack["kind"] and random.random() < 0.8:
                 lobby.pray(me, it.attack["kind"])
-            if me.jad_hits == 2 and random.random() < 0.6:
+            if me.jad_hits == DEADLY - 1 and random.random() < 0.6:
                 self.joining = me.fighting = False  # Too close for comfort
         if not self.joining or me.task:
             return False  # They finish what they are doing first.
