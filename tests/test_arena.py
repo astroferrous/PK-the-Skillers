@@ -168,7 +168,7 @@ def test_only_bows_and_staves_reach_farther_against_group_content():
     a = lobby.join("A")
     lobby.practise(a, "kbd")
     x, y = lobby.boss.tile
-    for item, far in ((None, 2), ("whip", 2), ("staff", 3), ("trident", 3), ("twistedbow", 3), ("bowfa", 3), ("blowpipe", 3)):
+    for item, far in ((None, 2), ("whip", 2), ("staff", 3), ("trident", 3), ("twistedbow", 3), ("bowfa", 3), ("blowpipe", 3), ("zaryte", 3), ("maul", 2)):
         a.gear = {**a.gear, "weapon": item}
         assert lobby.boss_reach(a) == far
         for apart in (far, far + 1):
@@ -449,3 +449,96 @@ def test_group_content_stays_for_its_last_blow():
     assert lobby.boss is None and lobby.state_for(a)["boss"]["kind"] == "kbd"
     lobby.tick_count += game.LAST_LOOK
     assert lobby.state_for(a)["boss"] is None
+
+
+def test_the_mauls_special_attack_does_not_wait_its_turn():
+    lobby, (a, b) = lobby_of(2)
+    face(a, b)
+    lobby.arena.swap(a, "maul")
+    lobby.arena.attack(a, b.id)
+    lobby.tick()
+    assert a.swing_wait == 7 and len(lobby.specs) == 1
+    lobby.tick()
+    lobby.arena.ready_special(a, True)
+    lobby.tick()
+    assert [s.special for s in lobby.specs if s.by == a.id][-1]
+    assert a.swing_wait == 5  # Their usual attack comes when it would have.
+    was = fighter(lobby, a).special
+    lobby.tick()
+    assert fighter(lobby, a).special > was  # Only once
+    # Not with a mouthful of shark
+    fighter(lobby, a).special, fighter(lobby, a).health = 100, 100
+    lobby.arena.eat(a)
+    lobby.arena.ready_special(a, True)
+    lobby.tick()
+    assert fighter(lobby, a).armed
+
+
+def test_the_warhammers_special_attack_weakens_whoever_it_hits(monkeypatch):
+    lobby, (a, b) = lobby_of(2)
+    me, other = fighter(lobby, a), fighter(lobby, b)
+    lobby.arena.swap(a, "warhammer")
+    monkeypatch.setattr(lobby, "special_hits", lambda weapon: [0])
+    me.armed = True
+    lobby.arena.strike(a, me, b)
+    assert not other.weak  # It missed.
+    monkeypatch.setattr(lobby, "special_hits", lambda weapon: [40])
+    me.special, me.armed = 100, True
+    assert lobby.arena.strike(a, me, b) == 40
+    assert other.weak == arena.WEAK_LENGTH and lobby.state_for(b)["arena"]["weak"] == [b.id]
+    me.special, me.armed = 100, True
+    assert lobby.arena.strike(a, me, b) == 52
+    a.x, a.y = 20, 11
+    for p in (a, b):
+        lobby.arena.stop(p)
+    other.target = None
+    for _ in range(arena.WEAK_LENGTH):
+        lobby.tick()
+    assert not other.weak and lobby.state_for(a)["arena"]["weak"] == []
+
+
+def test_the_bulwark_halves_hits_but_takes_a_moment_to_put_up_or_away(monkeypatch):
+    lobby, (a, b) = lobby_of(2)
+    monkeypatch.setattr(lobby, "special_hits", lambda weapon: [105])
+    lobby.arena.swap(a, "voidwaker")
+    lobby.arena.swap(b, "dinhs")
+    assert b.swing_wait == arena.BRACE and b.gear["shield"] is None
+    me = fighter(lobby, a)
+    me.armed = True
+    assert lobby.arena.strike(a, me, b) == round(105 / 2)
+    assert lobby.specs[-1].best == [True]  # Still their best, though it did less
+    b.swing_wait = 0
+    lobby.arena.swap(b, "dinhs")
+    assert not b.swing_wait  # Already in their hands
+    lobby.arena.swap(b, "whip")
+    assert b.swing_wait == arena.BRACE
+
+
+def test_the_bulwarks_special_attack_hits_every_foe_around():
+    lobby, (a, b, c, d) = lobby_of(4)
+    mine = [p for p in (a, b, c, d) if p.team == a.team and p is not a]
+    foes = [p for p in (a, b, c, d) if p.team != a.team]
+    face(a, foes[0])
+    foes[1].x, foes[1].y = a.x, a.y
+    mine[0].x, mine[0].y = a.x, a.y
+    lobby.arena.swap(a, "dinhs")
+    a.swing_wait = 0
+    me = fighter(lobby, a)
+    me.armed = True
+    lobby.arena.attack(a, foes[0].id)
+    lobby.tick()
+    mine_hits = [s for s in lobby.specs if s.by == a.id]
+    assert {s.target for s in mine_hits} == {p.id for p in foes} and len({s.id for s in mine_hits}) == 2
+    assert me.special <= 51.2 and not me.bashed
+    for s in mine_hits:
+        assert 200 - fighter(lobby, lobby.players[s.target]).health >= sum(s.hits)
+
+
+def test_two_kills_in_one_game_earn_the_maul_and_five_games_survived_the_bulwark():
+    skills = game.progress.none()
+    for stat, item, needed in (("doubles", "maul", 1), ("survived", "dinhs", 5), ("warhammer", "warhammer", 1), ("zaryte", "zaryte", 1)):
+        for i in range(needed):
+            assert not game.progress.may_wield(skills, "weapon", item)
+            game.progress.achieve(skills, stat)
+        assert game.progress.may_wield(skills, "weapon", item)
+    assert boss.DROPS["kbd"] == ("warhammer",) and boss.DROPS["jad"] == ("zaryte",)

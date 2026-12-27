@@ -506,8 +506,8 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     } else if (s.weapon && i === right) {
       const { lean, leanSide = lean, ahead = 0 } = GEAR[s.weapon];
       const tilt = pose.lean ?? (side ? leanSide : lean);
-      drawWeapon(tools, s.weapon, x + (side && !gripped ? ahead + (i ? 2 : 0) : 0), tip, side || i ? 1 : -1, tilt, undefined, pose.pull);
-      if (!back) fingers(x, tip); // Round it
+      drawWeapon(tools, s.weapon, x + (side && !gripped ? (GEAR[s.weapon].slab && still && pose.reach ? 0 : ahead) + (i ? 2 : 0) : 0), tip, side || i ? 1 : -1, tilt, undefined, pose.pull, GEAR[s.weapon].slab && side ? 0.45 : 1);
+      if (!back && !GEAR[s.weapon].slab) fingers(x, tip); // Round it
       if (gripped && !back) fingers(...gripArm(1 - i)[2]);
     }
     if (s.shield && i !== right && GEAR[s.shield].lean) {
@@ -517,7 +517,7 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   };
   // Whether an arm or leg is on the far side of the body
   const behind = (forward, i) => (side ? i === 1 : (front ? forward : -forward) < -0.01);
-  const armBehind = (i) => (gripped && !side ? back : behind(still ? 0 : -feet[i].forward, i));
+  const armBehind = (i) => (gripped && !side ? back : back && i === right && s.weapon && GEAR[s.weapon].slab ? true : behind(still ? 0 : -feet[i].forward, i));
 
   // ----- Skill cape: behind you, so it goes on first or last -----
   const cape = typeof s.cape === "object" ? s.cape : CAPES[s.cape]; // The bots have plain ones.

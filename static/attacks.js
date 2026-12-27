@@ -2,12 +2,13 @@
 // The usual attack of each weapon whose own move in emotes.js is a special one,
 // or that has none there: how they stand for it, and what is drawn around it.
 
-const BASICS = { dds: "stab", claws: "rake", voidwaker: "hack", godsword: "heave", whip: "flick", scimitar: "slice", greataxe: "cleave", pickaxe: "peck", staff: "cast" };
-const BASIC_HITS = { stab: [0.3], rake: [0.32], hack: [0.34], heave: [0.42], flick: [0.4], slice: [0.3], cleave: [0.46], peck: [0.36], cast: [0.62] };
+const BASICS = { dds: "stab", claws: "rake", voidwaker: "hack", godsword: "heave", whip: "flick", scimitar: "slice", greataxe: "cleave", pickaxe: "peck", staff: "cast", maul: "pound", warhammer: "clobber", zaryte: "bolt", dinhs: "shove" };
+const BASIC_HITS = { stab: [0.3], rake: [0.32], hack: [0.34], heave: [0.42], flick: [0.4], slice: [0.3], cleave: [0.46], peck: [0.36], cast: [0.62], pound: [0.46], clobber: [0.38], bolt: [0.54], shove: [0.34] };
 const MOVES = { ...SPEC_HITS, ...BASIC_HITS };
 // When each starts and finishes its swing, out of 1
-const SWINGS = { stab: [0.2, 0.3], rake: [0.18, 0.32], hack: [0.2, 0.36], heave: [0.26, 0.44], slice: [0.18, 0.34], cleave: [0.32, 0.48], peck: [0.24, 0.38], cast: [0.3, 0.36] };
+const SWINGS = { stab: [0.2, 0.3], rake: [0.18, 0.32], hack: [0.2, 0.36], heave: [0.26, 0.44], slice: [0.18, 0.34], cleave: [0.32, 0.48], peck: [0.24, 0.38], cast: [0.3, 0.36], pound: [0.32, 0.47], clobber: [0.22, 0.39], shove: [0.2, 0.34], maul: [0.14, 0.27], warhammer: [0.38, 0.52], dinhs: [0.32, 0.46] };
 SHOT.cast = 0.36;
+SHOT.bolt = 0.36;
 
 const swungBy = (kind, t) => {
   const [from, to] = SWINGS[kind];
@@ -31,6 +32,14 @@ function swingPose(kind, t, dir, { up, front, side, lean, other, bob = 2, lift =
   return pose;
 }
 // Facing away, it comes up and over instead, so as to end on whoever is ahead.
+// Both hands behind the bulwark, moved that far across, down and ahead of where it is carried
+function bulwark(dir, across, down, ahead, lift, bob) {
+  const pose = withRight(dir, [3, 25, 8 + across, 29 + down], [[4, 4], [8 + ahead, 8 + (dir === "up" || dir === "down" ? 0 : down)]], { lean: { up: 5, down: 5 }[dir] ?? 4, lift, bob });
+  const i = dir === "up" || dir === "left" ? 0 : 1;
+  pose.arms[i] = [3, 25, 17 - across, 29 + down];
+  pose.reach[i] = [[4, 5], [6 + ahead, 9 + (dir === "up" || dir === "down" ? 0 : down)]];
+  return pose;
+}
 const OVERHEAD = { up: [[-0.5, 21, -1, 26], [2, 14, 6, 7]], front: [[1, 13, 5, 5], [3, 25, 13, 29]], side: [[[-2, -6], [2, -12]], [[6, 3], [12, 6]]] };
 Object.assign(POSES, {
   stab: (t, dir) => swingPose("stab", t, dir, { up: [[1, 23, 4, 23], [2, 14, 7, 8]], front: [[0.5, 22, 2, 18], [3, 25, 12, 30]], side: [[[-4, 5], [-1, 5]], [[7, 1], [14, 1]]], lean: { up: [0, 0], down: [180, 180], side: [88, 88] } }),
@@ -48,11 +57,40 @@ Object.assign(POSES, {
   peck: (t, dir) => swingPose("peck", t, dir, { ...OVERHEAD, lean: { up: [100, 0], down: [-10, 178], side: [-40, 98] } }),
   cast: (t, dir) => swingPose("cast", t, dir, { up: [[2, 20, 5, 15], [2, 14, 6, 8]], front: [[2, 21, 5, 17], [3, 24, 10, 28]], side: [[[2, 2], [5, -4]], [[7, 0], [13, 0]]], lean: { up: [4, 10], down: [4, 165], side: [4, 70] }, lift: 2 }),
   flick: (t, dir) => POSES.whip(t, dir),
+  bolt: (t, dir) => POSES.zaryte(t + SHOT.zaryte - SHOT.bolt, dir),
+  pound: (t, dir) => swingPose("pound", t, dir, { ...OVERHEAD, lean: { up: [120, 0], down: [-25, 190], side: [-50, 112] }, other: true, lift: 3, bob: 4 }),
+  clobber: (t, dir) => swingPose("clobber", t, dir, { ...OVERHEAD, lean: { up: [110, 0], down: [-18, 188], side: [-45, 104] }, bob: 3 }),
+  // The maul's special attack: up and down before anyone can blink, with both feet off the ground
+  maul: (t, dir) => swingPose("maul", t, dir, { ...OVERHEAD, lean: { up: [150, -4], down: [-60, 196], side: [-85, 118] }, other: true, lift: 9, bob: 5 }),
+  // The warhammer's: whirled right round overhead first, then brought down
+  warhammer(t, dir) {
+    if (t < 0.05 || t > 0.76) return withRight(dir, [2, 25, 5, 30], [[2, 6], [5, 11]], {});
+    const whirl = Math.max(0, Math.min(1, (t - 0.06) / 0.32));
+    if (whirl < 1) {
+      const sway = Math.sin(whirl * 2 * Math.PI);
+      return withRight(dir, [1, 12, 5 + 2 * sway, 4], [[1 + sway, -6], [2 + 3 * sway, -13]], { lean: (dir === "up" ? 110 : -45) + (dir === "up" ? -360 : 360) * whirl, lift: Math.round(4 * whirl) });
+    }
+    return swingPose("warhammer", t, dir, { ...OVERHEAD, lean: { up: [110, -2], down: [-45, 192], side: [-45, 112] }, bob: 5, lift: 4 });
+  },
+  shove(t, dir) {
+    const out = swungBy("shove", t) * (1 - Math.max(0, Math.min(1, (t - 0.5) / 0.14)));
+    return bulwark(dir, 1.5 * out, dir === "up" ? -4 * out : 5 * out, 10 * out, 0, out > 0.5 ? 1 : 0);
+  },
+  // Dinh's: heaved up, then slammed into the ground so that it shakes everyone near
+  dinhs(t, dir) {
+    const up = Math.max(0, Math.min(1, (t - 0.06) / 0.2)) * (1 - swungBy("dinhs", t));
+    const down = swungBy("dinhs", t) * (1 - Math.max(0, Math.min(1, (t - 0.66) / 0.12)));
+    return bulwark(dir, 0, -13 * up + 4 * down, 3 * down, up > 0.6 ? 5 : 0, down > 0.6 ? 4 : 0);
+  },
 });
 
 // What the blade leaves in the air: how wide, how thick, its colours, and
 // whether it comes down from overhead or goes across
 const TRAILS = {
+  pound: { out: 40, thick: 13, colors: ["#4a4a46", "#a9a9a3", "#f0f0ea"] },
+  clobber: { out: 36, thick: 11, colors: ["#6e0f08", "#d1301c", "#ffd9cc"] },
+  maul: { out: 44, thick: 18, colors: ["#3c3c39", "#c6c6c0", "#ffffff"] },
+  warhammer: { out: 40, thick: 15, colors: ["#7d1209", "#ff5a36", "#ffe9b0"] },
   hack: { out: 37, thick: 8, colors: ["#5c1784", "#c04dff", "#ffe6ff"] },
   slice: { out: 36, thick: 7, colors: ["#6a6a76", "#d8dce6", "#ffffff"], across: true },
   heave: { out: 43, thick: 11, colors: ["#7a5a1c", "#e6c65a", "#fff8d8"] },
@@ -61,6 +99,10 @@ const TRAILS = {
 };
 function drawBasic(c, kind, seconds, x, y, size, dir) {
   if (kind === "rake") drawRake(c, seconds, x, y, size, dir);
+  if (kind === "maul") drawQuake(c, seconds, x, y, size, dir);
+  if (kind === "warhammer") drawShatter(c, seconds, x, y, size, dir);
+  if (kind === "dinhs") drawBash(c, seconds, x, y, size);
+  if (kind === "shove") drawShove(c, seconds, x, y, size, dir);
   if (kind === "stab") drawStab(c, seconds, x, y, size, dir);
   if (!TRAILS[kind]) return;
   const { poly, box } = pen(c);
@@ -95,13 +137,13 @@ function drawBasic(c, kind, seconds, x, y, size, dir) {
   });
   // Dust off the ground for the axe, and sparks off the pickaxe
   const since = (t - SWINGS[kind][1]) / 0.24;
-  if ((kind === "cleave" || kind === "peck") && since >= 0 && since < 1) {
+  if (["cleave", "peck", "pound", "clobber"].includes(kind) && since >= 0 && since < 1) {
     const [dx, dy] = { left: [-34, 38], right: [34, 38], up: [6, -12], down: [-4, 52] }[dir] ?? [-4, 52];
     c.globalAlpha = see * (1 - since);
     for (let i = 0; i < 12; i++) {
       const off = (i - 5.5) * (1.5 + since * 3);
       const high = Math.sin(Math.min(1, since * 1.2) * Math.PI) * (5 + (i % 4) * 4);
-      box((kind === "cleave" ? ["#8a7a5c", "#c9b48a", "#5f5240"] : ["#ffd23f", "#fff6c0", "#ff9a2e"])[i % 3], x + (16 + dx + off) * size, y + (dy - high) * size, (kind === "cleave" ? 3 : 2) * size, (kind === "cleave" ? 3 : 2) * size);
+      box((kind !== "peck" ? ["#8a7a5c", "#c9b48a", "#5f5240"] : ["#ffd23f", "#fff6c0", "#ff9a2e"])[i % 3], x + (16 + dx + off) * size, y + (dy - high) * size, (kind !== "peck" ? 3 : 2) * size, (kind !== "peck" ? 3 : 2) * size);
     }
   }
   c.globalAlpha = see;
@@ -177,6 +219,185 @@ function drawIceBolt(c, seconds, x, y, tx, ty, size, dir) {
         poly(colors[i % 3], [a, b - 4 * size], [a + 2 * size, b], [a, b + 3 * size], [a - 2 * size, b]);
       }
     }
+  }
+  c.globalAlpha = see;
+}
+
+// Where a blow lands, in the picture's own pixels, by the way they face
+const STRUCK = { left: [-16, 30], right: [48, 30], up: [16, -2], down: [16, 62] };
+// The maul: the ground cracks open under them, and stones fly
+function drawQuake(c, seconds, x, y, size, dir) {
+  const { line, box, oval } = pen(c);
+  const age = (seconds / SPEC_SECONDS - SPEC_HITS.maul[0]) / 0.5;
+  if (age < 0 || age >= 1) return;
+  const [a, b] = STRUCK[dir] ?? STRUCK.down;
+  const low = dir === "left" || dir === "right" ? 15 : dir === "up" ? -6 : 0;
+  const at = (dx, dy) => [x + (a + dx) * size, y + (b + low + dy) * size];
+  const see = c.globalAlpha;
+  const random = numbers(7);
+  const grown = Math.min(1, age * 5);
+  c.globalAlpha = see * (1 - age) ** 0.7;
+  for (let i = 0; i < 9; i++) {
+    // Each crack in three jagged parts
+    const turn = (i / 9) * 2 * Math.PI + 0.3;
+    let from = [0, 0];
+    for (let k = 1; k < 4; k++) {
+      const far = k * 7 * grown;
+      const off = turn + (random(100) / 100 - 0.5) * 0.7;
+      const to = [Math.cos(off) * far, Math.sin(off) * far * 0.45];
+      line("#1c1712", ...at(...from), ...at(...to), (4 - k) * size);
+      from = to;
+    }
+  }
+  if (age < 0.25) {
+    c.globalAlpha = see * (1 - age * 4);
+    const r = 8 + age * 70;
+    const [px, py] = at(0, 0);
+    oval("#fff6dc", px - r * size, py - r * 0.45 * size, 2 * r * size, 0.9 * r * size);
+  }
+  c.globalAlpha = see * (1 - age);
+  for (let i = 0; i < 18; i++) {
+    const out = Math.cos(i * 2.4) * (6 + age * 34);
+    const up = Math.sin(Math.min(1, age * 1.3) * Math.PI) * (12 + (i % 5) * 8);
+    const big = 2 + (i % 3);
+    box("#2a2a28", ...at(out - 0.7, -up - 0.7), (big + 1.4) * size, (big + 1.4) * size);
+    box(["#a9a9a3", "#7a7a75", "#c9b48a"][i % 3], ...at(out, -up), big * size, big * size);
+  }
+  c.globalAlpha = see;
+}
+// The warhammer: sparks drawn to it as it whirls, then armour flying to pieces
+function drawShatter(c, seconds, x, y, size, dir) {
+  const { box, poly, line } = pen(c);
+  const t = seconds / SPEC_SECONDS;
+  const see = c.globalAlpha;
+  const hit = SPEC_HITS.warhammer[0];
+  if (t > 0.06 && t < 0.4) {
+    // A ring of fire round their head, following the whirl
+    const turned = (t - 0.06) / 0.32;
+    const way = dir === "up" || dir === "left" ? -1 : 1;
+    for (let k = 0; k < 16; k++) {
+      const turn = (-2.2 + turned * 6.28 - k * 0.12) * way;
+      c.globalAlpha = see * (1 - k / 16);
+      box(k % 2 ? "#ff5a36" : "#ffcf4a", x + (16 + Math.cos(turn) * 27) * size, y + (2 + Math.sin(turn) * 12) * size, (4 - k * 0.15) * size, (4 - k * 0.15) * size);
+    }
+  }
+  const age = (t - hit) / 0.42;
+  if (age >= 0 && age < 1) {
+    const [a, b] = STRUCK[dir] ?? STRUCK.down;
+    const at = (dx, dy) => [x + (a + dx) * size, y + (b - 4 + dy) * size];
+    if (age < 0.4) {
+      c.globalAlpha = see * (1 - age / 0.4);
+      for (let i = 0; i < 10; i++) {
+        const turn = (i * Math.PI) / 5;
+        line(i % 2 ? "#ffcf4a" : "#ff5a36", ...at(Math.cos(turn) * (5 + age * 30), Math.sin(turn) * (5 + age * 30)), ...at(Math.cos(turn) * (13 + age * 50), Math.sin(turn) * (13 + age * 50)), 2.4 * size);
+      }
+    }
+    c.globalAlpha = see * (1 - age ** 2);
+    for (let i = 0; i < 11; i++) {
+      // Plates, tumbling as they fall
+      const turn = i * 2.4 + age * 7;
+      const [px, py] = at(Math.cos(i * 2.4) * (4 + age * 27), Math.sin(i * 1.7) * 9 - Math.sin(Math.min(1, age * 1.2) * Math.PI) * 14 + age * age * 20);
+      const corner = (d, r) => [px + Math.cos(turn + d) * r * size, py + Math.sin(turn + d) * r * size];
+      poly("#2c2c33", corner(0, 5.4), corner(1.9, 4.4), corner(3.4, 5), corner(4.9, 3.6));
+      poly(["#c9c9d6", "#8f8fa2", "#e0b84a"][i % 3], corner(0, 4), corner(1.9, 3.2), corner(3.4, 3.7), corner(4.9, 2.5));
+    }
+  }
+  c.globalAlpha = see;
+}
+// Dinh's: its eye lights up, then a wave goes out along the ground all round
+function drawBash(c, seconds, x, y, size) {
+  const { box, line } = pen(c);
+  const t = seconds / SPEC_SECONDS;
+  const see = c.globalAlpha;
+  if (t > 0.1 && t < 0.4) {
+    c.globalAlpha = see * Math.min(1, (t - 0.1) / 0.15);
+    for (let i = 0; i < 10; i++) {
+      const left = 1 - (((t - 0.1) * 5 + i / 10) % 1);
+      box(i % 2 ? "#b8dc5c" : "#e6ffb0", x + (16 + Math.cos(i * 2.4) * left * 24) * size, y + (12 + Math.sin(i * 2.4) * left * 22) * size, 2 * size, 2 * size);
+    }
+  }
+  const age = (t - SPEC_HITS.dinhs[0]) / 0.46;
+  if (age >= 0 && age < 1) {
+    for (const [late, color, wide] of [[0, "#4d5c5d", 6], [0, "#b8dc5c", 3.4], [0.14, "#e6ffb0", 2]]) {
+      const out = (age - late) * 58;
+      if (out <= 4) continue;
+      c.globalAlpha = see * (1 - age) ** 0.8;
+      const at = (i) => [x + (16 + Math.cos((i * Math.PI) / 14) * out) * size, y + (45 + Math.sin((i * Math.PI) / 14) * out * 0.55) * size];
+      for (let i = 0; i < 28; i++) line(color, ...at(i), ...at(i + 1), wide * size);
+    }
+    c.globalAlpha = see * (1 - age);
+    for (let i = 0; i < 20; i++) {
+      const turn = (i / 20) * 2 * Math.PI;
+      const out = 10 + age * 40;
+      box(["#6f8285", "#8a7a5c", "#c9b48a"][i % 3], x + (16 + Math.cos(turn) * out) * size, y + (45 + Math.sin(turn) * out * 0.55 - Math.sin(age * Math.PI) * (6 + (i % 4) * 5)) * size, 3 * size, 3 * size);
+    }
+  }
+  c.globalAlpha = see;
+}
+// And just a push with it: a few short lines ahead of it
+function drawShove(c, seconds, x, y, size, dir) {
+  const { line } = pen(c);
+  const age = (seconds / SPEC_SECONDS - SWINGS.shove[1] + 0.04) / 0.22;
+  if (age < 0 || age >= 1) return;
+  const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir] ?? [0, 1];
+  const [ox, oy] = { left: [-12, 24], right: [44, 24], up: [16, -4], down: [16, 52] }[dir] ?? [16, 52];
+  const see = c.globalAlpha;
+  c.globalAlpha = see * (1 - age);
+  for (const off of [-11, -4, 4, 11]) {
+    const at = (along) => [x + (ox + dx * along - dy * off) * size, y + (oy + dy * along + dx * off) * size];
+    line("#d8e4e4", ...at(age * 9), ...at(4 + age * 15 - Math.abs(off) * 0.3), 2 * size);
+  }
+  c.globalAlpha = see;
+}
+// A crossbow bolt. The special one is wrapped in purple, and bursts in a cross.
+function drawBolt(c, seconds, x, y, tx, ty, size, dir, special) {
+  const { box, line, poly, oval } = pen(c);
+  const kind = special ? "zaryte" : "bolt";
+  const t = seconds / SPEC_SECONDS;
+  const { u, at, to, far: whole } = flying(kind, t, x, y, tx, ty, size, dir, 2);
+  const see = c.globalAlpha;
+  if (special && t > 0.08 && u < 0) {
+    const near = (t - 0.08) / (SHOT.zaryte - 0.08);
+    const [px, py] = at(0);
+    c.globalAlpha = see * near;
+    for (let i = 0; i < 14; i++) {
+      const left = 1 - ((near * 1.8 + i / 14) % 1);
+      box(["#d06be8", "#8a2fb0", "#ffffff"][i % 3], px + Math.cos(i * 2.4 + near * 5) * left * 22 * size, py + Math.sin(i * 2.4 + near * 5) * left * 22 * size, 2 * size, 2 * size);
+    }
+    const r = near * 4 * size;
+    oval("#d06be8", px - r, py - r, 2 * r, 2 * r);
+  } else if (u >= 0 && u < 1) {
+    const [px, py] = at(u);
+    const [qx, qy] = at(u - 0.02);
+    const far = Math.hypot(px - qx, py - qy) || 1;
+    const [dx, dy] = [((px - qx) / far) * size, ((py - qy) / far) * size];
+    if (special) {
+      // Two strands winding round it
+      for (let k = 1; k < 16 && k * 4 < u * whole + 8; k++) {
+        c.globalAlpha = see * (1 - k / 16);
+        for (const way of [-1, 1]) {
+          const off = Math.sin(k * 0.9 + t * 40) * 6 * way;
+          box(way > 0 ? "#d06be8" : "#7a26a0", px - dx * k * 4 - dy * off, py - dy * k * 4 + dx * off, 3 * size, 3 * size);
+        }
+      }
+      c.globalAlpha = see;
+      line("#8a2fb0", px - dx * 16, py - dy * 16, px, py, 6 * size);
+    }
+    line("#3a3440", px - dx * 13, py - dy * 13, px, py, 3 * size);
+    line("#b9b2c0", px - dx * 12, py - dy * 12, px, py, 1.2 * size);
+    poly(special ? "#ffe6ff" : "#d8d2e0", [px + dx * 7, py + dy * 7], [px - dy * 3, py + dx * 3], [px + dy * 3, py - dx * 3]);
+  } else if (u >= 1) {
+    const age = (t - MOVES[kind][0]) / (special ? 0.36 : 0.2);
+    c.globalAlpha = see * Math.max(0, 1 - age);
+    if (age < 1 && special) {
+      for (let i = 0; i < 8; i++) {
+        const turn = (i * Math.PI) / 4;
+        const out = (i % 2 ? 14 : 27) * Math.min(1, age * 3) * size;
+        poly(i % 2 ? "#8a2fb0" : "#d06be8", [to[0] + Math.cos(turn) * out, to[1] + Math.sin(turn) * out], [to[0] + Math.cos(turn + 1.57) * 4 * size, to[1] + Math.sin(turn + 1.57) * 4 * size], [to[0] - Math.cos(turn + 1.57) * 4 * size, to[1] - Math.sin(turn + 1.57) * 4 * size]);
+      }
+      const r = 6 * (1 - age) * size;
+      oval("#ffe6ff", to[0] - r, to[1] - r, 2 * r, 2 * r);
+    } else if (age < 1) for (let i = 0; i < 8; i++) box(i % 2 ? "#d8d2e0" : "#8d8498", to[0] + Math.cos(i * 0.785) * age * 13 * size, to[1] + Math.sin(i * 0.785) * age * 13 * size, 2 * size, 2 * size);
   }
   c.globalAlpha = see;
 }

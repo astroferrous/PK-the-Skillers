@@ -220,6 +220,17 @@ const POSES = {
       bob: cast ? 2 : 0,
     });
   },
+  // The Zaryte crossbow, levelled, and let go with a kick
+  zaryte(t, dir) {
+    const up = t > 0.06 && t < 0.84;
+    if (!up) return withRight(dir, [2, 25, 5, 30], [[2, 6], [5, 11]], {});
+    const kick = t >= SHOT.zaryte && t < SHOT.zaryte + 0.1 ? 2 : 0;
+    const pose = withRight(dir, dir === "up" ? [5, 13, 13, 9 + kick] : [4, 25, 13, 26 - kick], [[5, 2], [9 - kick, 0]], { lean: { up: -2, down: 182 }[dir] ?? 90 - kick * 3, bob: kick ? 1 : 0 });
+    const i = dir === "up" || dir === "left" ? 0 : 1;
+    pose.arms[i] = dir === "up" ? [4, 15, 17, 8 + kick] : [4, 26, 17, 30 - kick];
+    pose.reach[i] = [[5, 4], [14 - kick, 2]];
+    return pose;
+  },
   sneak: (t) => ({ dir: t < 0.5 ? "right" : "left", bob: 1 }),
   flip: (t) => ({ ...POSES.spin(t), lift: 12 * Math.sin(Math.PI * t) }),
   drink: (t) => ({ arms: [REST, [2, 23, 14, t < 0.7 ? 16 : 24]], head: [0, t < 0.7 ? -1 : 0], over: true }),
@@ -227,9 +238,9 @@ const POSES = {
 };
 const SPEC_SECONDS = 1.2; // For a special attack, as SPEC_LENGTH in game.py
 // When each hit of one lands, out of 1, by the weapon
-const SPEC_HITS = { claws: [0.12, 0.3, 0.58, 0.8], dds: [0.22, 0.54], voidwaker: [0.52], godsword: [0.46], scythe: [0.4, 0.44, 0.48], shadow: [0.76], twistedbow: [0.62], bowfa: [0.62], blowpipe: [0.5], trident: [0.66], whip: [0.46], scimitar: [0.44] };
+const SPEC_HITS = { maul: [0.27], warhammer: [0.52], zaryte: [0.6], dinhs: [0.46], claws: [0.12, 0.3, 0.58, 0.8], dds: [0.22, 0.54], voidwaker: [0.52], godsword: [0.46], scythe: [0.4, 0.44, 0.48], shadow: [0.76], twistedbow: [0.62], bowfa: [0.62], blowpipe: [0.5], trident: [0.66], whip: [0.46], scimitar: [0.44] };
 const JUST_ATTACKS = ["scythe", "shadow", "twistedbow", "bowfa", "blowpipe", "trident"]; // The ones without a special attack
-const SHOT = { shadow: 0.42, twistedbow: 0.42, bowfa: 0.42, blowpipe: 0.34, trident: 0.36 }; // When what they shoot sets off
+const SHOT = { zaryte: 0.4, shadow: 0.42, twistedbow: 0.42, bowfa: 0.42, blowpipe: 0.34, trident: 0.36 }; // When what they shoot sets off
 const LASH = [0.36, 0.66]; // When the whip is out straight
 // How far through its sweep the scimitar is
 function SEVER(t) {
@@ -540,7 +551,8 @@ function drawLash(c, seconds, x, y, tx, ty, size, dir, coil = true) {
 }
 // Where something shot from x, y towards tx, ty is. Both are like x and y above. up: how high its path curves.
 function flying(kind, t, x, y, tx, ty, size, dir, up) {
-  const starts = { shadow: { right: [46, 14], left: [-14, 14], up: [31, -14], down: [0, 50] }, twistedbow: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, bowfa: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, blowpipe: { right: [41, 16], left: [-9, 16], up: [15, -7], down: [16, 44] }, trident: { right: [50, 17], left: [-18, 17], up: [28, -16], down: [20, 52] }, cast: { right: [48, 10], left: [-16, 10], up: [28, -14], down: [14, 50] } };
+  const starts = { zaryte: { right: [44, 20], left: [-12, 20], up: [19, -8], down: [13, 46] }, shadow: { right: [46, 14], left: [-14, 14], up: [31, -14], down: [0, 50] }, twistedbow: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, bowfa: { right: [40, 20], left: [-8, 20], up: [16, 0], down: [16, 44] }, blowpipe: { right: [41, 16], left: [-9, 16], up: [15, -7], down: [16, 44] }, trident: { right: [50, 17], left: [-18, 17], up: [28, -16], down: [20, 52] }, cast: { right: [48, 10], left: [-16, 10], up: [28, -14], down: [14, 50] } };
+  starts.bolt = starts.zaryte;
   const [a, b] = starts[kind][dir] ?? starts[kind].down;
   const [from, to] = [[x + a * size, y + b * size], [tx + 16 * size, ty + 24 * size]];
   const u = (t - SHOT[kind]) / (MOVES[kind][0] - SHOT[kind]);

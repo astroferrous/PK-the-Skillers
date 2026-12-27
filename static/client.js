@@ -3167,7 +3167,7 @@ function draw(now) {
     if ((kind in SHOT || kind === "whip" || kind === "flick") && attacker && !still) {
       const from = position(attacker, now);
       const spots = [from.x, from.y, x, y].map((n, i) => (i % 2 ? sy(n * TILE - 10) : sx(n * TILE)));
-      if (!roofOver(Math.round(from.x), Math.round(from.y))) ({ shadow: drawSun, twistedbow: drawTwistedArrow, bowfa: drawCrystalArrow, blowpipe: drawDart, trident: drawSwampBolt, whip: drawLash, flick: drawLash, cast: drawIceBolt })[kind](c, age, ...spots, scale / FINE, attacker.dir, kind === "whip");
+      if (!roofOver(Math.round(from.x), Math.round(from.y))) ({ shadow: drawSun, twistedbow: drawTwistedArrow, bowfa: drawCrystalArrow, blowpipe: drawDart, trident: drawSwampBolt, whip: drawLash, flick: drawLash, cast: drawIceBolt, bolt: drawBolt, zaryte: drawBolt })[kind](c, age, ...spots, scale / FINE, attacker.dir, kind === "whip" || kind === "zaryte");
     }
     if (kind === "voidwaker" && !still) drawVoid(c, age, sx(x * TILE), sy(y * TILE - 10), scale / FINE);
     hits.forEach((hit, i) => {

@@ -67,12 +67,13 @@ function followArena({ arena, phase, specs, bodies }, before, now) {
 
 // Health over everyone, and the hits
 function drawArena(c, people, { sx, sy, unit, now }) {
-  const { health, full } = game.state.arena;
+  const { health, full, weak } = game.state.arena;
   for (const { x, y, player } of people) {
     if (!(player.id in health)) continue;
     // What has yet to land does not count yet.
     const coming = game.blows.filter((b) => b.target === player.id && b.at > now).reduce((sum, b) => sum + b.amount, 0);
     if (!health[player.id] && !coming && !(now - game.deaths.get(player.id) < 1000)) continue; // Long gone
+    if (weak.includes(player.id)) drawCracked(c, sx((x + 0.5) * TILE) + 19 * unit, sy(y * TILE - 12) - 3 * unit, unit);
     drawHealthBar(c, (100 * Math.min(full, health[player.id] + coming)) / full, sx((x + 0.5) * TILE), sy(y * TILE - 12), unit);
   }
   for (const { target, amount, best, at, i, of } of game.blows) {
@@ -83,6 +84,16 @@ function drawArena(c, people, { sx, sy, unit, now }) {
     const [a, b] = of === 1 ? [0, 0] : of === 2 ? [[-5, -3], [5, 3]][i] : of === 3 ? [[0, -6], [-7, 3], [7, 3]][i] : [[0, -7], [-7, 0], [7, 0], [0, 7]][i];
     drawHit(c, amount, sx(to.x * TILE + 8 + a), sy(to.y * TILE + 3 + b), unit * 0.75, age, best);
   }
+}
+
+// A broken shield, beside the health of anyone a warhammer has weakened
+function drawCracked(c, x, y, unit) {
+  const { poly, line } = pen(c);
+  const at = ([a, b]) => [x + a * unit, y + b * unit];
+  poly("#000", ...[[-1, -1], [12, -1], [12, 7], [5.5, 14], [-1, 7]].map(at));
+  poly("#c0392b", ...[[0.5, 0.5], [10.5, 0.5], [10.5, 6.5], [5.5, 12], [0.5, 6.5]].map(at));
+  poly("#ff8a70", ...[[0.5, 0.5], [5, 0.5], [3.5, 5], [0.5, 5]].map(at));
+  for (const [from, to] of [[[7, 0], [4.5, 4]], [[4.5, 4], [7, 6.5]], [[7, 6.5], [5, 12]]]) line("#000", ...at(from), ...at(to), 1.6 * unit);
 }
 
 // A ring in their team's colour, on the ground under someone

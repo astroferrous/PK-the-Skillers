@@ -23,7 +23,7 @@ function dress(outfit, gear) {
 // icon: where the hand goes in its 32 by 32 picture, which way it points there,
 // its size, and -1 to
 // mirror it. Or picture draws that. bothHands: how far down the grip the
-// other hand goes. pull: how far back a bow is drawn, up to 1. pair: one on each hand, pointing the way the arm does.
+// other hand goes. slab: held up in front like a wall, so thin from the side. pull: how far back a bow is drawn, up to 1. pair: one on each hand, pointing the way the arm does.
 const GEAR = {
   dds: {
     // Held upside down, with the blade down and behind
@@ -356,6 +356,106 @@ const GEAR = {
       shape("#c0501c", [16, -1.2], [18.5, -1.2], [18.5, 1.2], [16, 1.2]);
     },
   },
+  maul: {
+    lean: 18,
+    leanSide: 24,
+    bothHands: 7,
+    size: 0.86,
+    icon: [7, 25, 45, 0.68],
+    draw({ shape, line }) {
+      // A plain haft, and one great block of granite with the end poking out
+      line("#4d4730", [-15, 0], [24, 0], 3);
+      line("#7f7650", [-14, -0.7], [23, -0.7], 1);
+      shape("#5f5839", [-18, -2.4], [-14, -1.6], [-14, 1.6], [-18, 2.4]);
+      shape("#6b6340", [33, -2.2], [37, -2.8], [37, 2.2], [33, 2.2]);
+      shape("#5c5c58", [20, -11], [22, -13], [32, -13], [34, -11], [34, 11], [32, 13], [22, 13], [20, 11]);
+      shape("#8b8b86", [21.5, -9], [32.5, -9], [32.5, 9], [21.5, 9]);
+      shape("#a9a9a3", [27.5, -9], [32.5, -9], [32.5, 9], [27.5, 9]);
+      shape("#b9b9b3", [22, -12.5], [32, -12.5], [32.5, -9], [21.5, -9]);
+      shape("#6f6f6a", [21.5, 9], [32.5, 9], [32, 12.5], [22, 12.5]);
+      line("#777772", [24, -5], [26, -2], 1);
+      line("#c6c6c0", [30, 3], [31, 6], 1);
+    },
+  },
+  warhammer: {
+    lean: 28,
+    leanSide: 48,
+    size: 0.86,
+    icon: [9, 24, 45, 0.8],
+    draw({ shape, line }) {
+      // A steel haft in joints, with a knob at the end
+      line("#4c484f", [-7, 0], [19, 0], 3);
+      line("#85808a", [-6, -0.7], [18, -0.7], 1);
+      shape("#5d5862", [-11, -1.6], [-9, -2.8], [-7, -1.6], [-7, 1.6], [-9, 2.8], [-11, 1.6]);
+      for (const a of [3, 10]) shape("#77717c", [a, -2.3], [a + 2.4, -2.3], [a + 2.4, 2.3], [a, 2.3]);
+      // The head, cut like a gem, and narrow in the middle
+      shape("#6e0f08", [15, -12], [32, -12], [30, -4], [30, 4], [32, 12], [15, 12], [17, 4], [17, -4]);
+      shape("#a81a0e", [17, -11], [30.5, -11], [28.8, -3.5], [28.8, 3.5], [30.5, 11], [17, 11], [18.5, 3.5], [18.5, -3.5]);
+      for (const way of [-1, 1]) {
+        shape("#d1301c", [24, 3.5 * way], [28.8, 3.5 * way], [30.5, 11 * way], [25, 8 * way]);
+        shape("#e8543a", [25, 8 * way], [30.5, 11 * way], [23, 11 * way]);
+        shape("#7d1209", [18.5, 3.5 * way], [22, 6 * way], [17, 11 * way]);
+      }
+      shape("#c32715", [19, -3], [28.4, -3], [28.4, 1], [19, 1]);
+    },
+  },
+  zaryte: {
+    // Carried pointing at the ground
+    lean: 138,
+    leanSide: 116,
+    size: 0.64,
+    icon: [9, 24, 40, 0.86],
+    draw({ shape, line }) {
+      // The string, then a heavy stock
+      line("#b9b2c0", [9, -17], [6, 0], 1);
+      line("#b9b2c0", [9, 17], [6, 0], 1);
+      shape("#35303b", [-10, -3.4], [-4, -2.8], [2, -1.8], [20, -2.4], [20, 2.4], [2, 1.8], [-4, 2.8], [-10, 3.4]);
+      shape("#5f5868", [-9, -2.4], [-3, -1.8], [2, -1], [19, -1.4], [19, 0.4], [-9, 0.4]);
+      line("#d8d2e0", [6, 0], [22, 0], 1);
+      // Limbs that sweep back and hook out at the ends
+      for (const way of [-1, 1]) {
+        const at = ([a, w]) => [a, w * way];
+        shape("#35303b", ...[[17, 0], [23, 0], [23, 6], [20, 11], [14, 13], [12, 11], [9, 15], [10, 19], [14, 19], [9, 22], [6, 18], [6, 13], [9, 7], [13, 7], [15, 9], [18, 6]].map(at));
+        shape("#6d6577", ...[[19, 0], [22, 0], [22, 5.5], [19, 10], [15, 11.5], [18, 8], [19.5, 5]].map(at));
+        line("#8d8498", at([8, 13]), at([8, 18]), 1);
+        shape("#8a2fb0", ...[[21.5, 2], [28, 5], [22, 6]].map(at));
+        line("#d06be8", at([22.5, 3.2]), at([26, 4.6]), 1);
+      }
+    },
+  },
+  dinhs: {
+    slab: true,
+    lean: 5,
+    leanSide: 4,
+    ahead: 9,
+    size: 0.92,
+    picture(p) {
+      drawWeapon(p, "dinhs", 13.5, 17.5, 1, 14, 0.7);
+    },
+    draw({ shape, line, ring }) {
+      // A slab of dark stone as tall as they are, capped at both ends
+      const at = ([a, w]) => [a, w - 5];
+      const slab = (color, ...points) => shape(color, ...points.map(at));
+      slab("#1d2425", [-17, -10], [18, -10], [18, 10], [-17, 10]);
+      slab("#3b4749", [-16, -8.6], [17, -8.6], [17, 8.6], [-16, 8.6]);
+      slab("#4c5a5c", [-16, -8.6], [17, -8.6], [17, -5.5], [-16, -5.5]);
+      slab("#2c3637", [-16, 5.5], [17, 5.5], [17, 8.6], [-16, 8.6]);
+      for (const way of [-1, 1]) {
+        const cap = (color, ...points) => slab(color, ...points.map(([a, w]) => [0.5 + a * way, w]));
+        cap("#2a3436", [14, -10], [17, -13], [22, -12], [20, -5], [23.5, 0], [20, 5], [22, 12], [17, 13], [14, 10], [12, 0]);
+        cap("#6f8285", [15.5, -9.5], [17.5, -11.5], [20.6, -10.8], [18.6, -5], [21.6, 0], [18.6, 5], [20.6, 10.8], [17.5, 11.5], [15.5, 9.5], [13.6, 0]);
+        cap("#93a6a8", [18.6, -5], [21.6, 0], [18.6, 5], [16.8, 0]);
+        for (const w of [-6.5, 6.5]) cap("#8fa0a2", [9, w - 1.8], [12, w - 1.8], [12, w + 1.8], [9, w + 1.8]);
+      }
+      // The eye, in a ring of black
+      const round = (r) => Array.from({ length: 8 }, (_, i) => [0.5 + r * Math.cos(((i + 0.5) * Math.PI) / 4), r * Math.sin(((i + 0.5) * Math.PI) / 4)]);
+      slab("#141b1b", ...round(8.4));
+      slab("#4d5c5d", ...round(6));
+      slab("#7fa03c", [0.5, -5.6], [3.2, -1.5], [3.2, 1.5], [0.5, 5.6], [-2.2, 1.5], [-2.2, -1.5]);
+      slab("#b8dc5c", [0.5, -4], [2.4, -1], [2.4, 1], [0.5, 2]);
+      slab("#141b1b", [0.5, -1.8], [2.6, 0], [0.5, 1.8], [-1.6, 0]);
+    },
+  },
   antidragon: { shield: true, wide: 13, size: 1.4, icon: 1.55, draw({ block, scratch }) {
     block("#8b8b98", 0, 0, 13, 17);
     block("#e08a1c", 1, 1, 11, 15);
@@ -432,9 +532,12 @@ const GEAR = {
 };
 
 // A weapon in a hand at x, y. way: 1 with outwards to the right, -1 to the left.
-function drawWeapon({ poly, line }, key, x, y, way, lean = GEAR[key].lean, size = GEAR[key].size ?? 1, pull = 0) {
+function drawWeapon({ poly, line }, key, x, y, way, lean = GEAR[key].lean, size = GEAR[key].size ?? 1, pull = 0, thin = 1) {
   const turn = (lean * Math.PI) / 180;
-  const at = ([a, w]) => [x + way * size * (a * Math.sin(turn) + w * Math.cos(turn)), y + size * (w * Math.sin(turn) - a * Math.cos(turn))];
+  const at = ([a, wide]) => {
+    const w = wide * thin;
+    return [x + way * size * (a * Math.sin(turn) + w * Math.cos(turn)), y + size * (w * Math.sin(turn) - a * Math.cos(turn))];
+  };
   const stroke = (color, from, to, thick) => line(color, ...at(from), ...at(to), thick);
   GEAR[key].draw({
     shape: (color, ...points) => poly(color, ...points.map(at)),

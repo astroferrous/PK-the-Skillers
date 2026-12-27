@@ -1694,7 +1694,7 @@ def test_jads_attack_is_only_seen_from_near_him():
     assert lobby.state_for(far)["boss"]["attack"] is None
 
 
-@pytest.mark.parametrize("weapon, hits", [("claws", 4), ("dds", 2), ("voidwaker", 1), ("godsword", 1), ("scythe", 3), ("shadow", 1), ("twistedbow", 1), ("bowfa", 1), ("blowpipe", 1), ("trident", 1), ("whip", 1), ("scimitar", 1)])
+@pytest.mark.parametrize("weapon, hits", [("claws", 4), ("dds", 2), ("voidwaker", 1), ("godsword", 1), ("scythe", 3), ("shadow", 1), ("twistedbow", 1), ("bowfa", 1), ("blowpipe", 1), ("trident", 1), ("whip", 1), ("scimitar", 1), ("maul", 1), ("warhammer", 1), ("zaryte", 1), ("dinhs", 1)])
 def test_each_weapon_has_a_spec_of_its_own(weapon, hits):
     lobby = Lobby("TEST", MAP)
     a, b = lobby.join("A"), lobby.join("B")
@@ -1712,7 +1712,7 @@ def test_each_weapon_has_a_spec_of_its_own(weapon, hits):
     for _ in range(game.SPEC_LENGTH):
         lobby.tick()
     assert a.emote is None and not lobby.specs and b.alive
-    if weapon == "voidwaker":
+    if weapon in ("voidwaker", "zaryte"):
         assert all(game.SPECS[weapon]()[0] > 0 for _ in range(200))
 
 
@@ -1741,7 +1741,7 @@ def test_only_the_hardest_hits_get_the_max_splat():
         assert any(best[hits.index(most)] for hits, best in rolls if most in hits)
 
 
-@pytest.mark.parametrize("weapon, reach", [("shadow", 8), ("twistedbow", 10), ("bowfa", 10), ("blowpipe", 7), ("trident", 8), ("scythe", 1)])
+@pytest.mark.parametrize("weapon, reach", [("shadow", 8), ("twistedbow", 10), ("bowfa", 10), ("blowpipe", 7), ("trident", 8), ("zaryte", 10), ("maul", 1), ("dinhs", 1), ("scythe", 1)])
 def test_the_shadow_and_twisted_bow_shoot_from_a_distance(weapon, reach):
     lobby = Lobby("TEST", MAP)
     a, b = lobby.join("A"), lobby.join("B")

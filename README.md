@@ -26,12 +26,14 @@ It also runs on Render, as set out in `render.yaml`. There it listens to everyon
   - Dragon dagger: kill a skiller from behind. Dragon scimitar and abyssal whip: kill a skiller. Armadyl godsword: kill 5.
   - Ancient staff: kill a skiller in a teleblocked place. Voidwaker: report your own kill.
   - Anti-dragon shield: get burned by the dragon as a skiller. Dragon defender: be alive when a game ends. Elysian spirit shield: do that 3 times.
+  - Granite maul: kill 2 skillers in one game. Dinh's bulwark: be alive when a game ends, 5 times.
+  - Dragon warhammer and Zaryte crossbow: 1 in 10 each, from two of the group events, for everyone who fought in them.
   - Dharok's greataxe: be alive when a Barrows game with PKers ends, or enter a secret code.
   - Ranger hat and 3rd age pickaxe: finish clue scrolls. Each is in 1 casket out of 50.
   - Toxic blowpipe, trident of the swamp and serpentine helm: 1 in 10 each from one of the group events, for everyone who fought in it.
   - Bow of Faerdhinen: 1 in 10 from another, for everyone who fought in it and lived.
   - Dragon claws: enter a secret code in the Collection Log. Scythe of vitur, Tumeken's shadow and twisted bow: enter another.
-- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield, one hat and one cape. The godsword, greataxe, claws, scythe, shadow, twisted bow, Bow of Faerdhinen and blowpipe take both hands, so they rule out a shield.
+- In the lobby, everyone puts on what they have unlocked at the bank booths (T): one weapon, one shield, one hat and one cape. The godsword, greataxe, maul, bulwark, claws, scythe, shadow, twisted bow, Bow of Faerdhinen and blowpipe take both hands, so they rule out a shield.
 - All of that counts in games with bots. `progress.py` sets how many of each it takes. Tasks done in the lobby don't count. Each browser keeps its own progress, signed with `PROGRESS_KEY` so that it can't be made up. Changing that key wipes everyone's progress. An admin code, typed in in the Collection Log, unlocks everything. Only hashes of the codes are kept, in `progress.py`.
 - Everything runs on 0.6 second ticks: one tile walking, two running, with run energy. Click the ground or the minimap to move. Click a tree, anvil, body or anything else you can use to walk over and use it. Right-click for more, such as Follow. Scroll to zoom. You stop following anyone you lose sight of. Two people who follow each other dance round and round, as in the real thing.
 - Living players cannot see far, or through walls. Inside a building they can see all of it, unless the lights are out.
@@ -71,9 +73,10 @@ In the lobby, everyone can pick an outfit that nobody else is wearing or design 
 Two teams fight until only one has anyone left. The host picks who is on which, in the lobby's list of players. Two players are enough, and bots can play.
 
 - Everyone has 200 health and 20 sharks, which heal 50 each (E). The host can change all three, up to 1000 health, 28 sharks and 200 healed. Eating holds up your next attack.
-- Click someone on the other team to attack them, and keep at it until you walk away. Melee reaches 1 tile, and staves and bows 6.
+- Click someone on the other team to attack them, and keep at it until you walk away. Melee reaches 1 tile, and staves, bows and the crossbow 6.
 - Everyone has every weapon, unlocked or not, but only for the fight. Swap by clicking one, or with 1 for melee, 2 for magic and 3 for ranged. Press again for the next of the same kind.
 - A special attack (Q) makes your next attack hit as hard as it does in the lobby. It uses 50% of your special attack energy, which comes back at 2% a second. With the ancient staff it is ice barrage, which can freeze. Other attacks hit much lower.
+- Some weapons do more. The granite maul's special attack comes at once, on top of the usual ones. The dragon warhammer's weakens whoever it hits: everyone hits them 30% harder for 6 seconds. The Zaryte crossbow's never misses. Dinh's bulwark halves the damage you take while you hold it, and its special attack hits everyone around you, but it is slow to put up or away.
 - Everyone sees the final kill in slow motion, from close up, before the end scene.
 - After 10 minutes the team with the most people standing wins, or the most health if that is even.
 - Nothing you do there counts towards the Collection Log.

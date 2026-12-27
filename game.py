@@ -453,6 +453,7 @@ class Spec:
     hits: list
     at: int  # The tick
     special: bool = True
+    best: list | None = None  # Which are the most it can do. Worked out from the hits, unless something changed those.
 
 
 def claw_hits():
@@ -474,7 +475,7 @@ def best_hits(kind, hits):
         return [top and hit >= 10 for hit in hits]
     if kind == "scythe":
         return [hit == most for hit, most in zip(hits, SCYTHE_HITS)]
-    return [hit == {"dds": 48, "voidwaker": 105, "godsword": 85, "shadow": 75, "twistedbow": 90, "bowfa": 66, "blowpipe": 40, "trident": 45, "whip": 50, "scimitar": 47}[kind] for hit in hits]
+    return [hit == {"dds": 48, "voidwaker": 105, "godsword": 85, "shadow": 75, "twistedbow": 90, "bowfa": 66, "blowpipe": 40, "trident": 45, "whip": 50, "scimitar": 47, "maul": 55, "warhammer": 75, "zaryte": 55, "dinhs": 40}[kind] for hit in hits]
 
 
 SCYTHE_HITS = (50, 25, 12)  # Each half as hard as the one before
@@ -487,6 +488,10 @@ SPECS = {
     "godsword": lambda: [random.randint(10, 85) if random.random() < 0.85 else 0],
     "whip": lambda: [random.randint(1, 50) if random.random() < 0.85 else 0],
     "scimitar": lambda: [random.randint(1, 47) if random.random() < 0.85 else 0],
+    "maul": lambda: [random.randint(10, 55) if random.random() < 0.85 else 0],
+    "warhammer": lambda: [random.randint(15, 75) if random.random() < 0.85 else 0],
+    "zaryte": lambda: [random.randint(25, 55)],  # Which never misses either
+    "dinhs": lambda: [random.randint(10, 40) if random.random() < 0.85 else 0],
     # These only have their usual attack.
     "scythe": lambda: [random.randint(1, most) if random.random() < 0.85 else 0 for most in SCYTHE_HITS],
     "shadow": lambda: [random.randint(1, 75) if random.random() < 0.9 else 0],
@@ -495,7 +500,7 @@ SPECS = {
     "blowpipe": lambda: [random.randint(1, 40) if random.random() < 0.85 else 0],
     "trident": lambda: [random.randint(1, 45) if random.random() < 0.85 else 0],
 }
-SPEC_REACH = {"shadow": 8, "twistedbow": 10, "bowfa": 10, "blowpipe": 7, "trident": 8}  # In tiles. The others are for up close.
+SPEC_REACH = {"zaryte": 10, "shadow": 8, "twistedbow": 10, "bowfa": 10, "blowpipe": 7, "trident": 8}  # In tiles. The others are for up close.
 
 
 LAST_LOOK = 7  # Ticks that a boss is still shown for once the game is over
@@ -1145,8 +1150,11 @@ class Lobby:
     def special_hits(self, weapon):
         return SPECS[weapon]()
 
-    def show_hits(self, player, target, kind, hits, special):
-        self.specs.append(Spec(f"{self.tick_count}-{player.id}", player.id, target.id, kind, hits, self.tick_count, special))
+    def best_hits(self, weapon, hits):
+        return best_hits(weapon, hits)
+
+    def show_hits(self, player, target, kind, hits, special, best):
+        self.specs.append(Spec(f"{self.tick_count}-{player.id}-{target.id}", player.id, target.id, kind, hits, self.tick_count, special, best))
 
     def show_barrage(self, player, target, splash):
         player.emote, player.emote_at = "barrage", self.tick_count
@@ -1311,6 +1319,8 @@ class Lobby:
         self.bodies.append(Body(victim.id, victim.name, *victim.tile, killer=player.id, at=self.tick_count))
         player.stats["kills"] += 1
         self._achieve(player, "kills")
+        if player.stats["kills"] == 2:
+            self._achieve(player, "doubles")
         self._find_clue(player, f"on {victim.name}")
         if self._from_behind(player, victim):
             self._achieve(player, "backstabs")
@@ -2248,7 +2258,7 @@ class Lobby:
                 for cast in self.casts
                 if not closed and (sees_all or (cast.x, cast.y) in sight)
             ],
-            "specs": [{"id": spec.id, "by": spec.by, "target": spec.target, "kind": spec.kind, "hits": spec.hits, "best": best_hits(spec.kind, spec.hits) if spec.special and spec.kind in SPECS else [False] * len(spec.hits), "special": spec.special} for spec in self.specs] if self.phase == "lobby" or self.arena else [],
+            "specs": [{"id": spec.id, "by": spec.by, "target": spec.target, "kind": spec.kind, "hits": spec.hits, "best": spec.best or best_hits(spec.kind, spec.hits), "special": spec.special} for spec in self.specs] if self.phase == "lobby" or self.arena else [],
             "visitors": [
                 {"id": p.id, "kind": p.visitor.view()["kind"], "x": p.visitor_tile[0], "y": p.visitor_tile[1]}
                 for p in self.players.values()

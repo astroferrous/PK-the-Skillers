@@ -309,6 +309,43 @@ const SOUNDS = {
     noise("lowpass", 1800, 300, 0.2, 0.35, 0.4);
   },
   death: ({ tone }) => tune(tone, "triangle", [392, 370, 349, 262], 0.2, 0.22),
+  thud({ noise, tone }) {
+    noise("bandpass", 380, 1100, 0.18, 0.2, 0.3, 0.1);
+    tone("sine", 170, 55, 0.45, 0.22, 0.6);
+    noise("lowpass", 1200, 200, 0.45, 0.14, 0.7);
+  },
+  bolt({ noise, tone }) {
+    tone("square", 180, 90, 0.42, 0.06, 0.14);
+    noise("bandpass", 2400, 900, 0.42, 0.12, 0.45);
+    noise("lowpass", 1500, 300, 0.64, 0.09, 0.6);
+  },
+  maul({ noise, tone }) {
+    noise("bandpass", 500, 2200, 0.1, 0.2, 0.5, 0.12);
+    tone("sine", 140, 32, 0.32, 0.7, 0.95);
+    noise("lowpass", 1600, 120, 0.32, 0.4, 0.9);
+    for (let i = 0; i < 7; i++) noise("bandpass", 900 + i * 230, 500, 0.5 + i * 0.07, 0.05, 0.22); // Stones coming down
+  },
+  warhammer({ noise, tone }) {
+    for (const at of [0.08, 0.27]) noise("bandpass", 350, 1300, at, 0.22, 0.35, 0.1);
+    tone("sine", 150, 40, 0.62, 0.5, 0.8);
+    noise("lowpass", 2200, 200, 0.62, 0.25, 0.8);
+    // Plate armour giving way
+    for (const [i, pitch] of [1180, 1730, 2390, 1460, 2050].entries()) tone("triangle", pitch, pitch * 0.94, 0.64 + i * 0.06, 0.3, 0.12);
+    noise("highpass", 4200, 6800, 0.64, 0.3, 0.2);
+  },
+  zaryte({ noise, tone }) {
+    tone("sawtooth", 110, 480, 0.06, 0.42, 0.09, 0.3);
+    tone("square", 210, 80, 0.48, 0.08, 0.18);
+    noise("bandpass", 3000, 800, 0.48, 0.24, 0.5);
+    tone("sine", 620, 90, 0.72, 0.5, 0.45);
+    noise("lowpass", 2600, 200, 0.72, 0.3, 0.6);
+  },
+  dinhs({ noise, tone }) {
+    noise("lowpass", 260, 520, 0.08, 0.3, 0.5, 0.2); // Stone scraping as it goes up
+    tone("sine", 110, 28, 0.55, 1, 0.95);
+    noise("lowpass", 900, 70, 0.55, 0.7, 0.9);
+    for (const pitch of [196, 293, 415]) tone("sine", pitch, pitch * 0.98, 0.57, 0.9, 0.12);
+  },
   // The one that ends a fight in the arena
   finalBlow({ tone, noise }) {
     tone("sine", 150, 34, 0, 1.3, 0.9);
@@ -609,7 +646,8 @@ function raceSounds(before, state, id) {
 }
 
 // What a blow in the arena sounds like
-const blowSound = (weapon, special) => (weapon === "staff" ? "trident" : weapon in SPEC_HITS && (special || SAME_MOVE.includes(weapon)) ? weapon : "attack");
+const PLAIN_SOUNDS = { staff: "trident", maul: "thud", warhammer: "thud", dinhs: "thud", greataxe: "thud", zaryte: "bolt" };
+const blowSound = (weapon, special) => (weapon === "staff" ? "trident" : weapon in SPEC_HITS && (special || SAME_MOVE.includes(weapon)) ? weapon : (PLAIN_SOUNDS[weapon] ?? "attack"));
 
 function soundsFor(before, state, id) {
   const heard = [];
@@ -648,7 +686,7 @@ function soundsFor(before, state, id) {
     // Weapons with moves of their own sound like them too.
     const soundOf = ({ id: who }) => {
       const weapon = state.roster.find((r) => r.id === who)?.gear?.weapon;
-      return weapon in SPEC_HITS ? weapon : weapon === "staff" ? "trident" : "attack";
+      return weapon in SPEC_HITS ? weapon : (PLAIN_SOUNDS[weapon] ?? "attack");
     };
     for (const kind of new Set(swung.map(soundOf))) from(kind, "blow", swung.filter((p) => soundOf(p) === kind).map((p) => [p.x, p.y]));
   }
@@ -676,11 +714,15 @@ function soundsFor(before, state, id) {
     }
   }
   if (state.arena?.you && before.arena?.you && state.arena.you.sharks < before.arena.you.sharks) heard.push("pool");
-  for (const { id: spec, target, kind: weapon, special } of state.specs) {
+  const struck = new Set(); // One blow can hit several people, and is still heard once.
+  for (const { id: spec, by, target, kind: weapon, special } of state.specs) {
     if (weapon === "staff" && special) continue; // The ice is heard instead.
     const kind = blowSound(weapon, special);
     const at = state.players.find((p) => p.id === target);
-    if (at && !before.specs.some((s) => s.id === spec)) from(kind, "blow", [[at.x, at.y]]);
+    if (at && !struck.has(by) && !before.specs.some((s) => s.id === spec)) {
+      struck.add(by);
+      from(kind, "blow", [[at.x, at.y]]);
+    }
   }
   if (phase === before.phase && you.trapdoorWait > was.trapdoorWait) heard.push("trapdoor");
   const parts = (y) => y.tasks.reduce((sum, t) => sum + t.done, 0);

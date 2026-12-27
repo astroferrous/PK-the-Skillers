@@ -18,6 +18,10 @@ SPLASH_CHANCE = 0.2
 HIT_CHANCE = 0.85
 GAME_LENGTH = 1000  # Ticks, or 10 minutes. Then whoever is doing better wins.
 LAST_CALL = 200
+WEAK_LENGTH = 10  # Ticks that a dragon warhammer's special attack weakens someone for
+WEAK = 1.3  # How much harder everything hits them then
+GUARD = 0.5  # How much of a hit gets through Dinh's bulwark
+BRACE = 4  # Ticks it takes to be ready to strike after picking that up or putting it away
 SHORT, FAR = 1, 6  # Tiles that melee reaches, and that staves and bows do
 
 
@@ -42,13 +46,19 @@ WEAPONS = {
     "scythe": Weapon("melee", 5, 28),
     "greataxe": Weapon("melee", 7, 36),
     "pickaxe": Weapon("melee", 5, 15),
+    "maul": Weapon("melee", 7, 30),
+    "warhammer": Weapon("melee", 6, 26),
+    "dinhs": Weapon("melee", 7, 14),
     "staff": Weapon("magic", 5, 20, FAR),
     "trident": Weapon("magic", 4, 18, FAR),
     "shadow": Weapon("magic", 5, 28, FAR),
     "twistedbow": Weapon("ranged", 5, 28, FAR),
     "bowfa": Weapon("ranged", 4, 22, FAR),
     "blowpipe": Weapon("ranged", 2, 10, FAR),
+    "zaryte": Weapon("ranged", 5, 24, FAR),
 }
+# Bots would only hide behind the bulwark.
+BOTS_USE = [w for w in WEAPONS if w != "dinhs"]
 NO_SPECIAL = {None, "greataxe", "pickaxe"}
 
 
@@ -61,6 +71,8 @@ class Fighter:
     armed: bool = False  # Whether their next attack is a special one
     target: int | None = None
     eat_wait: int = 0
+    weak: int = 0  # Ticks left
+    bashed: list = field(default_factory=list)  # Who else their last blow hit, and how hard
     dealt: int = 0
     kills: int = 0
     eaten: int = 0
@@ -96,7 +108,7 @@ class Arena:
         for p in everyone:
             self.fighters[p.id] = Fighter(dict(p.gear), self.full, self.lobby.settings["sharks"])
             if p.bot:
-                self.swap(p, random.choice(list(WEAPONS)))
+                self.swap(p, random.choice(BOTS_USE))
             p.x, p.y = spots[p.team].pop()
             p.swing_wait = 0
 
@@ -130,6 +142,8 @@ class Arena:
         fighter = self.fighters.get(player.id)
         if not fighter or not player.alive or not (item is None or (type(item) is str and item in WEAPONS)):
             return
+        if item != player.gear["weapon"] and "dinhs" in (item, player.gear["weapon"]):
+            player.swing_wait = max(player.swing_wait, BRACE)  # Or everyone would hide behind it between blows.
         two = progress.ITEMS.get(item, {}).get("twoHanded")
         player.gear = {**player.gear, "weapon": item, "shield": None if two else fighter.gear["shield"]}
         if item in NO_SPECIAL:
@@ -183,11 +197,14 @@ class Arena:
             if not fighter:
                 continue
             fighter.eat_wait = max(0, fighter.eat_wait - 1)
+            fighter.weak = max(0, fighter.weak - 1)
             fighter.special = min(SPECIAL_FULL, fighter.special + SPECIAL_BACK)
             p.swing_wait = max(0, p.swing_wait - 1)
             target = lobby.players.get(fighter.target)
-            if target and self.of(target) and not p.swing_wait and self.in_reach(p, target):
+            if target and self.of(target) and (not p.swing_wait or self.at_once(p, fighter)) and self.in_reach(p, target):
                 blows.append((p, target, self.strike(p, fighter, target)))
+                blows += [(p, other, damage) for other, damage in fighter.bashed]
+                fighter.bashed = []
         # All at once, so that two people can finish each other off.
         for p, target, damage in blows:
             theirs = self.fighters[target.id]
@@ -213,7 +230,8 @@ class Arena:
         lobby = self.lobby
         item, weapon = player.gear["weapon"], self.weapon(player)
         special = fighter.armed and fighter.special >= SPECIAL_COST and item not in NO_SPECIAL
-        player.swing_wait = weapon.speed
+        # The maul's special attack comes on top of whatever they were doing.
+        player.swing_wait = max(2, player.swing_wait) if special and item == "maul" else weapon.speed
         player.swung = lobby.tick_count
         dx, dy = target.x - player.x, target.y - player.y
         if dx or dy:
@@ -231,8 +249,26 @@ class Arena:
             hits = lobby.special_hits(item)
         else:
             hits = [random.randint(1, weapon.most) if random.random() < HIT_CHANCE else 0]
-        lobby.show_hits(player, target, item or "fists", hits, special)
+        if special and item == "dinhs":  # It hits everyone around them.
+            for other in self.foes(player):
+                if other is not target and max(abs(other.x - player.x), abs(other.y - player.y)) <= 1 and self.lobby.map.clear_shot(player.tile, other.tile):
+                    fighter.bashed.append((other, self.show(player, other, item, lobby.special_hits(item), True)))
+        dealt = self.show(player, target, item, hits, special)
+        if special and item == "warhammer" and dealt:
+            self.fighters[target.id].weak = WEAK_LENGTH
+        return dealt
+
+    def show(self, player, target, item, hits, special):
+        """Makes hits harder or softer for whoever they are on, and shows them. How much they come to"""
+        best = self.lobby.best_hits(item, hits) if special and item != "staff" else [False] * len(hits)
+        much = (WEAK if self.fighters[target.id].weak else 1) * (GUARD if target.gear["weapon"] == "dinhs" else 1)
+        hits = [max(1, round(hit * much)) if hit else 0 for hit in hits]
+        self.lobby.show_hits(player, target, item or "fists", hits, special, best)
         return sum(hits)
+
+    def at_once(self, player, fighter):
+        """Whether their next attack does not have to wait, as with the maul's special one"""
+        return fighter.armed and player.gear["weapon"] == "maul" and fighter.special >= SPECIAL_COST and not fighter.eat_wait
 
     def standing(self):
         """How many each team has left, and their health together"""
@@ -275,7 +311,7 @@ class Arena:
             target = min(foes, key=lambda p: far(p) + self.fighters[p.id].health / 25 + random.random() * 4)
             self.attack(bot, target.id)
         if random.random() < 0.06 or (self.weapon(bot).style == "melee" and far(target) > 6 and random.random() < 0.3):
-            self.swap(bot, random.choice([w for w in WEAPONS if far(target) <= 4 or WEAPONS[w].reach > SHORT]))
+            self.swap(bot, random.choice([w for w in BOTS_USE if far(target) <= 4 or WEAPONS[w].reach > SHORT]))
         if me.special >= SPECIAL_COST and not me.armed and random.random() < 0.15:
             self.ready_special(bot, True)
 
@@ -287,6 +323,7 @@ class Arena:
             "full": self.full,
             "seconds": -(-self.left * 6 // 10),
             "health": {p.id: self.fighters[p.id].health for p in self.lobby.players.values() if p.id in self.fighters},
+            "weak": [p.id for p in self.lobby.players.values() if self.of(p) and self.fighters[p.id].weak],
             "you": {
                 "health": fighter.health,
                 "sharks": fighter.sharks,
