@@ -194,7 +194,7 @@ const POSES = {
     const back = t < LASH[0];
     const main = back ? [0.5, 14, 4, 6] : dir === "up" ? [2, 14, 5, 9] : [3, 24, 10, 27];
     return withRight(dir, main, back ? [[-4, -5], [-2, -12]] : [[7, 1], [13, 1]], {
-      lean: back ? { up: 20, down: 20 }[dir] ?? -50 : !out ? 0 : { up: 10, down: 165 }[dir] ?? 85, // It drops and hangs once it is back.
+      lean: back ? { up: 20, down: 20 }[dir] ?? -50 : { up: 10, down: 165 }[dir] ?? 85,
       pull: out ? 1 : back ? 0.5 : 0,
       lift: back && t > 0.2 ? 2 : 0,
       bob: back ? 0 : 2,
@@ -547,7 +547,7 @@ function drawLash(c, seconds, x, y, tx, ty, size, dir, coil = true) {
     const [hx, hy] = [x + a * size, y + b * size];
     const reach = Math.min(1, (t - LASH[0]) / 0.09) * Math.min(1, (LASH[1] - t) / 0.12);
     const far = Math.hypot(mx - hx, my - hy) || 1;
-    const loose = ((1 - reach) * 12 + 3) * Math.min(1, far / size / 80); // Straighter from close by, where there is no room
+    const loose = (1 - reach) * 12 + 3;
     const spots = Array.from({ length: 19 }, (_, i) => {
       const n = i / 18;
       const off = Math.sin(n * Math.PI * 2 + t * 22) * loose * Math.sin(Math.PI * n) * size;
