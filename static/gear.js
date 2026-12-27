@@ -129,32 +129,21 @@ const GEAR = {
   },
   whip: {
     lean: 0,
-    // Coiled up twice, in long black and dark red pieces, with the barb at the end
+    // Coiled up, with the barb at the end
     picture({ line, poly }) {
-      const coil = [[17.6, 26.8], [9, 25.8], [2.9, 19.4], [2.6, 10.5], [8.1, 3.5], [16.8, 2], [24.2, 6.2], [26.8, 14.1], [22.6, 20.4], [16.5, 21.5], [12.2, 19.8], [9.8, 16.6], [9.9, 12.8], [12.2, 10.1], [15.7, 9.5], [18.6, 11.3]];
-      const pieces = coil.slice(1).map((to, i) => [i % 2 ? "#6e2427" : "#231b1a", ...[...coil[i], ...to].map((n) => n - 0.5)]);
-      for (const [color, a, b, x, y] of pieces.reverse()) {
-        line(color, a, b, x, y, 3);
-        line(shade(color, 1.6), a, b, x, y, 1);
-      }
-      poly("#6e2427", [18, 21.5], [30.5, 28], [18.5, 32], [20.5, 27]);
-      poly("#a5474a", [19.5, 23.5], [28, 27.5], [20.5, 26.5]);
+      const coil = [[18, 16], [15, 14], [11.5, 16], [13, 20], [18, 20.5], [23, 16], [22, 9.5], [15, 5.5], [8, 6], [4, 11], [4, 18], [8, 24], [15, 26.5], [22, 27]];
+      coil.slice(1).forEach(([x, y], i) => line(i % 2 ? "#6b2a2e" : "#1f1816", coil[i][0], coil[i][1], x, y, 3));
+      coil.slice(1).forEach(([x, y], i) => line(i % 2 ? "#96464a" : "#40332f", coil[i][0], coil[i][1], x, y, 1));
+      poly("#7d3034", [22, 23], [30, 28.5], [22, 32], [24, 28]);
+      poly("#a84c50", [23, 24.5], [28, 28], [24, 28]);
     },
-    // It arches out of the hand and hangs down to the barb. pull: 1 when the lash
-    // is out, which drawLash draws, and less when it streams back behind them.
+    // A thin lash: up from the hand, over in one arc, and down to the barb
     draw({ shape, line, pull }) {
-      const lash = pull === 1 ? [] : pull ? [[3, 0], [7, 1.5], [11, 1], [14, -2], [16, -6], [16, -10]] : [[1.5, 3.5], [4.5, 6], [5, 9.5], [2.5, 12.5], [-2, 13.5], [-6.5, 13], [-10, 11.5]];
-      lash.slice(1).forEach((to, i) => {
-        const color = i % 2 ? "#2b2120" : "#7a282b";
-        line(color, lash[i], to, 2);
-        line(shade(color, 1.45), lash[i], to, 1);
-      });
-      if (!pull) shape("#8f3236", [-9, 14.5], [-10, 12], [-9.5, 8.5], [-15, 10]), line("#c05a5c", [-10.5, 12], [-13, 10.5], 1);
-      else if (pull < 1) shape("#8f3236", [18.5, -9], [16, -10], [13, -9.5], [15.5, -14.5]);
-      // The handle
-      const [from, to] = pull ? [[-3, 0], [3.5, 0]] : [[-1.5, -2.5], [1.5, 3.5]];
-      line("#2b2120", from, to, 2);
-      line("#7a282b", from, from, 2);
+      const lash = pull ? [[3, 0]] : [[3, 0], [6.5, 1.5], [8.5, 4], [8.5, 7], [6.5, 9.5], [3.5, 11.5], [0, 12.8], [-3.5, 13.7], [-7, 14.5], [-10, 15.5]];
+      lash.slice(1).forEach((to, i) => line(i % 2 ? "#4a3a36" : "#a23c42", lash[i], to, 1));
+      if (!pull) for (const back of [[-7.5, 17.5], [-9.5, 12.8]]) line("#a23c42", [-11.5, 16], back, 1);
+      shape("#3a2422", [-4, -1.2], [3, -1.2], [3, 1.2], [-4, 1.2]);
+      shape("#6b2a2e", [-5.5, -1.6], [-4, -1.6], [-4, 1.6], [-5.5, 1.6]);
     },
   },
   godsword: {

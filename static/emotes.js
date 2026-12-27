@@ -195,7 +195,7 @@ const POSES = {
     const main = back ? [0.5, 14, 4, 6] : dir === "up" ? [2, 14, 5, 9] : [3, 24, 10, 27];
     return withRight(dir, main, back ? [[-4, -5], [-2, -12]] : [[7, 1], [13, 1]], {
       lean: back ? { up: 20, down: 20 }[dir] ?? -50 : { up: 10, down: 165 }[dir] ?? 85,
-      pull: out ? 1 : back ? 0.5 : 0,
+      pull: out ? 1 : 0,
       lift: back && t > 0.2 ? 2 : 0,
       bob: back ? 0 : 2,
     });
@@ -553,15 +553,9 @@ function drawLash(c, seconds, x, y, tx, ty, size, dir, coil = true) {
       const off = Math.sin(n * Math.PI * 2 + t * 22) * loose * Math.sin(Math.PI * n) * size;
       return [hx + (mx - hx) * n * reach - ((my - hy) / far) * off, hy + (my - hy) * n * reach + ((mx - hx) / far) * off];
     });
-    // In long black and dark red pieces like the whip itself, thinner towards the barb
-    for (const [bright, wide] of [[0.5, 1.4], [1, 0], [1.6, -1.2]]) {
-      spots.slice(1).forEach((to, i) => line(shade(Math.floor(i / 2) % 2 ? "#2b2120" : "#7a282b", bright), ...spots[i], ...to, Math.max(1, (3 - i / 14 + wide) * size)));
-    }
+    spots.slice(1).forEach((to, i) => line(i % 2 ? "#4a2a28" : "#a23c42", ...spots[i], ...to, (i < 9 ? 2.4 : 1.7) * size));
     const [ex, ey] = spots.at(-1);
-    const [ux, uy] = [(mx - hx) / far, (my - hy) / far];
-    const barb = (along, across) => [ex + (ux * along - uy * across) * size, ey + (uy * along + ux * across) * size];
-    poly(shade("#8f3236", 0.5), barb(7, 0), barb(-5, 5.5), barb(-2, 0), barb(-5, -5.5));
-    poly("#8f3236", barb(5.5, 0), barb(-3.5, 4), barb(-1, 0), barb(-3.5, -4));
+    poly("#a23c42", [ex - 3 * size, ey - 3 * size], [ex + 3 * size, ey], [ex - 3 * size, ey + 3 * size]);
   }
   const up = (t - 0.3) / 0.36;
   const fade = Math.min(1, Math.max(0, (t - 0.3) / 0.12)) * Math.min(1, Math.max(0, (0.98 - t) / 0.24));
