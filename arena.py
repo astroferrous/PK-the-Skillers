@@ -58,6 +58,7 @@ WEAPONS = {
     "hammers": Weapon("melee", 5, 23),
     "flail": Weapon("melee", 5, 20, tries=2),
     "pickaxe": Weapon("melee", 5, 15),
+    "cracker": Weapon("melee", 4, 12),
     "dragonaxe": Weapon("melee", 5, 16),
     "harpoon": Weapon("melee", 5, 14),
     "maul": Weapon("melee", 7, 30),
@@ -78,7 +79,7 @@ WEAPONS = {
 # Bots would only hide behind the bulwark.
 BOTS_USE = [w for w in WEAPONS if w != "dinhs"]
 CHEAP = {"staff", "fang"}
-NO_SPECIAL = {None, "greataxe", "warspear", "hammers", "flail", "ahrimstaff", "karilbow", "pickaxe", "dragonaxe", "harpoon"}
+NO_SPECIAL = {None, "greataxe", "warspear", "hammers", "flail", "ahrimstaff", "karilbow", "cracker", "pickaxe", "dragonaxe", "harpoon"}
 LOADOUT = ("whip", "dds", "staff", "twistedbow")  # What everyone takes until they pick for themselves
 
 

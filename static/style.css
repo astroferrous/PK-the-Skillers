@@ -2057,6 +2057,13 @@ select {
   height: 56px;
   image-rendering: pixelated;
 }
+#emotes button small {
+  font-size: 12px;
+  color: #ffd98a;
+}
+#emotes button small:empty {
+  display: none;
+}
 #emotes button:disabled canvas {
   opacity: 0.4;
 }

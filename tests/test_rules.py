@@ -981,6 +981,38 @@ def test_pkers_can_use_the_pools_too_and_nobody_is_told():
     assert lobby.state_for(a)["you"]["poolWait"] == 0 and "pool" not in json.dumps(lobby.state_for(a)["players"])
 
 
+def test_all_three_energy_pools_in_one_game_unlock_the_drink_emote():
+    lobby, (imp, a, *_) = started()
+
+    def drink(player, which):
+        put(player, *lobby.map.spawns[0])
+        beside_pool(lobby, player, which)
+        player.energy, player.thirsty, player.pool_wait = 3, True, 0
+        lobby.use_pool(player)
+
+    lobby.do_emote(a, "energy")
+    assert a.emote is None
+    for which in (0, 1, 1, 0):
+        drink(a, which)
+    assert not game.progress.may_emote(a.skills, "energy")
+    drink(imp, 2)  # Someone else's don't help.
+    lobby.do_emote(a, "energy")
+    assert a.emote is None
+    drink(a, 2)
+    assert game.progress.may_emote(a.skills, "energy") and not game.progress.may_emote(imp.skills, "energy")
+    assert sum("White Monster emote" in line["text"] for line in a.inbox) == 1
+    assert not any("White Monster" in line["text"] for line in imp.inbox)
+    lobby.do_emote(a, "energy")
+    assert a.emote == "energy"
+    # They start again with each game, and it only counts once in each.
+    drink(a, 2)
+    assert game.progress.count_of(a.skills, "allPools") == 1
+    lobby._finish("adventurers", "x")
+    lobby.phase = "lobby"
+    lobby.start(lobby.players[lobby.host])
+    assert all(not p.pools_used for p in lobby.players.values())
+
+
 def test_walking_up_to_a_pool_uses_it():
     lobby = Lobby("TEST", MAP)
     a = lobby.join("A")

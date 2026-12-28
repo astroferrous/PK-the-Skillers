@@ -552,6 +552,19 @@ const SOUNDS = {
     tone("triangle", 520, 700, 0, 0.09, 0.12);
     tone("triangle", 700, 880, 0.08, 0.1, 0.1);
   },
+  energy({ tone, noise }) {
+    // The tab cracks, it fizzes, then four gulps, a crunch and a gasp, as ENERGY in emotes.js has them
+    noise("highpass", 2600, 1800, 0.9, 0.04, 0.5);
+    tone("square", 1500, 500, 0.9, 0.04, 0.12);
+    noise("highpass", 6500, 3500, 0.95, 0.6, 0.16);
+    for (let i = 0; i < 4; i++) {
+      tone("sine", 170, 330, 1.95 + i * 0.5, 0.12, 0.3, 0.02);
+      noise("lowpass", 500, 250, 2.05 + i * 0.5, 0.1, 0.2);
+    }
+    tone("sine", 160, 60, 4.3, 0.12, 0.4);
+    for (let i = 0; i < 5; i++) noise("bandpass", 3200 - i * 350, 1400, 4.3 + i * 0.035, 0.05, 0.5 - i * 0.07);
+    noise("bandpass", 1500, 700, 4.95, 0.6, 0.22, 0.08);
+  },
   clap({ noise }) {
     for (let i = 0; i < 8; i++) noise("bandpass", 1500 + (i % 3) * 250, 1200, i * 0.24, 0.05, 0.22);
   },
@@ -593,7 +606,7 @@ function stepSound(map, [x, y]) {
 
 // How many tiles away each of these can be heard. The rest are not from a
 // place on the map, or are alarms that everyone has to hear.
-const REACH = { step: 8, emote: 10, clap: 12, capeEmote: 12, kill: 13, barrage: 13, breath: 14, blow: 8, repair: 16, teleblock: 16 };
+const REACH = { step: 8, emote: 10, energy: 10, clap: 12, capeEmote: 12, kill: 13, barrage: 13, breath: 14, blow: 8, repair: 16, teleblock: 16 };
 // How loud something is from where you are: full beside you, fading to nothing
 function nearness(name, [x, y], me) {
   if (!me) return 0;

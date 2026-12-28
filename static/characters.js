@@ -548,6 +548,47 @@ function drawOtherHat({ box, oval, round, poly, line }, { hat, hatMain: main, ha
     box(light, 7, -2, 3, 1);
     box(dark, 9, 3, 14, 1);
     box(dark, 9, 7, 14, 1);
+  } else if (hat === "santa") {
+    // Red, with white fur round it, and a tip that flops over with a ball of fur on the end
+    const fur = shade(trim, 0.72);
+    if (side) {
+      poly(main, [7, 6], [8, -2], [12, -6], [18, -6], [23, -1], [25, 6]);
+      poly(dark, [7, 6], [8, -2], [11, -5], [10, 0], [6, 3], [5, 7]), poly(main, [9, -3], [12, -6], [13, -3], [8, 2], [5, 3]);
+      line(light, 14, -4, 18, -4);
+      round(trim, 7, 4, 19, 5, 1), box(fur, 7, 7, 19, 2), box(fur, 7, 4, 3, 5);
+      return oval(fur, 2, 2, 6, 6), oval(trim, 2, 2, 5, 5);
+    }
+    const x = (n) => (back ? 32 - n : n); // The ball hangs on the same side of them.
+    poly(main, [7, 6], [8, -1], [12, -6], [19, -7], [24, -3], [25, 6]);
+    poly(dark, [x(18), 0], [x(21), -6], [x(25), -3], [x(28), 3], [x(23), 6], [x(19), 5]);
+    poly(main, [x(16), -6], [x(21), -6], [x(26), -2], [x(28), 3], [x(24), 2], [x(20), -2]);
+    line(light, 11, -2, 14, -5);
+    round(trim, 6, 4, 20, 5, 1), box(fur, 6, 7, 20, 2), box(fur, 22, 4, 4, 5);
+    oval(fur, x(27) - 3, 2, 7, 7), oval(trim, x(27) - 3, 2, 6, 6);
+  } else if (hat === "hween") {
+    // A devil's face, with thin horns, slanted black eyes and two fangs
+    const [deep, bone] = ["#140c0c", "#e6e2d6"];
+    if (side) {
+      poly(shade(trim, 0.75), [11, 1], [15, -1], [10, -9]), poly(trim, [15, 1], [19, -1], [16, -10]);
+      poly(main, [7, 7], [8, 1], [12, -2], [19, -2], [24, 2], [25, 9], [27, 13], [25, 15], [24, 21], [12, 21], [8, 16]);
+      poly(dark, [7, 7], [8, 1], [11, -1], [11, 14], [13, 21], [12, 21], [8, 16]);
+      line(light, 14, 0, 19, 0), poly(deep, [19, 10], [24, 7.5], [25, 10], [21, 11.5]);
+      return poly(bone, [20, 15], [25, 15], [25, 20], [23, 17], [21, 20.5]);
+    }
+    for (const way of [-1, 1]) {
+      const at = (...points) => points.map(([a, y]) => [16 + way * a, y]);
+      poly(way < 0 ? trim : shade(trim, 0.8), ...at([4, 0], [8, 3], [11, -9]));
+    }
+    poly(main, [7, 6], [8, 1], [12, -2], [20, -2], [24, 1], [25, 6], [25, 13], [22, 17], [22, 22], [10, 22], [10, 17], [7, 13]);
+    poly(dark, [20, -2], [24, 1], [25, 6], [25, 13], [22, 17], [22, 22], [19, 22], [21, 12]);
+    line(light, 10, 3, 13, 0);
+    if (back) return line(dark, 16, 0, 16, 20);
+    for (const way of [-1, 1]) {
+      const at = (...points) => points.map(([a, y]) => [16 + way * a, y]);
+      poly(deep, ...at([1.5, 9.5], [7, 6.5], [8, 9], [6, 11], [2, 11]));
+      poly(way < 0 ? bone : shade(bone, 0.85), ...at([0.5, 15.5], [5, 15.5], [4.5, 19], [3.5, 22], [2, 18]));
+    }
+    poly(light, [14.5, 10], [17, 10], [18.5, 13.5], [13.5, 13.5]), box(dark, 14, 13, 4, 1);
   } else if (hat === "goblin") {
     // A whole head: bald, with a heavy brow, a flat nose, tall ears and one earring
     const [deep, ear] = [shade(main, 0.42), shade(main, 0.8)];
@@ -1653,19 +1694,58 @@ function drawVoidCape({ poly, box }, x, y, blown = 0, side = false) {
   stars.forEach(([a, b], i) => box(i % 4 === 1 ? "#6fe0ff" : i % 4 === 3 ? "#c99bff" : "#ffffff", x + a, y + b, 1, 1));
   if (!side) for (const [a, b] of [[15, 25], [19, 33]]) box("#7d6aa8", x + a - 1, y + b, 3, 1), box("#7d6aa8", x + a, y + b - 1, 1, 3), box("#ffffff", x + a, y + b, 1, 1);
 }
-// Cracks of lava round plates of black rock, on whatever a cape covers between two heights. across: how far left and
-// right it goes at each height. down: how far it has moved.
-function drawLava({ box }, top, low, across, down = 0) {
-  const middles = [];
-  for (let row = -1; row < 9; row++) for (let n = -4; n < 5; n++) middles.push([16 + n * 6.4 + (row % 2 ? 3.2 : 0) + Math.sin(row * 5.1 + n * 9.7) * 1.3, top + row * 4.6 + Math.sin(row * 7.3 + n * 3.9) * 1.1]);
-  for (let y = top; y <= low; y++) {
-    const [from, to] = across(y).map(Math.round);
-    for (let x = from; x < to; x++) {
-      const [near, next] = middles.map(([a, b]) => Math.hypot(x + 0.5 - a, y + 0.5 - b)).sort((p, q) => p - q);
+// Lava in the cracks between plates of black rock, a pattern that repeats as it runs down the infernal cape. Worked out
+// once, in quarters of a pixel down, so that it moves smoothly: 0 for rock, then its glowing edge, lava, and bright lava.
+const LAVA = { left: -8, wide: 48, high: 27, fine: 4, speed: 2, colors: ["#1b191a", "#7d2216", "#d9820f", "#f2b01c"] }; // speed: pixels a second
+let lavaPattern = null;
+function lavaAt(x, y, moved = 0) {
+  const { left, wide, high, fine } = LAVA;
+  if (!lavaPattern) {
+    const middles = [];
+    for (let row = -2; row < 8; row++) {
+      const same = (row + 6) % 6; // The rows that come round again are the same.
+      for (let n = -5; n < 6; n++) middles.push([16 + n * 6.4 + (same % 2 ? 3.2 : 0) + Math.sin(same * 5.1 + n * 9.7) * 1.3, row * 4.5 + Math.sin(same * 7.3 + n * 3.9) * 1.1]);
+    }
+    lavaPattern = new Uint8Array(wide * high * fine);
+    for (let i = 0; i < lavaPattern.length; i++) {
+      const [a, b] = [left + (i % wide) + 0.5, Math.floor(i / wide) / fine];
+      const [near, next] = middles.map(([p, q]) => Math.hypot(a - p, b - q)).sort((p, q) => p - q);
       const gap = next - near;
-      if (gap < 1.9) box(gap < 0.95 ? ((x + y) % 3 ? "#d9820f" : "#f2b01c") : "#7d2216", x, y + down, 1, 1);
+      lavaPattern[i] = gap >= 1.9 ? 0 : gap >= 0.95 ? 1 : (Math.floor(a) + Math.floor(b)) % 3 ? 2 : 3;
     }
   }
+  const rows = high * fine;
+  return lavaPattern[(((y * fine - moved) % rows) + rows) % rows * wide + Math.max(0, Math.min(wide - 1, x - left))];
+}
+// Covers a cape with it between two heights. across: how far left and right it goes at each height. down: how far it
+// has moved. For something that will flow, each pixel is only marked with its place, and flowLava colours it in.
+function drawLava({ box }, top, low, across, down = null) {
+  const hex = (n) => n.toString(16).padStart(2, "0");
+  for (let y = top; y <= low; y++) {
+    const [from, to] = across(y).map(Math.round);
+    for (let x = from; x < to; x++) box(down === null ? LAVA.colors[lavaAt(x, y)] : "#03" + hex(x + 64) + hex(y), x, y + (down ?? 0), 1, 1);
+  }
+}
+const lavaStill = matchMedia("(prefers-reduced-motion: reduce)");
+// Finds those marks in a new picture of someone
+function findLava(canvas) {
+  const image = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+  const { data } = image;
+  const spots = [];
+  for (let i = 0; i < data.length; i += 4) if (data[i] === 3 && data[i + 3] === 255 && data[i + 1] >= 40 && data[i + 1] <= 104 && data[i + 2] >= 19 && data[i + 2] <= 38) spots.push([i, data[i + 1] - 64, data[i + 2]]);
+  if (spots.length) canvas.lava = { image, spots, moved: null };
+}
+// Moves it on to where it is now
+function flowLava(canvas) {
+  const { lava } = canvas;
+  if (!lava) return canvas;
+  const moved = lavaStill.matches ? 0 : Math.floor((performance.now() / 1000) * LAVA.speed * LAVA.fine) % (LAVA.high * LAVA.fine);
+  if (moved === lava.moved) return canvas;
+  lava.moved = moved;
+  const colors = LAVA.colors.map((color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)));
+  for (const [i, x, y] of lava.spots) lava.image.data.set(colors[lavaAt(x, y, moved)], i);
+  canvas.getContext("2d").putImageData(lava.image, 0, 0);
+  return canvas;
 }
 // Its torn points glow too.
 function drawLavaHem({ poly }, xs, y) {
@@ -1732,9 +1812,10 @@ function spriteOf(outfit, dir = "down", gone = null, running = false) {
     if (sprites.size > 2000) sprites.clear(); // Trying on outfits adds up.
     const canvas = newCanvas(32 + 2 * ROOM_LEFT, 48 + ROOM_TOP);
     drawBody(canvas, styleOf(outfit), dir, n === null ? null : n / STEPS, running);
+    if (capeOf(outfit)?.lava) findLava(canvas);
     sprites.set(key, canvas);
   }
-  return sprites.get(key);
+  return flowLava(sprites.get(key));
 }
 
 // The same for one picture of an emote
@@ -1744,9 +1825,10 @@ function poseSprite(outfit, name, frame, pose) {
     if (sprites.size > 2000) sprites.clear();
     const canvas = newCanvas(32 + 2 * ROOM_LEFT, 48 + ROOM_TOP + ROOM_BELOW);
     drawBody(canvas, styleOf(outfit), pose.dir ?? "down", null, false, pose);
+    if (capeOf(outfit)?.lava) findLava(canvas);
     sprites.set(key, canvas);
   }
-  return sprites.get(key);
+  return flowLava(sprites.get(key));
 }
 
 // Draws one so that the 32 by 48 person, without the room round them, has its

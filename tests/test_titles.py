@@ -346,3 +346,25 @@ def test_freezing_ten_skillers_earns_mystic_robes(monkeypatch):
         lobby.freeze(pker, a.id)
     assert tally(pker, "frozen") == 10 and progress.may_wield(pker.skills, "body", "mystic")
     assert any("Mystic robes! Put them on" in line["text"] for line in pker.inbox)
+
+
+def test_the_collection_log_can_be_sorted_from_easy_to_hard():
+    efforts = progress.efforts()
+    assert set(efforts["items"]) == set(progress.ITEMS) and set(efforts["titles"]) == set(progress.TITLES)
+    assert len(efforts["capes"]) == progress.LAST_CAPE
+    # What only a code gives comes last, and nothing else does.
+    codes = {key for key, one in {**progress.ITEMS, **progress.TITLES}.items() if "secret code" in one["how"]}
+    assert {key for kind in ("items", "titles") for key, n in efforts[kind].items() if n >= progress.ONLY_CODE} == codes
+    # More of the same is never easier.
+    for one in progress.ITEMS.values():
+        for other in progress.ITEMS.values():
+            if one["stat"] == other["stat"] and one["needed"] < other["needed"] and "also" not in one:
+                assert progress.effort(one) < progress.effort(other)
+
+
+@pytest.mark.parametrize("key, slot, stat, needed", [("santahat", "hat", "skillerWins", 10), ("hweenmask", "hat", "ghostTasks", 5), ("cracker", "weapon", "clues", 3)])
+def test_the_holiday_items(key, slot, stat, needed):
+    counts = progress.none()
+    for n in range(1, needed + 1):
+        assert (progress.ITEMS[key]["name"] in progress.achieve(counts, stat)) == (n == needed)
+        assert progress.may_wield(counts, slot, key) == (n == needed)

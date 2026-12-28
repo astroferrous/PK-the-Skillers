@@ -92,6 +92,23 @@ const GEAR = {
       shape("#8c150c", [4, -0.4], [11, -1.6], [18, -3.4], [26, -6], [18, -5.6], [11, -3.6], [4, -1.8]);
     },
   },
+  cracker: {
+    // Held by the neck below its barrel
+    lean: 24,
+    icon: [10, 22, 45, 0.98],
+    draw({ shape, line }) {
+      for (const [from, way] of [[-1, -1], [13, 1]]) {
+        const at = (...points) => points.map(([a, w]) => [from + way * a, w]);
+        shape("#c9c0c2", ...at([0, -1.2], [2.5, -3.4], [7, -3.6], [6, -2], [8, -1], [6.2, 0.3], [8, 1.5], [6, 2.4], [7, 3.8], [2.5, 3.4], [0, 1.2]));
+        shape("#978c90", ...at([0, 0.4], [3, 1], [6.2, 0.3], [8, 1.5], [6, 2.4], [7, 3.8], [2.5, 3.4], [0, 1.2]));
+        shape("#efeaea", ...at([1.5, -1.8], [3, -2.8], [5, -2.6], [4, -1.2]));
+      }
+      shape("#e2dcdc", [-1, -1.4], [1, -3.6], [11, -3.6], [13, -1.4], [13, 1.4], [11, 3.6], [1, 3.6], [-1, 1.4]);
+      shape("#ffffff", [1, -2.8], [11, -2.8], [11, -1], [1, -1]);
+      shape("#aaa0a4", [-1, 1], [13, 1], [11, 3.6], [1, 3.6]);
+      for (const a of [2.6, 9.4]) shape("#ece21a", [a - 1, -3.6], [a + 1, -3.6], [a + 1, 3.6], [a - 1, 3.6]), shape("#b5a90e", [a - 1, 1], [a + 1, 1], [a + 1, 3.6], [a - 1, 3.6]);
+    },
+  },
   staff: {
     lean: 4,
     leanSide: 20,
@@ -941,6 +958,8 @@ const GEAR = {
       }
     },
   },
+  santahat: { hat: "santa", main: "#b3200f", trim: "#eceae4", picture: (tools) => wornPicture(tools, "santahat", 13.5, 1.05) },
+  hweenmask: { hat: "hween", main: "#8f1a0e", trim: "#c9bcbc", full: true, picture: (tools) => wornPicture(tools, "hweenmask", 9.5, 0.95) },
   goblin: {
     // A mask over the whole head. Worn, it is drawn by drawHat in characters.js, and so is its picture.
     hat: "goblin",

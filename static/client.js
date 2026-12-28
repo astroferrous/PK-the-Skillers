@@ -287,11 +287,13 @@ let winsForCape = 1;
 let progressKept = true;
 let questWeapons = []; // The keys of those that earn the Quest Cape
 let items = {}; // What can be wielded, from progress.py
+let lockedEmotes = {}; // The emotes that have to be unlocked, and how
+let efforts = { items: {}, titles: {}, capes: [] }; // About how hard each thing is to get, to sort them by
 let godCapes = {}; // Which counts each of the gods' capes takes, likewise
 let titles = {}; // What can be shown after a name, likewise
 let stats = ["wins"]; // What else is counted, in the order that comes after the skills
 function learnLog(log) {
-  ({ tasksForCape, winsForCape, questWeapons, items, titles, godCapes, stats, progressKept } = log);
+  ({ tasksForCape, winsForCape, questWeapons, items, titles, godCapes, stats, efforts, emotes: lockedEmotes, progressKept } = log);
 }
 function myProgress() {
   const counts = String(saved("collectionLog") ?? "").split(":")[0].split(".").map(Number);
@@ -422,7 +424,9 @@ async function showSkills() {
   $("skills").scrollTop = 0; // Opening it moves down to the button.
 }
 function listSkills() {
-  const all = vaultItems();
+  // From easy to hard within each kind
+  const effort = ({ slot, item }) => (slot === "cape" ? efforts.capes[item - 1] : efforts[slot === "title" ? "titles" : "items"][item]);
+  const all = vaultItems().sort((a, b) => effort(a) - effort(b));
   const have = all.filter(({ locked }) => !locked).length;
   $("skills-count").textContent = have + " / " + all.length;
   $("skills-count").className = have === all.length ? "all" : have ? "some" : "";
@@ -839,7 +843,7 @@ function startEmote(player, emote, now) {
   if (player.emote?.kind === emote.kind && Math.abs(player.emote.start - start) < game.tickMs) return;
   player.emote = { kind: emote.kind, start };
   if (emote.ticks > 1 || emote.kind === "barrage" || emote.kind in SPEC_HITS) return; // Those have sounds of their own.
-  const name = emote.kind === "cape" ? "capeEmote" : emote.kind === "clap" || emote.kind === "cheer" ? "clap" : emote.kind === "dig" ? "dig" : "emote";
+  const name = emote.kind === "cape" ? "capeEmote" : emote.kind === "clap" || emote.kind === "cheer" ? "clap" : emote.kind === "dig" ? "dig" : emote.kind === "energy" ? "energy" : "emote";
   const me = game.state.players.find((p) => p.id === game.id);
   sound.play(name, player.id === game.id ? 1 : 0.6 * nearness(name, player.route.at(-1), me));
 }
@@ -3962,13 +3966,13 @@ $("chat-form").addEventListener("submit", (event) => {
 // ---------- Emotes ----------
 
 $("emotes").append(
-  ...[...Object.entries(EMOTES), ["cape", "Skill cape"]].map(([kind, label]) => {
+  ...[...Object.entries(EMOTES), ["cape", "Skill cape"], ["energy", "White Monster"]].map(([kind, label]) => {
     const button = document.createElement("button");
     button.type = "button";
     button.dataset.emote = kind;
     const canvas = document.createElement("canvas");
     [canvas.width, canvas.height] = [40, 56];
-    button.append(canvas, label);
+    button.append(canvas, label, document.createElement("small"));
     button.addEventListener("click", () => {
       send({ type: "emote", kind });
       showEmotes(false);
@@ -3991,6 +3995,13 @@ function showEmotes(open = $("emotes").hidden) {
       button.disabled = !cape;
       button.title = cape ? "" : "Put on a skill cape at the bank first";
       c.drawImage(capePicture(cape ?? CAPES.Attack), 4, 12);
+    } else if (emote === "energy") {
+      const { stat, needed, how } = lockedEmotes[emote] ?? { how: "" };
+      button.disabled = !((myProgress()[SKILLS.length + stats.indexOf(stat)] || 0) >= needed);
+      button.title = button.disabled ? "To unlock: " + how : "";
+      button.lastChild.textContent = button.disabled ? how : "";
+      drawPerson(c, emoting(outfit, emote, 2.5).sprite, VIEW_LEFT, VIEW_TOP);
+      drawEnergy(c, 2.5, VIEW_LEFT, VIEW_TOP, 1, false);
     } else drawPerson(c, emoting(outfit, emote, 0.15).sprite, VIEW_LEFT, VIEW_TOP);
   }
 }

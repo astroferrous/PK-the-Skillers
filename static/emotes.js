@@ -66,6 +66,80 @@ const EMOTES = {
   think: "Think", angry: "Angry", dance: "Dance", jig: "Jig", spin: "Spin", headbang: "Headbang",
 };
 
+// The one with the energy drink goes through once: when, in seconds, the can is opened, is at their lips, is
+// empty, is crushed against their forehead and is held up, and how long it all takes, as EMOTE_LENGTH in game.py
+const ENERGY = { open: 0.9, drink: 1.8, empty: 3.8, crush: 4.3, up: 4.9, long: 6 };
+// Where the can is: its top, and which way its bottom is from there
+function canAt(seconds) {
+  const { open, drink, empty, crush, up } = ENERGY;
+  if (seconds < open + 0.4) return { top: [14, 17], down: [0, 1] };
+  if (seconds < drink) return { top: [15, 17], down: [-0.35, 0.94] };
+  if (seconds < empty) return { top: [16, 17], down: [-0.62, -0.78 + 0.04 * Math.sin(seconds * 4 * Math.PI)] };
+  if (seconds < crush) return { top: [-1, 3], down: [0.2, 0.98] };
+  if (seconds < up) return { top: [16, 5], down: [0, 1], crushed: true };
+  return { top: [2 + Math.sin(seconds * 24) * 0.6, -3], down: [0, 1], crushed: true };
+}
+// The can itself, white with three grey claw marks, and its fizz. busy: with everything round it
+function drawEnergy(c, seconds, x, y, size, busy = true) {
+  const { box, poly, line } = pen(c);
+  const { top, down, crushed } = canAt(seconds);
+  const long = crushed ? 5 : 11;
+  const at = (along, across) => [x + (top[0] + down[0] * along - down[1] * across) * size, y + (top[1] + down[1] * along + down[0] * across) * size];
+  const slab = (color, a, b, l, r) => poly(color, at(a, l), at(a, r), at(b, r), at(b, l));
+  slab("#17130f", -1, long + 1, -4.4, 4.4);
+  slab("#aab1b7", 0, long, -2.8, 2.8);
+  slab("#f6f6f3", 1, long - 1, -3.5, 3.5);
+  slab("#cdd2d6", 1, long - 1, -3.5, -1.9);
+  for (const across of [-1.9, 0, 1.9]) line("#7d868d", ...at(long * 0.27, across + 0.4), ...at(long * (across ? 0.68 : 0.8), across - 0.3), 0.9 * size);
+  // Fingers round it
+  if (!crushed) slab("#17130f", long * 0.52, long * 0.52 + 0.8, 1.4, 4.4);
+  if (!busy) return;
+  const dot = (color, a, b, s) => box(color, x + a * size, y + b * size, s * size, s * size);
+  const say = (text, a, b) => {
+    c.font = Math.round(13 * size) + "px Bold, sans-serif";
+    c.textAlign = "center";
+    for (const [color, off] of [["#000", 1], ["#ffff00", 0]]) (c.fillStyle = color), c.fillText(text, x + (a + off) * size, y + (b + off) * size);
+  };
+  const { open, drink, empty, crush, up } = ENERGY;
+  const fizz = seconds - open;
+  if (fizz > 0 && fizz < 0.8) {
+    // Spray, up and out from the tab
+    for (let i = 0; i < 14; i++) {
+      const way = Math.sin(i * 2.4) * 15;
+      const up = fizz * (26 + (i % 4) * 9) - fizz * fizz * 30;
+      dot(i % 3 ? "#ffffff" : "#cfe6f2", top[0] + way * fizz * 1.4, top[1] - 2 - up, fizz < 0.5 ? 2 : 1);
+    }
+    say("Tssk!", 37, 6);
+  }
+  if (seconds > drink && seconds < empty) {
+    const gulp = ((seconds - drink) % 1) / 1;
+    say("Glug", gulp < 0.5 ? 36 : -8, 8 - (gulp % 0.5) * 12);
+    dot("#e6f4fb", 18, 19 + (((seconds * 1.6) % 1) * 12), 1.4); // A drip off their chin
+  }
+  const hit = (seconds - crush) / (up - crush);
+  if (hit >= 0 && hit < 1) {
+    // Bits flying off their forehead
+    for (let i = 0; i < 10; i++) {
+      const turn = i * 0.63;
+      const out = 6 + hit * 16;
+      dot(i % 2 ? "#ffffff" : "#ffd23f", 16 + Math.cos(turn) * out, 8 + Math.sin(turn) * out * 0.8 + hit * hit * 8, hit < 0.6 ? 2 : 1);
+    }
+    say("Crunch!", 42, 2);
+  }
+  if (seconds > up) {
+    // Full of energy
+    say("Ahh!", 38, 2);
+    for (let i = 0; i < 8; i++) {
+      const rise = (seconds / 0.7 + i * 0.37) % 1;
+      const [a, b] = [16 + (i % 2 ? 1 : -1) * (17 + (i % 3) * 4), 42 - rise * 46];
+      for (const [color, wide] of [["#17130f", 2.6], ["#f4fbff", 1.2]]) {
+        const bolt = [[a + 2, b], [a - 1.5, b + 4.5], [a + 1.5, b + 4.5], [a - 2, b + 9]].map(([p, q]) => [x + p * size, y + q * size]);
+        for (let k = 0; k < 3; k++) line(color, ...bolt[k], ...bolt[k + 1], wide * size);
+      }
+    }
+  }
+}
+
 // Where the body goes, for t from 0 to 1 through one go. Arms are the elbow and
 // the hand on the left of the picture; the other side is a mirror image.
 // reach: the same seen from the side, for each arm, from the shoulder.
@@ -254,6 +328,19 @@ const POSES = {
   },
   sneak: (t) => ({ dir: t < 0.5 ? "right" : "left", bob: 1 }),
   flip: (t) => ({ ...POSES.spin(t), lift: 12 * Math.sin(Math.PI * t) }),
+  // Holds the can and pulls the tab, puts it to their lips with their head back,
+  // crushes it against their forehead, and throws both arms up
+  energy(t) {
+    const seconds = t * ENERGY.long + 0.001; // So as not to fall just short of a time above
+    const { open, drink, empty, crush, up } = ENERGY;
+    const tab = seconds < open ? [3, 25, 14, 20] : [3, 24, 9, 18];
+    if (seconds < open + 0.4) return { arms: [[3, 26, 11, 24], tab], head: [0, 1], over: true };
+    if (seconds < drink) return { arms: [[2, 25, 11, 22], REST], over: true };
+    if (seconds < empty) return { arms: [[1, 18, 9, 11], HIPS], head: [0, -2], bob: wave2(seconds, 2) > 0 ? 1 : 0, over: true };
+    if (seconds < crush) return { arms: [[0, 18, 1, 10], HIPS], head: [1, 0], over: true };
+    if (seconds < up) return { arms: [[1, 15, 11, 9], HIPS], head: [0, seconds < crush + 0.2 ? 2 : 0], bob: seconds < crush + 0.2 ? 1 : 0, over: true };
+    return { arms: [[1.5, 12, 2, 2], [1.5, 12, 2, 2 + wave2(seconds, 2)]], lift: 4 * Math.abs(wave2(seconds)) };
+  },
   drink: (t) => ({ arms: [REST, [2, 23, 14, t < 0.7 ? 16 : 24]], head: [0, t < 0.7 ? -1 : 0], over: true }),
   sway: (t) => ({ arms: [[1, 20, -2, 21 + 3 * wave2(t)], [1, 20, -2, 21 - 3 * wave2(t)]], head: [2 * wave2(t), 0] }),
 };
@@ -306,12 +393,13 @@ const poseName = (outfit, kind) => (kind === "cape" ? (capeOf(outfit)?.pose ?? "
 // Someone doing an emote, seconds after it began, with how far up they are
 const FRAMES = 12;
 function emoting(outfit, kind, seconds, dir) {
-  // It takes both hands to dig.
-  if (kind === "dig" && outfit.base !== undefined) outfit = dress(outfit.base, { weapon: null, shield: null, hat: outfit.headgear, body: outfit.robes, boots: outfit.boots, gloves: outfit.gloves, neck: outfit.neck, cape: outfit.cape, packColor: outfit.packColor, crystalColor: outfit.crystalColor });
+  // It takes both hands to dig, or to open a can.
+  if ((kind === "dig" || kind === "energy") && outfit.base !== undefined) outfit = dress(outfit.base, { weapon: null, shield: null, hat: outfit.headgear, body: outfit.robes, boots: outfit.boots, gloves: outfit.gloves, neck: outfit.neck, cape: outfit.cape, packColor: outfit.packColor, crystalColor: outfit.crystalColor });
   const name = poseName(outfit, kind);
   const spec = name in MOVES; // Only once through, and in finer steps
-  const frame = spec ? Math.floor(Math.min(0.99, seconds / SPEC_SECONDS) * 50) : Math.floor(((seconds * (POSE_SPEED[name] ?? 1)) % 1) * FRAMES);
-  const pose = POSES[name](frame / (spec ? 50 : FRAMES), dir);
+  const once = kind === "energy" ? ENERGY.long * 10 : spec ? 50 : 0;
+  const frame = kind === "energy" ? Math.floor(Math.min(0.99, seconds / ENERGY.long) * once) : spec ? Math.floor(Math.min(0.99, seconds / SPEC_SECONDS) * 50) : Math.floor(((seconds * (POSE_SPEED[name] ?? 1)) % 1) * FRAMES);
+  const pose = POSES[name](frame / (once || FRAMES), dir);
   return { sprite: poseSprite(outfit, name, frame, pose), lift: pose.lift ?? 0 };
 }
 
@@ -320,6 +408,7 @@ function drawAround(c, outfit, kind, seconds, x, y, size) {
   const { box, oval, line } = pen(c);
   const at = (color, a, b, w, h) => box(color, x + a * size, y + b * size, w * size, h * size);
   const loop = (every, offset = 0) => (seconds / every + offset) % 1;
+  if (kind === "energy") return drawEnergy(c, seconds, x, y, size);
   if (kind === "barrage") {
     // Frost gathering round their hands
     for (let i = 0; i < 12; i++) {

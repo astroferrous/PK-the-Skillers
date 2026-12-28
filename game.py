@@ -429,6 +429,7 @@ class Player:
     visitor_tile: tuple = (0, 0)
     energised: int = 0  # Ticks left of running without tiring
     tired: bool = False  # Walking only because they ran out of energy
+    pools_used: set = field(default_factory=set)  # Which energy pools, this game
     thirsty: bool = False  # Has finished a task since their last energy pool
     pool_wait: int = 0  # What PKers have instead, having no tasks to finish
     at_table: bool = False  # Looking at the map table
@@ -833,6 +834,9 @@ class Lobby:
         player.skilled = True
         for name in progress.achieve(player.skills, stat):
             self._unlocked(player, name)
+        for name in progress.emotes_won(player.skills, stat):
+            player.inbox.append({"name": None, "text": f"You have unlocked the {name} emote! It is with the other emotes (G).", "ghost": False})
+            self.earned.setdefault(player.name, []).append(f"{name} emote")
 
     def _unlocked(self, player, name):
         player.inbox.append({"name": None, "text": f"You have unlocked the {name}! Put {'them' if name.endswith(('boots', 'gloves', 'robes', 'hammers')) else 'it'} on at the bank.", "ghost": False})
@@ -944,6 +948,7 @@ class Lobby:
             p.bell_used = False
             p.running = True
             p.thirsty = False
+            p.pools_used = set()
             p.pool_wait = POOL_WAIT
             p.parts_done = Counter()
             p.stats = Counter()
@@ -1347,7 +1352,7 @@ class Lobby:
         """Act something out, for anyone who can see. Moving cuts it short."""
         if self.phase in ("meeting", "result") or player.task or player.at_table or player.at_orb or player.at_bank:
             return
-        if type(kind) is not str or kind not in EMOTES | {"cape"}:
+        if type(kind) is not str or kind not in EMOTES | {"cape"} and not progress.may_emote(player.skills, kind):
             return
         if kind == "cape" and not player.gear["cape"]:
             return  # Only for someone wearing one
@@ -1625,9 +1630,10 @@ class Lobby:
 
     def at_pool(self, player):
         """Whether they are beside an energy pool. Ghosts never need one."""
-        return (self.phase == "lobby" or self._can_act(player)) and any(
-            apart(spot, player.tile) <= 1 and spot in self.map.sight_from(*player.tile, 1) for spot in self.map.pools
-        )
+        return (self.phase == "lobby" or self._can_act(player)) and self._pool_beside(player) is not None
+
+    def _pool_beside(self, player):
+        return next((spot for spot in self.map.pools if apart(spot, player.tile) <= 1 and spot in self.map.sight_from(*player.tile, 1)), None)
 
     def pool_ready(self, player):
         """Skillers get one go for each task they finish, and PKers one every so often.
@@ -1649,6 +1655,11 @@ class Lobby:
         self._refresh(player)
         player.thirsty = False
         player.pool_wait = POOL_WAIT
+        spot = self._pool_beside(player)
+        if self.phase == "play" and spot not in player.pools_used:
+            player.pools_used.add(spot)
+            if player.pools_used >= set(self.map.pools):
+                self._achieve(player, "allPools")
 
     def head_count(self):
         """People in each room. Bodies count too, so the total never gives away a kill."""

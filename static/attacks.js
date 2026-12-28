@@ -2,7 +2,7 @@
 // The usual attack of each weapon whose own move in emotes.js is a special one,
 // or that has none there: how they stand for it, and what is drawn around it.
 
-const BASICS = { dds: "stab", claws: "rake", voidwaker: "hack", godsword: "heave", whip: "flick", scimitar: "slice", greataxe: "cleave", pickaxe: "peck", staff: "cast", maul: "pound", warhammer: "clobber", zaryte: "bolt", dinhs: "shove", dragonaxe: "hew", harpoon: "jab", darkbow: "loose", shortbow: "nip", fang: "pierce", warspear: "lunge", hammers: "batter", flail: "thresh", ahrimstaff: "hex", karilbow: "bolt" };
+const BASICS = { dds: "stab", claws: "rake", voidwaker: "hack", godsword: "heave", whip: "flick", scimitar: "slice", greataxe: "cleave", pickaxe: "peck", staff: "cast", maul: "pound", warhammer: "clobber", zaryte: "bolt", dinhs: "shove", dragonaxe: "hew", harpoon: "jab", darkbow: "loose", shortbow: "nip", fang: "pierce", warspear: "lunge", hammers: "batter", flail: "thresh", ahrimstaff: "hex", karilbow: "bolt", cracker: "slice" };
 const BASIC_HITS = { stab: [0.3], rake: [0.32], hack: [0.34], heave: [0.42], flick: [0.4], slice: [0.3], cleave: [0.46], peck: [0.36], cast: [0.62], pound: [0.38], clobber: [0.38], bolt: [0.54], shove: [0.34], hew: [0.36], jab: [0.3], loose: [0.64], nip: [0.42], pierce: [0.3], lunge: [0.3], batter: [0.34], thresh: [0.4], hex: [0.62] };
 const MOVES = { ...SPEC_HITS, ...BASIC_HITS };
 // When each starts and finishes its swing, out of 1

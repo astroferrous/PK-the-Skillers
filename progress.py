@@ -21,7 +21,7 @@ SKILL_OF = {"herbs": "farming", "potion": "herblore"}  # The activities not name
 TASKS_FOR_CAPE = 3
 # Counted after the skills. New ones go last, so that everyone keeps their old counts,
 # and "serpentine" has to stay although it no longer unlocks anything.
-STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain", "bounties", "untouched", "rightVotes", "reports", "repairs", "framed", "spoon", "ghostTasks", "goblin", "rangerboots", "wizardboots", "wildyWins", "skillerWins", "raceWins", "arenaWins", "frozen", "nightKills", "chased", "ahrimKills", "dharokKills", "guthanKills", "karilKills", "toragKills", "veracKills"]
+STATS = ["wins", "kills", "backstabs", "teleblocked", "selfReports", "burned", "survived", "secret", "megas", "barrows", "diaries", "clues", "rangerhat", "pickaxe", "blowpipe", "trident", "serpentine", "bowfa", "doubles", "warhammer", "zaryte", "bosses", "kbdSlain", "jadSlain", "zulrahSlain", "hunllefSlain", "bounties", "untouched", "rightVotes", "reports", "repairs", "framed", "spoon", "ghostTasks", "goblin", "rangerboots", "wizardboots", "wildyWins", "skillerWins", "raceWins", "arenaWins", "frozen", "nightKills", "chased", "ahrimKills", "dharokKills", "guthanKills", "karilKills", "toragKills", "veracKills", "allPools"]
 SLAIN = [stat for stat in STATS if stat.endswith("Slain")]  # "everyBoss" is the lowest of these.
 WINS = len(SKILLS)  # Where the wins as a PKer are
 WINS_FOR_CAPE = 1
@@ -56,6 +56,7 @@ ITEMS = {
     "karilbow": {"name": "Karil's crossbow", "slot": "weapon", "stat": "karilKills", "needed": 5, "how": "Beat Karil 5 times in the Barrows", "twoHanded": True},
     "hammers": {"name": "Torag's hammers", "slot": "weapon", "stat": "toragKills", "needed": 5, "how": "Beat Torag 5 times in the Barrows", "twoHanded": True},
     "flail": {"name": "Verac's flail", "slot": "weapon", "stat": "veracKills", "needed": 5, "how": "Beat Verac 5 times in the Barrows", "twoHanded": True},
+    "cracker": {"name": "Christmas cracker", "slot": "weapon", "stat": "clues", "needed": 3, "how": "Finish 3 clue scrolls"},
     "dinhs": {"name": "Dinh's bulwark", "slot": "weapon", "stat": "survived", "needed": 5, "how": "Survive 5 games", "twoHanded": True},
     "antidragon": {"name": "Anti-dragon shield", "slot": "shield", "stat": "burned", "needed": 1, "how": "Get burned by Elvarg as a skiller"},
     "defender": {"name": "Dragon defender", "slot": "shield", "stat": "survived", "needed": 1, "how": "Survive a game"},
@@ -94,6 +95,8 @@ ITEMS = {
     "toraghelm": {"name": "Torag's helm", "slot": "hat", "stat": "toragKills", "needed": 1, "how": "Beat Torag once in the Barrows"},
     "verachelm": {"name": "Verac's helm", "slot": "hat", "stat": "veracKills", "needed": 1, "how": "Beat Verac once in the Barrows"},
     "neitiznot": {"name": "Helm of Neitiznot", "slot": "hat", "stat": "repairs", "needed": 5, "how": "Help to fix 5 sabotages"},
+    "santahat": {"name": "Santa hat", "slot": "hat", "stat": "skillerWins", "needed": 10, "how": "Win 10 games as a skiller"},
+    "hweenmask": {"name": "Red halloween mask", "slot": "hat", "stat": "ghostTasks", "needed": 5, "how": "Finish 5 tasks as a ghost"},
     "goblin": {"name": "Goblin mask", "slot": "hat", "stat": "goblin", "needed": 1, "how": "Enter a secret code in the Collection Log"},
     "rangerhat": {"name": "Ranger hat", "slot": "hat", "stat": "rangerhat", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has it"},
     "rangerboots": {"name": "Ranger boots", "slot": "boots", "stat": "rangerboots", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has them"},
@@ -120,6 +123,31 @@ TITLES = {
     "emo": {"name": "the Emo", "stat": "secret", "needed": 1, "how": "Enter a secret code in the Collection Log"},
     "mindgoblin": {"name": "the Mind Goblin", "stat": "goblin", "needed": 1, "how": "Enter a secret code in the Collection Log"},
 }  # fmt: skip
+# Emotes that have to be unlocked. How they look is in static/emotes.js.
+EMOTES = {
+    "energy": {"name": "White Monster", "stat": "allPools", "needed": 1, "how": "Use all 3 energy pools in one game"},
+}
+
+# About how many games it takes to get one of each, as a guess, to sort the Collection Log from easy to hard. You are a
+# PKer in about one game in four. A drop counts the tries it takes, such as 50 caskets.
+ONLY_CODE = 10**6
+EFFORT = {
+    **dict.fromkeys(SKILLS, 1.5), "tasks": 0.15, "ghostTasks": 0.6, "reports": 1, "repairs": 0.7, "rightVotes": 1.5, "framed": 4,
+    "skillerWins": 2, "survived": 2, "burned": 4, "clues": 2, "raceWins": 4, "arenaWins": 2.1, "wildyWins": 3, "barrows": 3,
+    "kills": 2, "backstabs": 4, "teleblocked": 5, "selfReports": 5.5, "chased": 4.5, "nightKills": 6, "doubles": 6.5, "bounties": 6, "frozen": 3,
+    "wins": 6, "untouched": 15, "bosses": 3, "everyBoss": 12, **dict.fromkeys(SLAIN, 5),
+    **dict.fromkeys((stat for stat in STATS if stat.endswith("Kills") and stat != "nightKills"), 0.7),
+    **dict.fromkeys(("blowpipe", "trident", "warhammer", "zaryte"), 50), "bowfa": 70,
+    **dict.fromkeys(("rangerhat", "pickaxe", "rangerboots", "wizardboots"), 100),
+    **dict.fromkeys(("secret", "megas", "goblin", "spoon", "diaries"), ONLY_CODE),
+}  # fmt: skip
+
+
+def effort(thing):
+    """About how many games something in ITEMS or TITLES takes, the easier way if there are two"""
+    return min(EFFORT[way["stat"]] * way["needed"] for way in (thing, thing.get("also")) if way)
+
+
 # Every weapon but those that only come from a code. All of them earn the Quest Cape.
 QUEST_WEAPONS = [key for key, item in ITEMS.items() if item["slot"] == "weapon" and item["stat"] not in ("secret", "megas")]
 MAX_CAPE = len(SKILLS) + 1
@@ -157,6 +185,15 @@ GOD_CAPES = {
     "Dizana's quiver": {"needed": {"arenaWins": 15}, "how": "Win 15 games in the PvP arena"},
 }
 LAST_CAPE = QUEST_CAPE + len(GOD_CAPES)
+
+
+def efforts():
+    """The effort of everything in the Collection Log. The capes are by number, from 1."""
+    skill = TASKS_FOR_CAPE * EFFORT[SKILLS[0]]
+    capes = [skill] * len(SKILLS) + [skill * len(SKILLS), WINS_FOR_CAPE * EFFORT["wins"], ONLY_CODE, sum(effort(ITEMS[key]) for key in QUEST_WEAPONS)]
+    capes += [sum(EFFORT[stat] * needed for stat, needed in cape["needed"].items()) for cape in GOD_CAPES.values()]
+    return {"items": {key: effort(one) for key, one in ITEMS.items()}, "titles": {key: effort(one) for key, one in TITLES.items()}, "capes": capes}
+
 
 ON_RENDER = os.environ.get("RENDER") == "true"
 # Changing the key wipes out everybody's progress. Render makes it, as set out
@@ -218,6 +255,15 @@ def count_of(counts, stat):
     if stat == "everyBoss":
         return min(counts[index_of(one)] for one in SLAIN)
     return sum(counts[:WINS]) if stat == "tasks" else counts[index_of(stat)]
+
+
+def may_emote(counts, kind):
+    return kind in EMOTES and count_of(counts, EMOTES[kind]["stat"]) >= EMOTES[kind]["needed"]
+
+
+def emotes_won(counts, stat):
+    """The emotes that the last one of a stat unlocked"""
+    return [emote["name"] for emote in EMOTES.values() if emote["stat"] == stat and emote["needed"] == count_of(counts, stat)]
 
 
 def titles_won(counts, stat):
@@ -294,7 +340,7 @@ def unlock_all(counts):
     """Raises every count to what its rewards take, and leaves higher ones alone."""
     needed = []
     for stat in (*SKILLS, *STATS):
-        takes = [thing["needed"] for thing in (*ITEMS.values(), *TITLES.values()) if thing["stat"] in adds_to(stat)]
+        takes = [thing["needed"] for thing in (*ITEMS.values(), *TITLES.values(), *EMOTES.values()) if thing["stat"] in adds_to(stat)]
         takes += [cape["needed"][stat] for cape in GOD_CAPES.values() if stat in cape["needed"]]
         takes += [TASKS_FOR_CAPE] if stat in SKILLS else {"wins": [WINS_FOR_CAPE], "diaries": [1]}.get(stat, [])
         needed.append(max(takes, default=0))

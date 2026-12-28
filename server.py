@@ -349,6 +349,8 @@ LOG = {
     "titles": progress.TITLES,
     "godCapes": progress.GOD_CAPES,
     "stats": progress.STATS,
+    "efforts": progress.efforts(),
+    "emotes": progress.EMOTES,
 }
 
 
