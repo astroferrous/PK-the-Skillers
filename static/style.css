@@ -191,6 +191,9 @@ select:focus-visible {
   width: 190px;
   margin-top: 4px;
 }
+.part[hidden] {
+  display: none;
+}
 .part button,
 #model button {
   min-width: 40px;

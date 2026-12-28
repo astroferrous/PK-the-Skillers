@@ -546,15 +546,14 @@ function wear(outfit) {
   else showMe();
 }
 
-// What they have on, and the assembler or crystal armour too while its colour is being picked
-const designed = () =>
-  dress(design.look, {
-    ...myGear(),
-    packColor: partColor(PACK_PART),
-    crystalColor: partColor(CRYSTAL_PART),
-    ...(design.part === PACK_PART && { cape: CAPE_NAMES.indexOf("Ava's assembler") }),
-    ...(design.part === CRYSTAL_PART && { hat: "crystalhelm", body: "crystalbody" }),
-  });
+const designed = () => dress(design.look, { ...myGear(), packColor: partColor(PACK_PART), crystalColor: partColor(CRYSTAL_PART) });
+// The assembler and crystal armour only have a colour to pick while they are on.
+function hasPart(i) {
+  const { cape, hat, body } = myGear() ?? {};
+  if (i === PACK_PART) return Boolean(CAPES[CAPE_NAMES[cape]]?.pack);
+  if (i === CRYSTAL_PART) return Boolean(GEAR[hat]?.dyed || GEAR[body]?.dyed);
+  return true;
+}
 function pickPart(i) {
   if (i === PACK_PART && design.part !== i) design.turn = 2; // To see it
   if (i === CRYSTAL_PART && design.part !== i) design.turn = 0;
@@ -565,6 +564,7 @@ function showDesign() {
   paint($("model-view"), designed(), TURNS[design.turn]);
   for (const row of document.querySelectorAll("#designer .part")) {
     const i = Number(row.dataset.part);
+    row.hidden = !hasPart(i);
     const option = PARTS[i].options[design.look[i]] ?? design.look[i];
     if (option.startsWith("#")) {
       row.querySelector("i").style.background = option;
@@ -938,7 +938,11 @@ function receive(state) {
   if (state.weather?.flash && !before.weather?.flash) game.flashAt = performance.now();
   game.state = state;
   game.you = state.you;
-  if (["meeting", "result"].includes(state.phase) && !$("emotes").hidden) showEmotes(false);
+  if (!$("emotes").hidden) {
+    // It stays open, so it has to keep up with what they wear and unlock.
+    const { outfit } = state.roster.find((r) => r.id === game.id);
+    if (["meeting", "result"].includes(state.phase) || outfit !== showEmotes.outfit || saved("collectionLog") !== showEmotes.log) showEmotes(true);
+  }
   if (state.you.goal) game.aim = null;
   $("run").setAttribute("aria-pressed", String(state.you.running));
   $("run-label").textContent = (state.you.running ? "Running: " : "Walking: ") + state.you.energy + "%";
@@ -3973,10 +3977,7 @@ $("emotes").append(
     const canvas = document.createElement("canvas");
     [canvas.width, canvas.height] = [40, 56];
     button.append(canvas, label, document.createElement("small"));
-    button.addEventListener("click", () => {
-      send({ type: "emote", kind });
-      showEmotes(false);
-    });
+    button.addEventListener("click", () => send({ type: "emote", kind }));
     return button;
   }),
 );
@@ -3986,6 +3987,7 @@ function showEmotes(open = $("emotes").hidden) {
   $("emote-button").setAttribute("aria-expanded", String(open));
   if (!open || !game) return;
   const { outfit } = game.state.roster.find((r) => r.id === game.id);
+  Object.assign(showEmotes, { outfit, log: saved("collectionLog") });
   for (const button of $("emotes").children) {
     const { emote } = button.dataset;
     const c = button.firstChild.getContext("2d");

@@ -293,6 +293,7 @@ def test_the_admin_code_unlocks_every_cape(monkeypatch):
             counts = progress.read((await next_of(ws, "unlocked"))["progress"])
             assert counts[0] == 50 and all(progress.may_wear(counts, cape) for cape in range(progress.LAST_CAPE + 1))
             assert all(progress.may_wield(counts, item["slot"], key) for key, item in progress.ITEMS.items())
+            assert all(progress.may_emote(counts, kind) for kind in progress.EMOTES)
             # In a lobby, where it counts at once and for nobody else
             await ws.send_json({"type": "create", "name": "Host"})
             code = (await next_of(ws, "welcome"))["code"]
