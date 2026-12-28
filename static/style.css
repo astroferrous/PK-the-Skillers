@@ -221,6 +221,22 @@ select:focus-visible {
 .part .pick[aria-pressed="true"] {
   border-color: #ffd23f;
 }
+#colors .part {
+  margin-top: 2px;
+}
+#colors .part button {
+  min-height: 34px;
+}
+#colors .pick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+}
+#colors .pick i {
+  width: 20px;
+  margin: 0;
+}
 #picker {
   margin-top: 8px;
   text-align: center;
@@ -2153,6 +2169,11 @@ select {
   #designer-body {
     flex-wrap: wrap;
     gap: 8px;
+  }
+  #colors .pick {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
   }
   #model {
     /* Stays in view while you scroll to the colours */

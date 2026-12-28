@@ -226,10 +226,10 @@ function myName() {
   return name;
 }
 
-$("create").addEventListener("click", () => connect({ type: "create", name: myName(), outfit: saved("outfit"), gear: saved("gear"), titleColor: saved("titleColor"), packColor: saved("packColor"), progress: saved("collectionLog") }));
+$("create").addEventListener("click", () => connect({ type: "create", name: myName(), outfit: saved("outfit"), gear: saved("gear"), titleColor: saved("titleColor"), packColor: saved("packColor"), crystalColor: saved("crystalColor"), progress: saved("collectionLog") }));
 $("join-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if ($("code").value.trim()) connect({ type: "join", name: myName(), code: $("code").value, outfit: saved("outfit"), gear: saved("gear"), titleColor: saved("titleColor"), packColor: saved("packColor"), progress: saved("collectionLog") });
+  if ($("code").value.trim()) connect({ type: "join", name: myName(), code: $("code").value, outfit: saved("outfit"), gear: saved("gear"), titleColor: saved("titleColor"), packColor: saved("packColor"), crystalColor: saved("crystalColor"), progress: saved("collectionLog") });
   else $("menu-message").textContent = "Enter a lobby code, or create a lobby.";
 });
 $("name").value = sessionStorage.getItem("name") || "";
@@ -281,7 +281,7 @@ if (!saved("gear")) {
 
 // How many tasks of each skill you have finished, as signed by the server.
 // The numbers can be read here, but not changed: it checks them when you join.
-const SKILLS = CAPE_NAMES.slice(1, -10); // After them come the Max, Fire, Achievement and Quest Capes, the gods', Pete Kayer's, Ava's assembler and the Void cape.
+const SKILLS = CAPE_NAMES.slice(1, CAPE_NAMES.indexOf("Max Cape")); // After them come the Max, Fire, Achievement and Quest Capes, and those in GOD_CAPES in progress.py.
 let tasksForCape = 3; // As in progress.py, until the server says
 let winsForCape = 1;
 let progressKept = true;
@@ -298,6 +298,7 @@ function myProgress() {
   return [...SKILLS, ...stats].map((_, i) => counts[i] || 0);
 }
 const myPackColor = () => (game ? game.state.roster.find((r) => r.id === game.id)?.packColor : saved("packColor")) ?? PACK_COLOR;
+const myCrystalColor = () => (game ? game.state.roster.find((r) => r.id === game.id)?.crystalColor : saved("crystalColor")) ?? CRYSTAL_COLOR;
 const myGear = () => (game ? game.state.roster.find((r) => r.id === game.id)?.gear : saved("gear"));
 function titleProgress(key) {
   const { stat, needed } = titles[key];
@@ -473,7 +474,7 @@ function paint(canvas, outfit, dir = "down") {
 
 function showMe() {
   const outfit = saved("outfit");
-  paint($("me-view"), dress(isLook(outfit) || OUTFITS[outfit] ? outfit : 0, { ...myGear(), packColor: myPackColor() }));
+  paint($("me-view"), dress(isLook(outfit) || OUTFITS[outfit] ? outfit : 0, { ...myGear(), packColor: myPackColor(), crystalColor: myCrystalColor() }));
 }
 
 let titleRunning = false;
@@ -525,11 +526,14 @@ $("changes").addEventListener("toggle", async () => {
 // ---------- Character design ----------
 
 const TURNS = ["down", "right", "up", "left"];
-// The colours of their title and of Ava's assembler are picked along with their outfit, but are not part of it.
+// The colours of their title, of Ava's assembler and of crystal armour are picked along with their outfit, but are not part of it.
 const TITLE_COLORS = ["#ff981f", "#ffffff", "#00ffff", "#4dff4d", "#8fc8ff", "#cf9bff", "#ff8ad8", "#ff5a46", "#ffc24f", "#c8ccd4"];
 const PACK_COLORS = [PACK_COLOR, "#c0392b", "#4f8f3c", "#e0b83a", "#8e44ad", "#f2efe6", "#3b3b44", "#e67e22", "#e77fb0", "#8b8b98"];
-const PARTS = [...LOOK, { key: "titleColor", label: "Title", options: TITLE_COLORS }, { key: "packColor", label: "Assembler", options: PACK_COLORS }];
+// As it comes, and then as each clan of elves has it
+const CRYSTAL_COLORS = [CRYSTAL_COLOR, "#3f6fa8", "#5f9a63", "#bfb355", "#9c3a36", "#2c2b2d", "#b3a6a4", "#7f4f86", "#e67e22", "#e77fb0"];
+const PARTS = [...LOOK, { key: "titleColor", label: "Title", options: TITLE_COLORS }, { key: "packColor", label: "Assembler", options: PACK_COLORS }, { key: "crystalColor", label: "Crystal", options: CRYSTAL_COLORS }];
 const PACK_PART = LOOK.length + 1;
+const CRYSTAL_PART = LOOK.length + 2;
 const design = { look: null, turn: 0, part: 10, hsv: [0, 0, 1] }; // part: whose colour the wheel changes
 
 function wear(outfit) {
@@ -538,10 +542,18 @@ function wear(outfit) {
   else showMe();
 }
 
-// What they have on, and the assembler too while its colour is being picked
-const designed = () => dress(design.look, { ...myGear(), packColor: partColor(PACK_PART), ...(design.part === PACK_PART && { cape: CAPE_NAMES.indexOf("Ava's assembler") }) });
+// What they have on, and the assembler or crystal armour too while its colour is being picked
+const designed = () =>
+  dress(design.look, {
+    ...myGear(),
+    packColor: partColor(PACK_PART),
+    crystalColor: partColor(CRYSTAL_PART),
+    ...(design.part === PACK_PART && { cape: CAPE_NAMES.indexOf("Ava's assembler") }),
+    ...(design.part === CRYSTAL_PART && { hat: "crystalhelm", body: "crystalbody" }),
+  });
 function pickPart(i) {
   if (i === PACK_PART && design.part !== i) design.turn = 2; // To see it
+  if (i === CRYSTAL_PART && design.part !== i) design.turn = 0;
   design.part = i;
 }
 
@@ -697,7 +709,7 @@ function openDesigner() {
     const color = saved(key) ?? options[0];
     design.look.push(options.includes(color) ? options.indexOf(color) : color);
   }
-  if (design.part === PACK_PART) design.part = 10;
+  if (design.part >= PACK_PART) design.part = 10;
   design.before = JSON.stringify(design.look);
   design.turn = 0;
   showDesign();
@@ -851,7 +863,7 @@ function receive(state) {
   }
   for (const entry of state.roster) {
     entry.worn = entry.outfit; // Without gear, as picked from the wardrobe
-    entry.outfit = dress(entry.outfit, { ...((lingering && game.lastGear.get(entry.id)) || entry.gear), packColor: entry.packColor });
+    entry.outfit = dress(entry.outfit, { ...((lingering && game.lastGear.get(entry.id)) || entry.gear), packColor: entry.packColor, crystalColor: entry.crystalColor });
     if (entry.id === game.id && JSON.stringify(entry.gear) !== JSON.stringify(saved("gear"))) save("gear", entry.gear);
   }
   const seen = new Set();
@@ -2835,7 +2847,7 @@ const vault = { turn: 0, note: "" };
 const vaultItems = () => [
   ...Object.entries(items).map(([key, { name, slot, how, twoHanded }]) => {
     const [done, needed] = itemProgress(key);
-    return { slot, item: key, name, picture: gearPicture(key), locked: done < needed, how: how + (needed > 1 ? " (" + done + " of " + needed + ")" : ""), twoHanded };
+    return { slot, item: key, name, picture: gearPicture(key, myCrystalColor()), locked: done < needed, how: how + (needed > 1 ? " (" + done + " of " + needed + ")" : ""), twoHanded };
   }),
   ...Object.entries(titles).map(([key, { name, how }]) => {
     const [done, needed] = titleProgress(key);
@@ -2860,7 +2872,7 @@ function capeIcon(cape) {
   if (CAPES[CAPE_NAMES[cape]].pack) return capePicture(CAPES[CAPE_NAMES[cape]], myPackColor());
   if (!capeIcons.has(cape)) {
     const canvas = newCanvas(32, 32);
-    const { color, trim, collar, badge, icon, hem, molten, torn, sign, rift } = CAPES[CAPE_NAMES[cape]];
+    const { color, trim, collar, badge, icon, hem, molten, torn, sign, rift, lava, quiver } = CAPES[CAPE_NAMES[cape]];
     const tools = pen(canvas.getContext("2d"));
     const { box, poly } = tools;
     if (rift) {
@@ -2870,11 +2882,18 @@ function capeIcon(cape) {
       capeIcons.set(cape, canvas);
       return canvas;
     }
+    if (quiver) {
+      drawQuiver(tools, [10, 11], [25, 27], 6);
+      outline(canvas);
+      capeIcons.set(cape, canvas);
+      return canvas;
+    }
     const low = torn ? [[24, 31], [20, 27], [16, 31], [12, 27], [8, 31]] : [];
     poly(trim, [9, 2], [23, 2], [28, torn ? 27 : 30], ...low, [4, torn ? 27 : 30]);
     poly(color, [10, 3], [22, 3], [26, torn ? 26 : 28], ...low.map(([x, y]) => [x, y - 2.5]), [6, torn ? 26 : 28]);
     poly(shade(color, 0.68), [20, 4], [22, 3], [26, torn ? 26 : 28], [22, torn ? 26 : 28]);
-    if (molten) for (const [x, y, w] of [[11, 7, 6], [15, 11, 7], [9, 15, 6], [16, 19, 7], [8, 23, 8]]) box("#ff8a1f", x, y, w, 2), box("#ffd23f", x + 1, y, w - 2, 1);
+    if (lava) drawLava(tools, 4, 25, (y) => [10 - (y - 3) * 0.17, 22 + (y - 3) * 0.17]), drawLavaHem(tools, [8, 16, 24], 28);
+    else if (molten) for (const [x, y, w] of [[11, 7, 6], [15, 11, 7], [9, 15, 6], [16, 19, 7], [8, 23, 8]]) box("#ff8a1f", x, y, w, 2), box("#ffd23f", x + 1, y, w - 2, 1);
     else if (badge) drawBadge(tools, badge, 11, 9);
     else drawIcon(tools, icon, sign ?? trim, 12, torn ? 11 : 9);
     hem?.forEach((shown, i) => box(shown, 7 + i * 2.6, 23, 3, 3));

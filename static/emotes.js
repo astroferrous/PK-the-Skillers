@@ -43,6 +43,10 @@ const CAPES = {
   "Ava's assembler": { color: "#86b0c4", trim: "#5a4326", collar: "#c4c2b6", pack: true, pose: "aim", way: "burst" },
   // A tear in the world, which drawVoidCape in characters.js draws
   "Void cape": { color: "#07040f", trim: "#c04bff", collar: "#7a18c4", rift: true, particles: "shards", pose: "raise", way: "round" },
+  // Black rock with lava in every crack, which drawLava in characters.js draws
+  "Infernal cape": { color: "#1b191a", trim: "#37332f", collar: "#4a4646", torn: true, lava: true, pose: "raise", picture: "flame", way: "burst", particles: "embers" },
+  // On the back instead of a cape. drawQuiver in characters.js draws it.
+  "Dizana's quiver": { color: "#2f6480", trim: "#5a3a30", collar: "#d9a92c", quiver: true, pose: "aim", way: "burst" },
 };
 const capeOf = (outfit) => CAPES[CAPE_NAMES[outfit.cape]];
 
@@ -303,7 +307,7 @@ const poseName = (outfit, kind) => (kind === "cape" ? (capeOf(outfit)?.pose ?? "
 const FRAMES = 12;
 function emoting(outfit, kind, seconds, dir) {
   // It takes both hands to dig.
-  if (kind === "dig" && outfit.base !== undefined) outfit = dress(outfit.base, { weapon: null, shield: null, hat: outfit.headgear, body: outfit.robes, boots: outfit.boots, gloves: outfit.gloves, neck: outfit.neck, cape: outfit.cape, packColor: outfit.packColor });
+  if (kind === "dig" && outfit.base !== undefined) outfit = dress(outfit.base, { weapon: null, shield: null, hat: outfit.headgear, body: outfit.robes, boots: outfit.boots, gloves: outfit.gloves, neck: outfit.neck, cape: outfit.cape, packColor: outfit.packColor, crystalColor: outfit.crystalColor });
   const name = poseName(outfit, kind);
   const spec = name in MOVES; // Only once through, and in finer steps
   const frame = spec ? Math.floor(Math.min(0.99, seconds / SPEC_SECONDS) * 50) : Math.floor(((seconds * (POSE_SPEED[name] ?? 1)) % 1) * FRAMES);
@@ -1030,9 +1034,12 @@ function drawParticles(c, outfit, dir, seconds, x, y, size) {
   const [middle, wide] = { up: [16, 13], down: [16, 17], left: [23, 7], right: [9, 7] }[dir];
   const drift = { left: 7, right: -7 }[dir] ?? 0;
   const embers = particles === "embers";
-  for (let i = 0; i < (embers ? 22 : 14); i++) {
+  const shards = particles === "shards";
+  for (let i = 0; i < (embers ? 22 : shards ? 16 : 14); i++) {
     const age = (seconds / (embers ? 1.7 : 2.2) + i * 0.618) % 1;
     let across = Math.sin(i * i * 1.3 + i + 0.6); // -1 to 1, the same each time round
+    // As many shards on the left as on the right, and as many stars, and likewise the infernal cape's embers
+    if (shards || capeOf(outfit).lava) across = (i & 2 ? 1 : -1) * (0.25 + 0.75 * ((i * 0.618) % 1));
     if (dir === "down") across = Math.sign(across) * (0.65 + Math.abs(across) * 0.35); // Not over your face
     const a = middle + across * (wide + (embers ? 3 : 0)) + drift * age;
     if (embers) {
@@ -1040,7 +1047,7 @@ function drawParticles(c, outfit, dir, seconds, x, y, size) {
       const s = age < 0.7 && i % 4 ? 2 : 1;
       c.globalAlpha = see * Math.min(1, (1 - age) * 2);
       at(["#fff3a0", "#ffd23f", "#ff8a1f", "#d8401a"][Math.floor(age * 4)], a + Math.sin(seconds * 4 + i) * 1.5, 41 - age * 46 + Math.sin(i * 5) * 4, s, s);
-    } else if (particles === "shards" && i % 2) {
+    } else if (shards && i % 2) {
       // Splinters of the void, edged like the three kinds of it
       const b = 40 - age * 26 + Math.sin(i * 5) * 5;
       c.globalAlpha = see * Math.sin(age * Math.PI);
@@ -1067,6 +1074,7 @@ function capePicture(cape, packColor) {
   if (!capePictures.has(key)) {
     capePictures.set(key, cape.picture ? picture(cape.picture) : drawing(32, 32, (p) => {
       if (cape.pack) return drawPack(p, 2, 5, 1, packColor);
+      if (cape.quiver) return drawQuiver(p, [10, 11], [25, 27], 6);
       if (cape.rift) {
         p.poly("#7a18c4", [18, 0], [21, 9], [31, 6], [24, 17], [26, 22], [15, 25], [8, 32], [10, 22], [1, 20], [8, 13], [6, 7], [14, 9]);
         p.poly("#c04bff", [17.5, 3], [20, 11], [27, 8.5], [22, 17], [23, 21], [14, 23], [10, 28], [12, 20.5], [4, 19], [10, 14], [8.5, 9], [15, 11]);

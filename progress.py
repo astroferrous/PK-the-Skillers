@@ -76,6 +76,7 @@ ITEMS = {
     "mystic": {"name": "Mystic robes", "slot": "body", "stat": "frozen", "needed": 10, "how": "Freeze 10 skillers with ice barrage"},
     "ahrimbody": {"name": "Ahrim's robes", "slot": "body", "stat": "ahrimKills", "needed": 3, "how": "Beat Ahrim 3 times in the Barrows"},
     "dharokbody": {"name": "Dharok's armour", "slot": "body", "stat": "dharokKills", "needed": 3, "how": "Beat Dharok 3 times in the Barrows"},
+    "crystalbody": {"name": "Crystal armour", "slot": "body", "stat": "hunllefSlain", "needed": 3, "how": "Help to beat Hunllef 3 times"},
     "guthanbody": {"name": "Guthan's armour", "slot": "body", "stat": "guthanKills", "needed": 3, "how": "Beat Guthan 3 times in the Barrows"},
     "karilbody": {"name": "Karil's armour", "slot": "body", "stat": "karilKills", "needed": 3, "how": "Beat Karil 3 times in the Barrows"},
     "toragbody": {"name": "Torag's armour", "slot": "body", "stat": "toragKills", "needed": 3, "how": "Beat Torag 3 times in the Barrows"},
@@ -87,6 +88,7 @@ ITEMS = {
     "voidmage": {"name": "Void mage helm", "slot": "hat", "stat": "magic", "needed": 10, "how": "Finish 10 magic tasks"},
     "ahrimhelm": {"name": "Ahrim's hood", "slot": "hat", "stat": "ahrimKills", "needed": 1, "how": "Beat Ahrim once in the Barrows"},
     "dharokhelm": {"name": "Dharok's helm", "slot": "hat", "stat": "dharokKills", "needed": 1, "how": "Beat Dharok once in the Barrows"},
+    "crystalhelm": {"name": "Crystal helm", "slot": "hat", "stat": "hunllefSlain", "needed": 1, "how": "Help to beat Hunllef once"},
     "guthanhelm": {"name": "Guthan's helm", "slot": "hat", "stat": "guthanKills", "needed": 1, "how": "Beat Guthan once in the Barrows"},
     "karilhelm": {"name": "Karil's coif", "slot": "hat", "stat": "karilKills", "needed": 1, "how": "Beat Karil once in the Barrows"},
     "toraghelm": {"name": "Torag's helm", "slot": "hat", "stat": "toragKills", "needed": 1, "how": "Beat Torag once in the Barrows"},
@@ -97,6 +99,7 @@ ITEMS = {
     "rangerboots": {"name": "Ranger boots", "slot": "boots", "stat": "rangerboots", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has them"},
     "wizardboots": {"name": "Wizard boots", "slot": "boots", "stat": "wizardboots", "needed": 1, "how": "Finish clue scrolls. 1 casket in 50 has them"},
     "dragonboots": {"name": "Dragon boots", "slot": "boots", "stat": "wins", "needed": 10, "how": "Win 10 games as a PKer"},
+    "treads": {"name": "Avernic treads (max)", "slot": "boots", "stat": "everyBoss", "needed": 5, "how": "Help to beat each of the four group events 5 times"},
 }  # fmt: skip
 # What can be shown after someone's name, by the same counts. "tasks" is all of the
 # skills together.
@@ -141,7 +144,8 @@ QUEST_CAPE = FIRE_CAPE + 2
 # The capes of the gods, in order after those: Saradomin's for skillers who find
 # PKers, Zamorak's for PKers, and Guthix's for a balance of the two. Pete Kayer's
 # is made like them, and is for the arena, and so is Ava's assembler, for ranged tasks.
-# The Void cape is for kills at night.
+# The Void cape is for kills at night, the Infernal cape for beating Jad again and again,
+# and Dizana's quiver for the arena, as hers is for the Colosseum.
 GOD_CAPES = {
     "Imbued Saradomin cape": {"needed": {"rightVotes": 5}, "how": "Vote for a PKer 5 times as a skiller"},
     "Imbued Guthix cape": {"needed": {"kills": 3, "rightVotes": 3}, "how": "Keep the balance: kill 3 skillers as a PKer, and vote for a PKer 3 times as a skiller"},
@@ -149,6 +153,8 @@ GOD_CAPES = {
     "Pete Kayer cape": {"needed": {"arenaWins": 10}, "how": "Win 10 games in the PvP arena"},
     "Ava's assembler": {"needed": {"ranged": 5}, "how": "Finish 5 ranged tasks"},
     "Void cape": {"needed": {"nightKills": 5}, "how": "Kill 5 skillers in games at night"},
+    "Infernal cape": {"needed": {"jadSlain": 15}, "how": "Help to beat Jad 15 times"},
+    "Dizana's quiver": {"needed": {"arenaWins": 15}, "how": "Win 15 games in the PvP arena"},
 }
 LAST_CAPE = QUEST_CAPE + len(GOD_CAPES)
 

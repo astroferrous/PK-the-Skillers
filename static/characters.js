@@ -56,21 +56,36 @@ const LOOK = [
   { key: "iris", label: "Eyes", options: ["#2a1c12", "#7a4a1e", "#3f7fd0", "#6fc3ea", "#3f9a4a", "#8a8f3a", "#8b8b98", "#e0a020", "#c0392b", "#8e44ad"] },
 ];
 // The capes by number, as in emotes.js
-const CAPE_NAMES = ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape", "Achievement Cape", "Quest Cape", "Imbued Saradomin cape", "Imbued Guthix cape", "Imbued Zamorak cape", "Pete Kayer cape", "Ava's assembler", "Void cape"];
+const CAPE_NAMES = ["None", "Attack", "Strength", "Defence", "Ranged", "Prayer", "Magic", "Runecraft", "Hitpoints", "Crafting", "Mining", "Smithing", "Fishing", "Cooking", "Firemaking", "Woodcutting", "Agility", "Herblore", "Thieving", "Fletching", "Slayer", "Farming", "Construction", "Hunter", "Sailing", "Max Cape", "Fire Cape", "Achievement Cape", "Quest Cape", "Imbued Saradomin cape", "Imbued Guthix cape", "Imbued Zamorak cape", "Pete Kayer cape", "Ava's assembler", "Void cape", "Infernal cape", "Dizana's quiver"];
 const HATS = ["none", "helm", "wizard", "hood", "party", "chef", "horned", "bandana"];
+
+const CRYSTAL_COLOR = "#b9c7d9"; // As in game.py
+// Of its plates, the cloth between them and the trousers. As it comes, pale plates go with teal cloth. In any other
+// colour, as the elves dye it, the cloth is a darker shade of the plates, or a paler one if they are nearly black.
+function crystalColors(plate = CRYSTAL_COLOR) {
+  if (plate === CRYSTAL_COLOR) return { plate, cloth: "#456f6d", under: "#666d6a" };
+  if (brightness(plate) >= 60) return { plate, cloth: shade(plate, 0.58), under: shade(plate, 0.36) };
+  const paler = (add) => "#" + [1, 3, 5].map((i) => (parseInt(plate.slice(i, i + 2), 16) + add).toString(16).padStart(2, "0")).join("");
+  return { plate: paler(14), cloth: paler(52), under: paler(30) };
+}
 
 // Everything drawBody needs to know, for either kind of outfit
 function styleOf(outfit) {
   if (outfit.base !== undefined) {
-    const { base, weapon, shield, headgear, robes, boots, gloves, neck, cape, packColor } = outfit; // See dress in gear.js.
+    const { base, weapon, shield, headgear, robes, boots, gloves, neck, cape, packColor, crystalColor } = outfit; // See dress in gear.js.
     const style = styleOf(base);
     if (headgear) {
-      const { hat, main, trim, full, beast, glow } = GEAR[headgear];
+      const { hat, main, trim, full, beast, glow, dyed } = GEAR[headgear];
       Object.assign(style, { hat, hatMain: main, hatTrim: trim, beast, glow });
+      if (dyed) Object.assign(style, { hatMain: crystalColors(crystalColor).plate, hatTrim: crystalColors(crystalColor).cloth });
       if (full) Object.assign(style, { hairStyle: "Bald", jaw: "Clean-shaven", glasses: false, monocle: false });
       if (["Spiky", "Mohawk", "Topknot", "Big", "Tuft"].includes(style.hairStyle)) style.hairStyle = "Short";
     }
     if (robes) Object.assign(style, { sleeve: undefined, cuff: undefined, belt: undefined, collar: undefined, ruff: undefined, armMain: GEAR[robes].robes.arms ? undefined : style.main }, GEAR[robes].robes);
+    if (robes && GEAR[robes].dyed) {
+      const { plate, cloth, under } = crystalColors(crystalColor);
+      Object.assign(style, { main: cloth, armMain: cloth, trim: plate, cuff: plate, leg: under });
+    }
     if (boots) Object.assign(style, { glove: style.glove ?? style.shoe, feet: "Boots", shoe: GEAR[boots].boots.main, boots: GEAR[boots].boots });
     if (gloves) Object.assign(style, { hands: "Gloves", glove: GEAR[gloves].gloves.main, gloves: GEAR[gloves].gloves });
     if (neck) style.amulet = GEAR[neck].amulet;
@@ -311,6 +326,35 @@ const BARROWS_HELMS = {
     for (const x of [10, 13, 17, 20]) box(deep, x, 8, 2, 9);
   },
 };
+// Two tall ears, a point on the brow, and a mask with a strip of cloth down the middle
+function drawCrystalHelm({ box, poly, line }, { main, trim, dark, light, side, back }) {
+  if (side) {
+    poly(dark, [12, 0], [13, -6], [17, 0]);
+    poly(main, [6, 4], [6, -2], [7, -7], [11, -3], [17, -3], [22, 0], [26, 6], [24, 9], [17, 9], [17, 13], [25, 14], [25, 18], [21, 22], [13, 20], [9, 17], [7, 12]);
+    poly(dark, [6, 4], [6, -2], [7, -6], [9, 2], [11, 18.5], [9, 17], [7, 12]);
+    line(light, 13, -1, 19, 1), line(light, 18, 14, 22, 15), line(dark, 13, 9, 24, 9), line(light, 8, -4, 10, -1);
+    box(trim, 23, 13, 2, 7);
+    return;
+  }
+  for (const way of [-1, 1]) {
+    const at = (...points) => points.map(([x, y]) => [16 + way * x, y]);
+    poly(way < 0 ? main : dark, ...at([9, 3], [9.5, -2], [8.5, -7], [6.5, -3], [3, -2]));
+    poly(way < 0 ? light : main, ...at([7, 0], [8, -2], [8.3, -5.5], [6.8, -2]));
+  }
+  poly(main, [7, 8], [7, 3], [9, -1], [13, -3], [19, -3], [23, -1], [25, 3], [25, 8]);
+  poly(dark, [21, -2], [23, -1], [25, 3], [25, 8], [22, 8]);
+  if (back) {
+    poly(main, [7, 7], [25, 7], [24, 17], [16, 21], [8, 17]), poly(dark, [22, 7], [25, 7], [24, 17], [20, 19]);
+    line(dark, 16, -2, 16, 19), line(light, 10, 2, 13, -1);
+    return;
+  }
+  poly(main, [6.5, 6], [16, 7], [16, 10], [10, 8.5], [9.5, 13], [15, 14], [15, 22], [9, 19], [7, 14]);
+  poly(dark, [25.5, 6], [16, 7], [16, 10], [22, 8.5], [22.5, 13], [17, 14], [17, 22], [23, 19], [25, 14]);
+  poly(shade(main, 0.88), [18, 14], [23, 13], [23, 17], [18, 21]);
+  poly(trim, [14.5, 13], [18, 13], [18, 21], [16, 23], [14.5, 21]);
+  poly(light, [13, 5], [16, -2], [19, 5], [16, 9.5]), poly(main, [16, -2], [19, 5], [16, 9.5]);
+  line(light, 9, 3, 12, -1), line(light, 9, 14, 13, 15);
+}
 function drawHat(tools, style, dir) {
   if (style.hat === "slayer") drawSlayerHelm(tools, style, dir);
   else drawOtherHat(tools, style, dir);
@@ -417,6 +461,8 @@ function drawOtherHat({ box, oval, round, poly, line }, { hat, hatMain: main, ha
         line(light, 5, 20, 16, 23);
       }
     }
+  } else if (hat === "crystal") {
+    drawCrystalHelm({ box, poly, line }, { main, trim, dark, light, side, back });
   } else if (hat in BARROWS_HELMS) {
     BARROWS_HELMS[hat]({ box, round, poly, line }, { main, trim, dark, light, side, back });
   } else if (hat === "voidmelee") {
@@ -732,13 +778,14 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
 
   // ----- Legs and feet: 0 is the near or left one, 1 the other -----
   const legColor = (tone) => (q) => {
-    if (s.boots) return q > 0.42 ? shade(shoe, tone) : legCloth(tone, q);
+    if (s.boots) return q > (s.boots.low ?? 0.42) ? shade(shoe, tone) : legCloth(tone, q);
     if (s.feet === "Boots" && q > 0.55) return shade(shoe, (q < 0.66 ? 1.35 : 1) * tone);
     return legCloth(tone, q);
   };
   const legCloth = (tone, q) => {
     if (gown && s.greave && q > 0.5) return shade(q < 0.78 ? s.greave.top : s.greave.main, tone);
     if (gown || (s.legs === "Shorts" && q > 0.5)) return shade(flesh, tone);
+    if (s.legs === "Crystal" && q > 0.42) return shade(q > 0.55 && q < 0.75 ? main : trim, tone);
     if (s.legs === "Shorts" && q > 0.4) return shade(leg, 0.7 * tone);
     if (s.legs === "Loincloth") return shade(q > 0.12 ? skin : leg, tone);
     if (s.legs === "Striped" && Math.floor(q * 11) % 3 === 2) return shade(leg, 0.66 * tone);
@@ -766,10 +813,18 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     const { x, up, tilt, forward, bend } = feet[i];
     const tone = side && i ? 0.72 : 1;
     const shoeColor = shade(shoe, tone);
+    const toeColor = shade(s.boots?.toe ?? shoe, tone);
     if (side) {
       const hip = [16 + (still ? x : 0), 33 + bob];
       const ankle = [16 + x, 44 - up];
       const middle = [(hip[0] + ankle[0]) / 2 + (gown ? 0 : bend), (hip[1] + ankle[1]) / 2 - bend / 4];
+      if (s.boots?.wing) {
+        // Behind the heel, with a claw at its tip
+        const at = (...points) => points.map(([a, b]) => [ankle[0] + a, ankle[1] + b]);
+        poly(shade(s.boots.wing, tone), ...at([-2, 2], [-3, -2], [-6, -3], [-8, -1], [-6, 0], [-4, 2]));
+        line(shade(s.boots.wing, 1.5 * tone), ...at([-4, -2])[0], ...at([-6, -2.5])[0]);
+        box(shade(s.boots.spike, tone), ...at([-8, -1])[0], 1, 2);
+      }
       if (s.legs !== "Robe") limb([hip, middle, ankle], 7, legColor(tone));
       if (s.legs === "Scaled" && !i) for (const q of s.boots ? [0.45] : [0.4, 1]) drawScale(s.scale, Math.round(hip[0] + (middle[0] - hip[0]) * q) - 1, Math.round(hip[1] + (middle[1] - hip[1]) * q) - 1);
       if (s.legs === "Patched" && !i) {
@@ -781,10 +836,16 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       const [heel, toe] = [tilt < 0 ? tilt : 0, tilt > 0 ? -1 : 0];
       box(shade(shoeColor, 0.6), left, top + heel, 5, 4);
       box(shoeColor, left, top + heel, 5, 3);
-      box(shade(shoeColor, 0.6), left + 4, top + toe + 1, 5, 3);
-      box(shoeColor, left + 4, top + toe + 1, 5, 2);
-      box(shade(shoeColor, 1.3), left + 4, top + toe + 1, 3, 1);
-      if (s.boots && s.legs !== "Robe") {
+      box(shade(toeColor, 0.6), left + 4, top + toe + 1, 5, 3);
+      box(toeColor, left + 4, top + toe + 1, 5, 2);
+      box(shade(toeColor, 1.3), left + 4, top + toe + 1, 3, 1);
+      if (s.boots?.instep) box(shade(s.boots.instep, tone), left + 4, top + toe, 3, 2);
+      if (s.boots?.low && s.legs !== "Robe") {
+        // Round the ankle, with spikes that stand up from it
+        const [x, y] = [Math.round(ankle[0] + (middle[0] - ankle[0]) * 0.6), Math.round(ankle[1] - 3)];
+        box(shade(s.boots.cuff, tone), x - 4, y, 7, 2);
+        for (const a of [-2, 1]) box(shade(s.boots.spike, tone), x + a, y - 1, 1, 2);
+      } else if (s.boots && s.legs !== "Robe") {
         const [x, y] = [0, 1].map((n) => Math.round(hip[n] + (middle[n] - hip[n]) * 0.86));
         box(shade(s.boots.cuff, tone), x - 4, y, 7, 2);
         box(shade(s.boots.cuff, 0.7 * tone), x + 1, y, 2, 2);
@@ -797,18 +858,31 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     const near = (front ? forward : -forward) - 1;
     const x0 = i ? 16 : 9;
     const foot = Math.round(44 + (still ? 0 : near) - up);
+    if (s.boots?.wing) {
+      // Out past the heel, on the outer side
+      const at = (...points) => points.map(([a, b]) => [i ? x0 + 6 + a : x0 + 1 - a, foot + b]);
+      poly(s.boots.wing, ...at([-1, 2], [-1, -2], [2, -3], [4, -1], [2, 0], [1, 2]));
+      line(shade(s.boots.wing, 1.5), ...at([0, -2])[0], ...at([2, -2.5])[0]);
+      box(s.boots.spike, ...at([i ? 3 : 4, -1])[0], 1, 2);
+    }
     limb([[x0 + 3.5, 33 + bob], [x0 + 3.5, foot]], 7, legColor(1));
-    if (!gown && s.feet !== "Boots" && s.legs !== "Shorts") box(shade(leg, 0.82), x0 + 2, Math.round((33 + bob + foot) / 2) + 1, 3, 1);
+    if (!gown && s.feet !== "Boots" && s.legs !== "Shorts" && s.legs !== "Crystal") box(shade(leg, 0.82), x0 + 2, Math.round((33 + bob + foot) / 2) + 1, 3, 1);
     if (s.legs === "Scaled") for (const [x, y] of [[1, 36], [4, 39]]) if (!s.boots || y < 38) drawScale(s.scale, x0 + x, y);
     if (s.legs === "Patched") {
       box(legLight, x0 + 1 + i, 36, 4, 3);
       for (const d of [0, 2]) box(legDark, x0 + 1 + i + d, 35, 1, 1), box(legDark, x0 + 2 + i + d, 39, 1, 1);
     }
     if (s.knee && !back) round(shade(s.knee, 0.72), x0, 36, 7, 5, 2), round(s.knee, x0, 36, 6, 4, 2), box(shade(s.knee, 1.3), x0 + 2, 37, 2, 1);
-    round(shoe, x0, foot, 7, 4, 1);
-    box(shade(shoe, 1.35), x0 + 1, foot, 3, 1);
-    box(shade(shoe, 0.6), x0 + 1, foot + 3, 5, 1);
-    if (s.boots) {
+    const sole = back ? shoe : toeColor;
+    round(sole, x0, foot, 7, 4, 1);
+    box(shade(sole, 1.35), x0 + 1, foot, 3, 1);
+    box(shade(sole, 0.6), x0 + 1, foot + 3, 5, 1);
+    if (s.boots?.low) {
+      const top = foot - 3;
+      box(s.boots.cuff, x0, top, 7, 2);
+      if (front) box(s.boots.instep, x0 + 2, foot - 1, 3, 2), box(shade(s.boots.instep, 0.75), x0 + 4, foot - 1, 1, 2);
+      for (const a of [1, 5]) box(s.boots.spike, x0 + a, top - 1, 1, 2);
+    } else if (s.boots) {
       const top = Math.round(33 + bob + (foot - 33 - bob) * 0.42);
       box(s.boots.cuff, x0 - (i ? 0 : 1), top, 8, 2);
       box(shade(s.boots.cuff, 0.7), x0 + (i ? 6 : 5), top, 2, 2);
@@ -932,6 +1006,16 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       poly(plate, ...at([-3, 5], [-3, -4], [0, -10], [4, -8], [6, -1], [9, 6], [4, 6]));
       poly(shade(plate, 1.5), ...at([-1.5, 2], [-1.5, -4], [0.5, -8], [1.5, -3], [1, 3]));
     }
+    if (s.fins) {
+      // A plate round each arm, that sweeps out to a point
+      const plate = shade(trim, tone);
+      const [x, y] = [shoulder[0], shoulder[1]];
+      const out = side || !i ? -1 : 1;
+      const at = (...points) => points.map(([a, b]) => [x + out * a, y + b]);
+      poly(plate, ...at([-3, 2], [2, 1], [side ? 6 : 7, -3], [4, 5], [-3, 6]));
+      poly(shade(plate, 0.75), ...at([-3, 5], [3, 4], [side ? 6 : 7, -3], [4, 6], [-3, 6.5]));
+      line(shade(plate, 1.2), ...at([-2, 2.5])[0], ...at([2, 1.5])[0]);
+    }
     if (s.wings) {
       // White cloth that sweeps up to a point off each shoulder
       const white = shade(s.wings, tone);
@@ -973,6 +1057,11 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   const cape = typeof s.cape === "object" ? s.cape : CAPES[s.cape]; // The bots have plain ones.
   const drawCape = () => {
     if (cape.pack) return drawPack(tools, front ? 25 : side ? 1.5 : 7, 19 + bob - (still ? 0 : Math.abs(Math.sin(step * 2 * Math.PI))), 0.66, s.packColor, front ? -1 : 1, side);
+    if (cape.quiver) {
+      const y = bob - (still ? 0 : Math.abs(Math.sin(step * 2 * Math.PI)));
+      if (side) return drawQuiver(tools, [6, 18 + y], [10, 34 + y], 4);
+      return drawQuiver(tools, [front ? 23 : 9, 19 + y], [front ? 11 : 21, 34 + y], 5);
+    }
     if (cape.rift) {
       const swing = still ? 0 : Math.max(0, Math.sin(step * 4 * Math.PI) + (running ? 4 : 2)) * 1.4;
       const sway = still ? 0 : Math.round(Math.sin(step * 2 * Math.PI) * 1.5);
@@ -988,6 +1077,10 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
       poly(cape.trim, [12, top - 1], [15, top], [12, 43], ...torn(43), [4 - out, 43 - out / 2 - torn(3).length], [7 - out / 3, 28 + bob]);
       poly(cloth, [12, top], [14, top], [11, 41], ...torn(41), [5.5 - out, 41 - out / 2 - torn(3).length], [8 - out / 3, 28 + bob]);
       line(clothDark, 12, top + 4, 9 - out / 2, 40);
+      if (cape.lava) {
+        drawLava(tools, 20, 38, (y) => [y < 28 ? 12 - ((4 + out / 3) * (y - 19)) / 9 : 8 - out / 3 - ((2.5 + (out * 2) / 3) * (y - 28)) / 13, 14 - ((y - 19) * 3) / 22 - out / 4], bob);
+        drawLavaHem(tools, [8 - out / 2], 42);
+      }
       box(cape.collar ?? cape.trim, 11, top - 2, 7, 2);
       return;
     }
@@ -998,6 +1091,11 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     poly(cloth, [9, top - 1], [23, top - 1], ...hem(6, 26, 41));
     poly(clothDark, [20, top], [23, top], ...(cape.torn ? [[26 + sway, 39], [22 + sway, 41]] : [[26 + sway, 41], [22 + sway, 41]]));
     if (front) return;
+    if (cape.lava) {
+      drawLava(tools, 19, 38, (y) => [9 - (y - 18) * 0.13 + ((y - 18) * sway) / 23, 23 + (y - 18) * 0.13 + ((y - 18) * sway) / 23], bob);
+      drawLavaHem(tools, [9 + sway, 16 + sway, 23 + sway], 42);
+      return box(cape.collar, 9, top - 2, 14, 3);
+    }
     for (const x of [11, 20]) line(clothDark, x, top + 3, x + (x < 16 ? -2 : 1) + sway, 40);
     line(clothLight, 10, top + 1, 8 + sway, 39);
     if (cape.molten) {
@@ -1196,6 +1294,25 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
     if (s.torso === "Dharok" && front) poly(trim, [14, 29], [16, 26], [18, 29]), poly(trim, [14, 30], [18, 30], [16, 33]);
     if (s.torso === "Dharok" && side) poly(trim, [19, 29], [21, 26], [22, 29]);
     if (s.torso === "Torag") for (const way of side ? [1] : [-1, 1]) poly(trim, ...[[4, 33], [4, 30], [7, 30], [10, 26], [10, 31], [8, 33]].map(([x, y]) => [16 + way * (side ? x - 3 : x), y]));
+  } else if (s.torso === "Crystal") {
+    // Plates that cross on the chest, round a diamond, with a collar above and points round the hips
+    const [plateDark, plateLight] = [shade(trim, 0.75), shade(trim, 1.15)];
+    if (side) {
+      poly(trim, [10, 18], [9, 15], [17, 17], [22, 21], [22, 24], [16, 20]), line(plateLight, 12, 18, 18, 20);
+      box(trim, 20, 24, 1, 5), box(trim, 21, 29, 1, 1), line(trim, 21, 30, 15, 32, 1.5);
+    } else {
+      for (const way of [-1, 1]) {
+        const at = (...points) => points.map(([x, y]) => [16 + way * x, y]);
+        poly(way < 0 ? trim : shade(trim, 0.9), ...at([3, 18], [8, 14], [8, 19], [0, 24], [0, 21]));
+        line(plateLight, ...at([7, 17])[0], ...at([2, 21.5])[0]);
+        line(way < 0 ? trim : plateDark, ...at([0.5, 23])[0], ...at([3.5, 26])[0], 1.2), line(way < 0 ? trim : plateDark, ...at([3.5, 27])[0], ...at([0.5, 30])[0], 1.2);
+        line(way < 0 ? trim : plateDark, ...at([0.5, 30])[0], ...at([7, 32])[0], 1.6);
+      }
+      poly(main, [16, 24], [18.5, 26.5], [16, 29], [13.5, 26.5]);
+    }
+    const [a, b, mid] = [left, left + wide, left + wide / 2];
+    poly(trim, [a, 32], [b, 32], [b + 1.5, 39], [b - 3, 35], [mid + 1, 34], [mid - 1, 34], [a + 3, 35], [a - 1.5, 39]);
+    poly(plateDark, [b - 3, 32], [b, 32], [b + 1.5, 39], [b - 3, 35]), line(plateLight, a + 1, 33, b - 5, 33);
   } else if (s.torso === "Karil") {
     // Hard leather, with studs like thorns
     if (front) round(shade(main, 0.8), 12, 26, 8, 8, 3);
@@ -1322,6 +1439,9 @@ function drawBody(canvas, s, dir, step = null, running = false, pose = {}) {
   if (cape?.pack && front) {
     // Its straps, down the chest
     for (const x of [11, 19]) box(cape.trim, x, 18 + bob, 2, 9), box(cape.collar, x, 24 + bob, 2, 2);
+  } else if (cape?.quiver && front) {
+    // Its strap, across the chest
+    line(cape.trim, 22, 19 + bob, 9, 32 + bob, 2), box(cape.collar, 15, 25 + bob, 2, 2);
   } else if (cape && front) {
     box(cape.collar ?? cape.trim, 9, 18 + bob, 14, 2); // The collar
     box(shade(cape.collar ?? cape.trim, 0.65), 9, 20 + bob, 14, 1);
@@ -1532,6 +1652,46 @@ function drawVoidCape({ poly, box }, x, y, blown = 0, side = false) {
   const stars = side ? [[11, 24], [9, 28], [11, 34], [8, 36]] : [[12, 21], [19, 22], [15, 25], [10, 27], [21, 29], [16, 31], [12, 34], [19, 33], [9, 37], [15, 37], [23, 39], [21, 38]];
   stars.forEach(([a, b], i) => box(i % 4 === 1 ? "#6fe0ff" : i % 4 === 3 ? "#c99bff" : "#ffffff", x + a, y + b, 1, 1));
   if (!side) for (const [a, b] of [[15, 25], [19, 33]]) box("#7d6aa8", x + a - 1, y + b, 3, 1), box("#7d6aa8", x + a, y + b - 1, 1, 3), box("#ffffff", x + a, y + b, 1, 1);
+}
+// Cracks of lava round plates of black rock, on whatever a cape covers between two heights. across: how far left and
+// right it goes at each height. down: how far it has moved.
+function drawLava({ box }, top, low, across, down = 0) {
+  const middles = [];
+  for (let row = -1; row < 9; row++) for (let n = -4; n < 5; n++) middles.push([16 + n * 6.4 + (row % 2 ? 3.2 : 0) + Math.sin(row * 5.1 + n * 9.7) * 1.3, top + row * 4.6 + Math.sin(row * 7.3 + n * 3.9) * 1.1]);
+  for (let y = top; y <= low; y++) {
+    const [from, to] = across(y).map(Math.round);
+    for (let x = from; x < to; x++) {
+      const [near, next] = middles.map(([a, b]) => Math.hypot(x + 0.5 - a, y + 0.5 - b)).sort((p, q) => p - q);
+      const gap = next - near;
+      if (gap < 1.9) box(gap < 0.95 ? ((x + y) % 3 ? "#d9820f" : "#f2b01c") : "#7d2216", x, y + down, 1, 1);
+    }
+  }
+}
+// Its torn points glow too.
+function drawLavaHem({ poly }, xs, y) {
+  for (const x of xs) poly("#e8861a", [x - 1.5, y - 4], [x + 1.5, y - 4], [x, y - 0.5]);
+}
+
+// Dizana's quiver, from the middle of its mouth to the middle of its foot. half: half as wide as it is.
+function drawQuiver({ poly, line }, [x, y], [x2, y2], half) {
+  const long = Math.hypot(x2 - x, y2 - y);
+  const [dx, dy] = [(x2 - x) / long, (y2 - y) / long];
+  // along: from the mouth. across: to its left, seen from the mouth
+  const at = (along, across) => [x + dx * along * long - dy * across * half, y + dy * along * long + dx * across * half];
+  for (const [across, out] of [[-0.6, 0.38], [0, 0.48], [0.6, 0.4]]) {
+    line("#8a5a3a", ...at(0.05, across), ...at(-out, across * 1.25), 1);
+    poly("#e0a830", at(-out + 0.16, across * 1.2 - 0.3), at(-out - 0.04, across * 1.25 - 0.4), at(-out - 0.04, across * 1.25 + 0.4), at(-out + 0.16, across * 1.2 + 0.3));
+  }
+  poly("#5a3a30", at(0, -1), at(0, 1), at(0.9, 0.95), at(1, 0.6), at(1, -0.6), at(0.9, -0.95));
+  poly("#2f6885", at(0.14, -0.68), at(0.14, 0.68), at(0.9, 0.65), at(0.9, -0.65));
+  poly("#234f66", at(0.14, -0.68), at(0.14, -0.25), at(0.9, -0.25), at(0.9, -0.65));
+  line("#93634c", ...at(0.02, -0.85), ...at(0.02, 0.85), 1.4);
+  poly("#c9981c", at(0.86, -1), at(0.86, 1), at(1, 0.8), at(1.05, 0), at(1, -0.8));
+  // A pink sun with a gold middle
+  const [a, b] = at(0.47, 0);
+  const r = half * 0.85;
+  for (const turn of [0, Math.PI / 4]) poly("#dc6a60", ...[0, 1, 2, 3, 4, 5, 6, 7].map((n) => [a + Math.cos(turn + (n * Math.PI) / 4) * r * (n % 2 ? 0.4 : 1), b + Math.sin(turn + (n * Math.PI) / 4) * r * (n % 2 ? 0.4 : 1)]));
+  poly("#f4bd22", [a - r * 0.4, b], [a, b - r * 0.4], [a + r * 0.4, b], [a, b + r * 0.4]);
 }
 // Ava's assembler from behind, or from the side: a steel pack with cloth spilling
 // out, a beaked pocket and a claw on a stick. size: of its 26 by 28. way: -1 to mirror it.

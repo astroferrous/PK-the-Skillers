@@ -84,6 +84,34 @@ def test_everyone_picks_the_colour_of_their_assembler():
     assert a.pack_color == "#ffffff" and a.title_color == b.title_color
 
 
+def test_everyone_picks_the_colour_of_their_crystal_armour():
+    lobby = Lobby("TEST", MAPS[0])
+    a, b = lobby.join("A", crystal_color="#12ab9f"), lobby.join("B", crystal_color="red")
+    page = (Path(__file__).parents[1] / "static" / "characters.js").read_text(encoding="utf-8")
+    usual = re.search(r'CRYSTAL_COLOR = "(#\w+)"', page)[1]
+    assert [p["crystalColor"] for p in lobby.state_for(b)["roster"]] == ["#12ab9f", usual]
+    lobby.color_crystal(a, "url(x)")
+    assert a.crystal_color == "#12ab9f"
+    lobby.color_crystal(a, "#ffffff")
+    assert a.crystal_color == "#ffffff" and a.pack_color == b.pack_color
+
+
+def test_the_treads_take_every_group_event_five_times():
+    counts = progress.none()
+    for stat in progress.SLAIN:
+        assert not progress.may_wield(counts, "boots", "treads")
+        won = [name for _ in range(5) for name in progress.achieve(counts, stat)]
+        assert won.count("Avernic treads (max)") == (stat == progress.SLAIN[-1])
+    assert progress.may_wield(counts, "boots", "treads")
+
+
+def test_hunllef_earns_the_crystal_helm_and_then_the_armour():
+    counts = progress.none()
+    won = [progress.achieve(counts, "hunllefSlain") for _ in range(3)]
+    assert "Crystal helm" in won[0] and "Crystal armour" not in won[0] + won[1] and "Crystal armour" in won[2]
+    assert progress.may_wield(counts, "hat", "crystalhelm") and progress.may_wield(counts, "body", "crystalbody")
+
+
 def test_right_votes_only_count_once_the_game_is_over():
     lobby, (pker, a, b, *_) = started(7)
     lobby._call_meeting("x")
@@ -258,6 +286,15 @@ def test_five_kills_at_night_earn_the_void_cape():
     for n in range(1, 8):
         assert ("Void cape" in progress.achieve(counts, "nightKills")) == (n == 5)
         assert progress.may_wield(counts, "cape", cape) == (n >= 5)
+
+
+@pytest.mark.parametrize("name, stat", [("Infernal cape", "jadSlain"), ("Dizana's quiver", "arenaWins")])
+def test_the_infernal_cape_and_the_quiver_take_fifteen(name, stat):
+    cape = progress.QUEST_CAPE + 1 + list(progress.GOD_CAPES).index(name)
+    counts = progress.none()
+    for n in range(1, 18):
+        assert (name in progress.achieve(counts, stat)) == (n == 15)
+        assert progress.may_wield(counts, "cape", cape) == (n >= 15)
 
 
 @pytest.mark.parametrize("weather, runs, behind", [(None, False, True), ("night", False, True), (None, True, True), (None, True, False)])

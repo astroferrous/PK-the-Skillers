@@ -141,13 +141,13 @@ async def handle(client, app, message):
         if kind == "create":
             lobby = lobbies.create()
             try:
-                player = lobby.join(message.get("name"), message.get("outfit"), progress.read(message.get("progress")), message.get("gear"), message.get("titleColor"), message.get("packColor"))
+                player = lobby.join(message.get("name"), message.get("outfit"), progress.read(message.get("progress")), message.get("gear"), message.get("titleColor"), message.get("packColor"), message.get("crystalColor"))
             except GameError:
                 del lobbies.by_code[lobby.code]
                 raise
         elif kind == "join":
             lobby = lobbies.find(message.get("code"))
-            player = lobby.join(message.get("name"), message.get("outfit"), progress.read(message.get("progress")), message.get("gear"), message.get("titleColor"), message.get("packColor"))
+            player = lobby.join(message.get("name"), message.get("outfit"), progress.read(message.get("progress")), message.get("gear"), message.get("titleColor"), message.get("packColor"), message.get("crystalColor"))
         elif kind == "rejoin":
             lobby = lobbies.find(message.get("code"))
             player = lobby.come_back(message.get("key"))
@@ -198,6 +198,8 @@ async def handle(client, app, message):
         lobby.color_title(player, message.get("color"))
     elif kind == "packColor":
         lobby.color_pack(player, message.get("color"))
+    elif kind == "crystalColor":
+        lobby.color_crystal(player, message.get("color"))
     elif kind == "bot":
         who = message.get("who")
         if who is None or type(who) is int:

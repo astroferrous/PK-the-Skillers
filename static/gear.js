@@ -9,10 +9,10 @@ function dress(outfit, gear) {
   // A browser can still have something saved that is no longer in the game.
   if (gear) gear = { ...gear, weapon: GEAR[gear.weapon] ? gear.weapon : null, shield: GEAR[gear.shield] ? gear.shield : null, hat: GEAR[gear.hat] ? gear.hat : null, body: GEAR[gear.body] ? gear.body : null, boots: GEAR[gear.boots] ? gear.boots : null, gloves: GEAR[gear.gloves] ? gear.gloves : null, neck: GEAR[gear.neck] ? gear.neck : null };
   if (!gear || !(gear.weapon || gear.shield || gear.hat || gear.body || gear.boots || gear.gloves || gear.neck || gear.cape)) return outfit;
-  const name = JSON.stringify([outfit, gear.weapon, gear.shield, gear.hat, gear.body, gear.boots, gear.gloves, gear.neck, gear.cape, CAPES[CAPE_NAMES[gear.cape]]?.pack && gear.packColor]);
+  const name = JSON.stringify([outfit, gear.weapon, gear.shield, gear.hat, gear.body, gear.boots, gear.gloves, gear.neck, gear.cape, CAPES[CAPE_NAMES[gear.cape]]?.pack && gear.packColor, (GEAR[gear.hat]?.dyed || GEAR[gear.body]?.dyed) && gear.crystalColor]);
   if (!dressed.has(name)) {
     if (dressed.size > 500) dressed.clear();
-    dressed.set(name, { base: outfit, weapon: gear.weapon, shield: gear.shield, headgear: gear.hat, robes: gear.body, boots: gear.boots, gloves: gear.gloves, neck: gear.neck, cape: gear.cape, packColor: gear.packColor, toString: () => name });
+    dressed.set(name, { base: outfit, weapon: gear.weapon, shield: gear.shield, headgear: gear.hat, robes: gear.body, boots: gear.boots, gloves: gear.gloves, neck: gear.neck, cape: gear.cape, packColor: gear.packColor, crystalColor: gear.crystalColor, toString: () => name });
   }
   return dressed.get(name);
 }
@@ -918,6 +918,29 @@ const GEAR = {
       }
     },
   },
+  treads: {
+    // low: how far down the leg they start. toe, spike and wing: only these have them.
+    boots: { main: "#322f36", cuff: "#22222e", low: 0.68, toe: "#66705f", instep: "#a9b8b8", spike: "#c4b0ae", wing: "#3d3a42" },
+    picture({ poly, line }) {
+      const bone = "#c4b0ae";
+      // The wing at the back, with a claw at its tip
+      poly("#3d3a42", [22, 14], [27, 13], [31, 17], [30.5, 21], [27, 19], [24, 24]), line("#5a5660", 23, 14.5, 27, 14), line("#5a5660", 27, 14, 30, 17);
+      poly(bone, [29.5, 18], [31.5, 18], [31, 22.5]);
+      for (const [x, y] of [[0, 0], [8, 5]]) {
+        const at = (...points) => points.map(([a, b]) => [x + a, y + b]);
+        poly("#322f36", ...at([6, 6], [16, 5], [16.5, 14], [16, 21], [10, 24], [4, 18], [7, 13]));
+        poly("#201e24", ...at([13, 6], [16, 5], [16.5, 14], [16, 21], [12, 23], [13, 14]));
+        poly("#1b1c2b", ...at([6, 5], [9, 3], [16, 3], [16.5, 7], [8, 8]));
+        poly("#59635a", ...at([7, 8], [9.5, 9], [10, 15], [7, 15]));
+        poly("#66705f", ...at([0, 20], [4, 15.5], [9, 14.5], [12, 18], [11, 23], [5, 25], [1, 24]));
+        poly("#4a5247", ...at([9, 17], [12, 18], [11, 23], [5, 25], [7, 21]));
+        poly("#a9b8b8", ...at([3.5, 17.5], [5.5, 15], [9, 14.5], [8, 17.5], [5, 19]));
+        line("#4a4f66", ...at([1, 24])[0], ...at([6, 25])[0]);
+        poly(bone, ...at([4.5, 10], [5, 4], [7.5, 9])), poly(bone, ...at([8.5, 11], [11.5, 5.5], [11.5, 10.5]));
+        poly("#8d7a7a", ...at([10.5, 18], [14.5, 17.5], [14, 20.5]));
+      }
+    },
+  },
   goblin: {
     // A mask over the whole head. Worn, it is drawn by drawHat in characters.js, and so is its picture.
     hat: "goblin",
@@ -945,6 +968,20 @@ const GEAR = {
     trim: "#3d2509",
     full: true,
     picture: (tools) => wornPicture(tools, "elderhood", 6.5),
+  },
+  // Crystal armour, in any colour. dyed: that colour takes the place of the one here, as crystalColors in characters.js says.
+  crystalbody: {
+    dyed: true,
+    robes: { torso: "Crystal", legs: "Crystal", arms: "Long sleeves", hands: "Bare", fins: true },
+    picture: (tools, color) => crystalPicture(tools, crystalColors(color)),
+  },
+  crystalhelm: {
+    dyed: true,
+    hat: "crystal",
+    main: "#b9c7d9",
+    trim: "#456f6d",
+    full: true,
+    picture: (tools, color) => wornPicture(tools, "crystalhelm", 9.5, 0.95, crystalColors(color)),
   },
   // The armour of the six brothers, top and bottom in one, over your own shoes. Worn, it is drawn by drawBody in
   // characters.js. hem: how far down the skirt goes. scales, studs, slats: what is on it. greave: the shins below it.
@@ -1026,6 +1063,30 @@ const GEAR = {
 };
 
 // The top and what goes under it, side by side, for the armour of a brother
+function crystalPicture({ box, poly, line }, { plate, cloth, under }) {
+  const [plateDark, plateLight, clothDark] = [shade(plate, 0.72), shade(plate, 1.15), shade(cloth, 0.7)];
+  // The legs, behind
+  poly(under, [18, 11], [30, 11], [31, 20], [29.5, 31], [26, 31], [24.5, 17], [23.5, 17], [22, 31], [18.5, 31], [17, 20]);
+  for (const x of [17, 25.5]) {
+    poly(plate, [x + 0.5, 21], [x + 2.5, 16], [x + 5, 21]), box(cloth, x + 0.5, 21, 5, 3), box(clothDark, x + 4, 21, 1.5, 3);
+    poly(plate, [x + 0.5, 24], [x + 5.5, 24], [x + 4.5, 31], [x + 1.5, 31]), poly(plateDark, [x + 4, 24], [x + 5.5, 24], [x + 4.5, 31], [x + 3.5, 31]);
+    line(cloth, x + 2.5, 28, x + 2.5, 30.5);
+  }
+  poly(plate, [18, 10], [30, 10], [32, 18], [28, 14.5], [24, 13], [20, 14.5], [17, 18]);
+  // Then the top
+  for (const way of [-1, 1]) {
+    const at = (...points) => points.map(([x, y]) => [9.5 + way * x, y]);
+    poly(way < 0 ? cloth : clothDark, ...at([4, 2], [6.5, 4], [8.3, 15], [5.5, 16], [4, 9]));
+    poly(way < 0 ? plate : plateDark, ...at([8, 13], [8.5, 16.5], [5.5, 17], [5.3, 14]));
+    poly(way < 0 ? plateLight : plate, ...at([4.5, 5], [6.5, 5], [8.8, 3], [8, 8.5], [5, 8.5]));
+  }
+  poly(cloth, [4, 2], [15, 2], [15, 9], [14, 18], [5, 18], [4, 9]), poly(clothDark, [13, 2], [15, 2], [15, 9], [14, 18], [12, 18]);
+  for (const way of [-1, 1]) {
+    const at = (x, y) => [9.5 + way * x, y];
+    poly(way < 0 ? plateLight : plate, at(3, 1), at(5.5, 1), at(5.5, 3.5), at(0, 7), at(0, 5));
+    line(plate, ...at(0, 7), ...at(3, 10), 1), line(plate, ...at(3, 10), ...at(0, 13), 1), line(plate, ...at(0, 13), ...at(4, 17), 1.2);
+  }
+}
 function brotherPicture({ box, poly, line }, who) {
   const { main, trim, leg, scales, studs, slats, knee, crest, greave, armMain, spikeColor, rim } = GEAR[who + "body"].robes;
   const [dark, light, legDark] = [shade(main, 0.65), shade(main, 1.25), shade(leg, 0.65)];
@@ -1074,7 +1135,7 @@ function brotherPicture({ box, poly, line }, who) {
 }
 
 // A picture of a hat just as it looks when worn, that far down, and smaller if it is tall
-function wornPicture({ box, oval, round, poly, line }, key, down, size = 1) {
+function wornPicture({ box, oval, round, poly, line }, key, down, size = 1, dye = null) {
   const [across, below] = [(x) => 16 + (x - 16) * size, (y) => (y + down) * size];
   drawOtherHat(
     {
@@ -1084,7 +1145,7 @@ function wornPicture({ box, oval, round, poly, line }, key, down, size = 1) {
       poly: (color, ...points) => poly(color, ...points.map(([x, y]) => [across(x), below(y)])),
       line: (color, a, b, x, y, thick) => line(color, across(a), below(b), across(x), below(y), thick),
     },
-    { hat: GEAR[key].hat, hatMain: GEAR[key].main, hatTrim: GEAR[key].trim },
+    { hat: GEAR[key].hat, hatMain: dye?.plate ?? GEAR[key].main, hatTrim: dye?.cloth ?? GEAR[key].trim },
     "down",
   );
 }
@@ -1123,7 +1184,12 @@ function drawShield({ poly, line, box }, key, x, y, thin = 1, size = GEAR[key].s
 }
 
 const gearPictures = new Map();
-function gearPicture(key) {
+function gearPicture(key, color = CRYSTAL_COLOR) {
+  if (GEAR[key].dyed) {
+    const name = key + color;
+    if (!gearPictures.has(name)) gearPictures.set(name, drawing(32, 32, (p) => GEAR[key].picture(p, color)));
+    return gearPictures.get(name);
+  }
   if (!gearPictures.has(key)) {
     const { picture, wide, icon } = GEAR[key];
     gearPictures.set(key, drawing(32, 32, (p) => {

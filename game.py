@@ -410,6 +410,7 @@ class Player:
     imposter: bool = False
     title_color: str = "#ff981f"
     pack_color: str = "#86b0c4"  # Of Ava's assembler
+    crystal_color: str = "#b9c7d9"  # Of crystal armour
     team: int = 1  # For the arena, picked by the host
     loadout: list = field(default_factory=lambda: list(arena.LOADOUT))  # The weapons they take there
     alive: bool = True
@@ -668,7 +669,7 @@ class Lobby:
         here = [p.id for p in people if p.away is None and not p.watching]
         return min(here or [p.id for p in people], default=None)
 
-    def join(self, name, outfit=None, skills=None, gear=None, title_color=None, pack_color=None):
+    def join(self, name, outfit=None, skills=None, gear=None, title_color=None, pack_color=None, crystal_color=None):
         """Add a player, in the outfit they asked for if it is free.
 
         Anyone who comes during a game watches it as a ghost, and plays in the next.
@@ -696,6 +697,7 @@ class Lobby:
         player.gear = progress.allowed_gear(skills, gear)
         self.color_title(player, title_color)
         self.color_pack(player, pack_color)
+        self.color_crystal(player, crystal_color)
         teams = [p.team for p in self.players.values()]
         player.team = min(arena.TEAMS, key=teams.count)
         self._next_id += 1
@@ -799,6 +801,11 @@ class Lobby:
         """The colour of their Ava's assembler, likewise"""
         if type(color) is str and OWN_COLOR.fullmatch(color):
             player.pack_color = color
+
+    def color_crystal(self, player, color):
+        """The colour of their crystal armour, likewise"""
+        if type(color) is str and OWN_COLOR.fullmatch(color):
+            player.crystal_color = color
 
     def open_bank(self, player, looking):
         """The bank keeps everyone's capes, weapons and shields, for before a game."""
@@ -2428,6 +2435,7 @@ class Lobby:
                     "gear": p.gear,
                     "titleColor": p.title_color,
                     "packColor": p.pack_color,
+                    "crystalColor": p.crystal_color,
                     "out": p.known_dead if self.phase != "over" else not p.alive,
                     "imposter": p.imposter if role_known(p) else None,
                     "voted": p.id in self.votes,
